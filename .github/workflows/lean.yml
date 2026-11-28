@@ -35,6 +35,9 @@ jobs:
   lean:
     name: Lean-Spezifikation und Differenztest
     runs-on: ubuntu-latest
+    # Grün dauert der Job 4 bis 5 Minuten. Ohne Grenze liefe ein hängender
+    # roter Lauf bis zum GitHub-Standard von 6 Stunden (#682).
+    timeout-minutes: 30
     env:
       # Wie in ci.yml: verhindert Kernel-Tabellenkonflikte auf frischen Runnern.
       ERL_AFLAGS: "-kernel prevent_overlapping_tables false"
