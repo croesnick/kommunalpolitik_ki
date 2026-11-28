@@ -43,6 +43,9 @@ open KomkiSpec
 #print axioms Json.parse_floatsOk
 #print axioms Json.parse_validUTF8
 #print axioms Json.parse_invalid_utf8
+#print axioms Json.parseP_fst
+#print axioms Json.parseP_error
+#print axioms Json.parseP_ok
 #print axioms Json.surrogate_answers
 #print axioms advances_ledger_decoded
 #print axioms deriveCase_decides

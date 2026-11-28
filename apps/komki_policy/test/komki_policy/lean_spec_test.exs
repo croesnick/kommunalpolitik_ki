@@ -578,6 +578,20 @@ defmodule KomkiPolicy.LeanSpecTest do
     "{\"a\" 1}",
     "{\"a\":1,\"a\":2}",
     "{\"a\":1,\"\\u0061\":2}",
+    # Each structural error once below the root, so the path shows.
+    "{\"a\":{\"b\":1,}}",
+    "{\"a\":[1,]}",
+    "{\"a\":{,}}",
+    "{\"a\":{\"b\" 1}}",
+    "{\"a\":{\"b\":1 x}}",
+    "{\"a\":{\"b\":1,x}}",
+    "{\"a\":{\"b\"",
+    "{\"a\":[1 x]}",
+    "{\"a\":[1,",
+    "{\"a\":{\"\\x\":1}}",
+    "{\"a\":{\"b\":1,\"b\":2}}",
+    "{\"a\":truex}",
+    "{\"a\":\"\\udc00\"}",
     "\"\\ud800\"",
     "\"\\ud800\\u0041\"",
     "\"\\ud800\\udc00\"",
@@ -943,10 +957,13 @@ defmodule KomkiPolicy.LeanSpecTest do
     compare_json!(pairs, "json-batch", "json", "KomkiPolicy.JSON und dem Lean-Modell")
 
     stats = Enum.frequencies_by(pairs, fn {_, result} -> result["error"] || "ok" end)
-    IO.puts("\nlean_spec json: #{inspect(stats)}")
+    # Parser errors below the document root: the paths the model threads.
+    nested = Enum.count(pairs, fn {_, result} -> (result["path"] || "$") != "$" end)
+    IO.puts("\nlean_spec json: #{inspect(stats)}, Fehler unter $: #{nested}")
 
     assert stats["ok"] >= 2_000
     assert map_size(stats) >= 11, "zu wenige Fehlerarten: #{inspect(Map.keys(stats))}"
+    assert nested >= 1_000, "zu wenige Fehler unter $: #{nested}"
   end
 
   # komki-policy itself (CONTRACT.md § 7): the worlds of the other tests as
@@ -1999,8 +2016,8 @@ defmodule KomkiPolicy.LeanSpecTest do
         text = KomkiPolicy.JSON.canonical(mask_floats(value))
         %{"ok" => text, "sha256" => Base.encode16(:crypto.hash(:sha256, text), case: :lower)}
 
-      {:error, %{code: code}} ->
-        %{"error" => to_string(code)}
+      {:error, %{code: code, path: path}} ->
+        %{"error" => to_string(code), "path" => path}
     end
   rescue
     error in KomkiPolicy.JSON.DepthLimitError -> %{"error" => to_string(error.code)}
@@ -2328,8 +2345,8 @@ defmodule KomkiPolicy.LeanSpecTest do
     decision |> Map.take(fields) |> Map.put("gos", gos(decision["remedies"]))
   end
 
-  defp cli_input_error(code, _path) when code in @json_error_codes,
-    do: %{"exit" => 2, "result" => %{"error" => code}}
+  defp cli_input_error(code, path) when code in @json_error_codes,
+    do: %{"exit" => 2, "result" => %{"error" => code, "path" => path}}
 
   defp cli_input_error(code, path),
     do: %{"exit" => 2, "result" => %{"input_error" => code, "path" => path}}
