@@ -4,6 +4,7 @@ import KomkiSpec.Input
 import KomkiSpec.CallHash
 import KomkiSpec.ContextInput
 import KomkiSpec.RegistryInput
+import KomkiSpec.JsonPath
 
 /-!
 # Bridge: the CLI's JSON into the model
@@ -467,12 +468,17 @@ def hexBytes (s : String) : Decode ByteArray := do
     | _ => throw "odd number of hex digits"
   pure (ByteArray.mk (← go s.toList).toArray)
 
+/-- A parser error as `JSON.parse/1` reports it: the code and where it lies. -/
+def parseErrorJson (code : String) (bytes : ByteArray) : Json :=
+  Json.mkObj [("error", .str code), ("path", .str (KomkiSpec.Json.errorPath bytes))]
+
 /-- One case `{"hex"}`: the bytes through `JSON.parse/1` and `JSON.canonical/1`
-→ `{"ok": canonical, "sha256": hex}` or `{"error": code}`. -/
+→ `{"ok": canonical, "sha256": hex}`, `{"error": code, "path": path}` for a
+parser error, `{"error": code}` for an encoder error. -/
 def jsonCase (j : JVal) : Decode Json := do
   let bytes ← hexBytes (← strAt j "hex")
   pure <| match KomkiSpec.Json.parse bytes with
-    | .error code => Json.mkObj [("error", .str code)]
+    | .error code => parseErrorJson code bytes
     | .ok v => match Json.canonical (maskFloats v) with
       | .error code => Json.mkObj [("error", .str code)]
       | .ok text => Json.mkObj [("ok", .str text), ("sha256", .str (Sha256.hex text.toUTF8))]
@@ -504,8 +510,9 @@ def cliCase (j : JVal) : Decode Json := do
     match files.lookup name with
     | none => pure ()
     | some (.str hex) =>
-      match KomkiSpec.Json.parse (← hexBytes hex) with
-      | .error code => return cliResult 2 (Json.mkObj [("error", .str code)])
+      let bytes ← hexBytes hex
+      match KomkiSpec.Json.parse bytes with
+      | .error code => return cliResult 2 (parseErrorJson code bytes)
       | .ok v =>
         -- `load_registry/1` compiles right after parsing.
         if name == "registry" then

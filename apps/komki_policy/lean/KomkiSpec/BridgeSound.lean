@@ -659,14 +659,14 @@ theorem cliCase_advance {j : JVal} {files : List (String × JVal)}
   cases advance St P <;> rfl
 
 /-- A registry file that does not parse stops `validate`, `verify` and `decide`
-before any other file: exit 2 with the parser's code (§ 7). -/
+before any other file: exit 2 with the parser's code and path (§ 7). -/
 theorem cliCase_registry_parseError {j : JVal} {files : List (String × JVal)} {cmd : String}
     (hcmd : cmd = "validate" ∨ cmd = "verify" ∨ cmd = "decide")
     (hc : j.get? "command" = some (.str cmd)) (hf : j.get? "files" = some (.obj files))
     {hr : String} {br : ByteArray} {code : String}
     (hfr : files.lookup "registry" = some (.str hr)) (hbr : hexBytes hr = .ok br)
     (hpr : KomkiSpec.Json.parse br = .error code) :
-    cliCase j = .ok (cliResult 2 (Lean.Json.mkObj [("error", .str code)])) := by
+    cliCase j = .ok (cliResult 2 (parseErrorJson code br)) := by
   rcases hcmd with rfl | rfl | rfl <;>
   simp [cliCase, strAt_ok hc, field_ok hf, asObj, cliFiles, hfr, hbr, hpr, bind, Except.bind,
     pure, Except.pure]
@@ -711,13 +711,13 @@ theorem cliCase_plan {j : JVal} {files : List (String × JVal)}
   simp [cliCase, strAt_ok hc, field_ok hf, asObj, cliFiles, bind, Except.bind, pure, Except.pure]
 
 /-- A stand file that does not parse stops `advance` before the proposal:
-exit 2 with the parser's code. -/
+exit 2 with the parser's code and path. -/
 theorem cliCase_stand_parseError {j : JVal} {files : List (String × JVal)}
     (hc : j.get? "command" = some (.str "advance")) (hf : j.get? "files" = some (.obj files))
     {hs : String} {bs : ByteArray} {code : String}
     (hfs : files.lookup "stand" = some (.str hs)) (hbs : hexBytes hs = .ok bs)
     (hps : KomkiSpec.Json.parse bs = .error code) :
-    cliCase j = .ok (cliResult 2 (Lean.Json.mkObj [("error", .str code)])) := by
+    cliCase j = .ok (cliResult 2 (parseErrorJson code bs)) := by
   simp [cliCase, strAt_ok hc, field_ok hf, asObj, cliFiles, hfs, hbs, hps, bind, Except.bind,
     pure, Except.pure]
 
