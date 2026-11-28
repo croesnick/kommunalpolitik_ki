@@ -189,6 +189,13 @@ defmodule KomkiPolicy.LeanSpecTest do
      Map.put(@binding_spec, "operations", %{"transfer" => %{"eq" => ["count", "x"]}})},
     {["bindings", "b-neu@1"],
      Map.put(@binding_spec, "operations", %{"admit" => %{"eq" => ["scope", nil]}})},
+    # member, subset and at_most with the wrong arity.
+    {["bindings", "b-neu@1"],
+     Map.put(@binding_spec, "operations", %{"emit" => %{"member" => ["purpose"]}})},
+    {["bindings", "b-neu@1"],
+     Map.put(@binding_spec, "operations", %{"store" => %{"subset" => "tags"}})},
+    {["bindings", "b-neu@1"],
+     Map.put(@binding_spec, "operations", %{"transfer" => %{"at_most" => ["count", 1, 2]}})},
     # Valid: an empty `member` list on a scalar field.
     {["bindings", "b-neu@1"],
      Map.put(@binding_spec, "operations", %{"emit" => %{"member" => ["count", []]}})},
@@ -290,7 +297,10 @@ defmodule KomkiPolicy.LeanSpecTest do
     {"unsorted_references", "$.transformations.t-neu@1.input_labels"},
     {"unsorted_references", "$.transformations.t-neu@1.output_labels"},
     {"unsupported_expression", "$.bindings.b-neu@1.operations.admit"},
-    {"unsupported_expression", "$.bindings.b-neu@1.operations.emit.[1]"}
+    {"unsupported_expression", "$.bindings.b-neu@1.operations.emit"},
+    {"unsupported_expression", "$.bindings.b-neu@1.operations.emit.[1]"},
+    {"unsupported_expression", "$.bindings.b-neu@1.operations.store"},
+    {"unsupported_expression", "$.bindings.b-neu@1.operations.transfer"}
   ]
 
   @snapshot_corruptions [
@@ -354,6 +364,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     {:break, ["aaa"], true},
     {:break, ["intent_id"], "Intent 1"},
     {:break, ["object"], "obj-drt"},
+    {:break, ["object"], 7},
     {:break, ["workspace"], 7},
     {:break, ["operation"], "plan"},
     {:break, ["workspace"], "ws-fremd"},
@@ -420,6 +431,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["kind"], "offenlegungsfreigabe"},
     {["operation"], "plan"},
     {["object"], "obj"},
+    {["object"], 7},
     {["workspace"], 7},
     {["content_digest"], "abc"},
     {["call_hash"], String.upcase(@hex)},
@@ -2756,6 +2768,7 @@ defmodule KomkiPolicy.LeanSpecTest do
         {:top, "snapshot_ref", 7},
         {:top, "intent_ref", 7},
         {:top, "checked_label", ["b-eins@1", 7]},
+        {:top, "checked_label", "b-eins@1"},
         {:top, "premises", %{}},
         {:drop_top, "schema"},
         {:drop_top, "intent_ref"}
