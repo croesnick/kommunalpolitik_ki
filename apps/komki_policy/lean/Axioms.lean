@@ -61,6 +61,8 @@ open KomkiSpec
 #print axioms cliCase_registry_parseError
 #print axioms cliCase_registry_rejected
 #print axioms cliCase_stand_parseError
+#print axioms cliCase_validate
+#print axioms cliCase_plan
 #print axioms decodeRegistry_transformations_sorted
 #print axioms matchingTransformations_sorted
 #print axioms verifyReasons_grounded

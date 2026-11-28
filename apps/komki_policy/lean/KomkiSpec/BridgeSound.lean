@@ -658,31 +658,56 @@ theorem cliCase_advance {j : JVal} {files : List (String × JVal)}
   rw [show advanceCase (JVal.obj [("stand", st), ("proposal", pr)]) = _ from hv]
   cases advance St P <;> rfl
 
-/-- A registry file that does not parse stops `verify` and `decide` before any
-other file: exit 2 with the parser's code (§ 7). -/
+/-- A registry file that does not parse stops `validate`, `verify` and `decide`
+before any other file: exit 2 with the parser's code (§ 7). -/
 theorem cliCase_registry_parseError {j : JVal} {files : List (String × JVal)} {cmd : String}
-    (hcmd : cmd = "verify" ∨ cmd = "decide")
+    (hcmd : cmd = "validate" ∨ cmd = "verify" ∨ cmd = "decide")
     (hc : j.get? "command" = some (.str cmd)) (hf : j.get? "files" = some (.obj files))
     {hr : String} {br : ByteArray} {code : String}
     (hfr : files.lookup "registry" = some (.str hr)) (hbr : hexBytes hr = .ok br)
     (hpr : KomkiSpec.Json.parse br = .error code) :
     cliCase j = .ok (cliResult 2 (Lean.Json.mkObj [("error", .str code)])) := by
-  rcases hcmd with rfl | rfl <;>
+  rcases hcmd with rfl | rfl | rfl <;>
   simp [cliCase, strAt_ok hc, field_ok hf, asObj, cliFiles, hfr, hbr, hpr, bind, Except.bind,
     pure, Except.pure]
 
-/-- A registry `Registry.compile/1` rejects stops `verify` and `decide` right
-after parsing, as `load_registry/1` does: exit 2 with that input error. -/
+/-- A registry `Registry.compile/1` rejects stops `validate`, `verify` and
+`decide` right after parsing, as `load_registry/1` does: exit 2 with that
+input error. -/
 theorem cliCase_registry_rejected {j : JVal} {files : List (String × JVal)} {cmd : String}
-    (hcmd : cmd = "verify" ∨ cmd = "decide")
+    (hcmd : cmd = "validate" ∨ cmd = "verify" ∨ cmd = "decide")
     (hc : j.get? "command" = some (.str cmd)) (hf : j.get? "files" = some (.obj files))
     {hr : String} {br : ByteArray} {r : JVal} {e : InputError}
     (hfr : files.lookup "registry" = some (.str hr)) (hbr : hexBytes hr = .ok br)
     (hpr : KomkiSpec.Json.parse br = .ok r) (he : registryError r = some e) :
     cliCase j = .ok (cliResult 2 (inputErrorJson e)) := by
-  rcases hcmd with rfl | rfl <;>
+  rcases hcmd with rfl | rfl | rfl <;>
   simp [cliCase, strAt_ok hc, field_ok hf, asObj, cliFiles, hfr, hbr, hpr, he, bind, Except.bind,
     pure, Except.pure]
+
+/-- `validate` on a registry that parses and passes `Registry.compile/1`:
+exit 0 with `valid` and the registry's id, and the registry lies in the
+domain of the decision theorems (`compiledOk`). With the two theorems above,
+every registry file that is valid hex ends `validate` with exit 0 or 2. -/
+theorem cliCase_validate {j : JVal} {files : List (String × JVal)}
+    (hc : j.get? "command" = some (.str "validate")) (hf : j.get? "files" = some (.obj files))
+    {hr : String} {br : ByteArray} {r : JVal}
+    (hfr : files.lookup "registry" = some (.str hr)) (hbr : hexBytes hr = .ok br)
+    (hpr : KomkiSpec.Json.parse br = .ok r) (hre : registryError r = none) :
+    ∃ Γ, decodeRegistry r = .ok Γ ∧ Γ.compiledOk = true ∧
+      cliCase j = .ok (cliResult 0
+        (Lean.Json.mkObj [("result", .str "valid"), ("registry_id", .str Γ.registryId)])) := by
+  obtain ⟨Γ, hΓ, hok⟩ := registryError_compiledOk hre
+  refine ⟨Γ, hΓ, hok, ?_⟩
+  have hreg : field (JVal.obj [("registry", r)]) "registry" = .ok r := field_ok rfl
+  simp [cliCase, strAt_ok hc, field_ok hf, asObj, cliFiles, hfr, hbr, hpr, hre, hreg, hΓ, bind,
+    Except.bind, pure, Except.pure]
+
+/-- `plan` is `unsupported` with exit 3 whatever the files hold (§ 7). -/
+theorem cliCase_plan {j : JVal} {files : List (String × JVal)}
+    (hc : j.get? "command" = some (.str "plan")) (hf : j.get? "files" = some (.obj files)) :
+    cliCase j = .ok (cliResult 3 (Lean.Json.mkObj [("unsupported", .bool true)])) := by
+  simp [cliCase, strAt_ok hc, field_ok hf, asObj, cliFiles, bind, Except.bind, pure, Except.pure]
 
 /-- A stand file that does not parse stops `advance` before the proposal:
 exit 2 with the parser's code. -/

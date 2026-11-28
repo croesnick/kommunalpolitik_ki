@@ -481,6 +481,7 @@ def jsonCase (j : JVal) : Decode Json := do
 
 /-- The files each command reads, in the order `KomkiPolicy.CLI` reads them. -/
 def cliFiles : String → List String
+  | "validate" => ["registry"]
   | "verify" => ["registry", "snapshot", "intent", "proof"]
   | "advance" => ["stand", "proposal"]
   | "decide" => ["registry", "snapshot", "intent", "release", "stand"]
@@ -492,7 +493,9 @@ def cliResult (exit : Nat) (result : Json) : Json :=
 /-- One case `{"command", "files": {name: hex}}`: `komki-policy <command>` on
 those bytes. Each file goes through the strict parser in the CLI's order,
 then the model decides; the exit code follows § 7 (0 decision or `valid` or
-a new stand, 1 `invalid` or `refused`, 2 input error, 3 `unsupported`). -/
+a new stand, 1 `invalid` or `refused`, 2 input error, 3 `unsupported`).
+`plan` reads no file and is `unsupported`, as `cli.ex` ignores its
+arguments. -/
 def cliCase (j : JVal) : Decode Json := do
   let command ← strAt j "command"
   let files ← asObj (← field j "files")
@@ -511,6 +514,10 @@ def cliCase (j : JVal) : Decode Json := do
     | some _ => throw s!"file {name} is not hex"
   let input := JVal.obj parsed
   match command with
+  | "validate" =>
+    let Γ ← decodeRegistry (← field input "registry")
+    pure (cliResult 0 (Json.mkObj [("result", .str "valid"), ("registry_id", .str Γ.registryId)]))
+  | "plan" => pure (cliResult 3 (Json.mkObj [("unsupported", .bool true)]))
   | "verify" =>
     let r ← verifyCase input
     pure (cliResult (match r.verdict with | .valid => 0 | .invalid => 1 | .inputError => 2)

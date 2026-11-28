@@ -985,10 +985,12 @@ defmodule KomkiPolicy.LeanSpecTest do
         end)
 
       IO.puts("\nlean_spec cli: #{inspect(stats)}")
+      assert stats[{"plan", 3}] == 2
 
       for key <-
             [{"decide", 0}, {"decide", 2}, {"decide", 3}, {"verify", 0}, {"verify", 1}] ++
-              [{"verify", 2}, {"advance", 0}, {"advance", 1}, {"advance", 2}] do
+              [{"verify", 2}, {"advance", 0}, {"advance", 1}, {"advance", 2}] ++
+              [{"validate", 0}, {"validate", 2}] do
         assert Map.get(stats, key, 0) >= 10, "zu wenige Fälle #{inspect(key)}"
       end
 
@@ -2152,7 +2154,12 @@ defmodule KomkiPolicy.LeanSpecTest do
       for {stand, proposal} <- advance_gen() |> seeded_list() |> Enum.take(@cli_runs),
           do: {"advance", [{"stand", stand}, {"proposal", proposal}]}
 
-    decide ++ verify ++ release ++ advance
+    validate = for {raw, _, _, _, _} <- worlds, do: {"validate", [{"registry", raw}]}
+
+    # `plan` ignores its files.
+    plan = [{"plan", []}, {"plan", [{"registry", elem(hd(worlds), 0)}]}]
+
+    decide ++ verify ++ release ++ advance ++ validate ++ plan
   end
 
   # A snapshot Context rejects, with the call's own operation and with
@@ -2222,6 +2229,8 @@ defmodule KomkiPolicy.LeanSpecTest do
   # byte inserted, replaced or dropped, or is cut short. In every eighth the
   # files from a rotating position on break, each with a parser code of its
   # own, so the order the CLI reads them in shows.
+  defp cli_files([], _i), do: []
+
   defp cli_files(values, i) do
     files = intact_files(values)
     target = rem(div(i, 4), length(files))
@@ -2291,7 +2300,7 @@ defmodule KomkiPolicy.LeanSpecTest do
       {"decide", 0, _} ->
         %{"exit" => 0, "result" => decided(parsed, release?)}
 
-      {"decide", 3, %{"result" => "unsupported"}} ->
+      {command, 3, %{"result" => "unsupported"}} when command in ["decide", "plan"] ->
         %{"exit" => 3, "result" => %{"unsupported" => true}}
 
       {"verify", _, _} when exit in [0, 1] ->
