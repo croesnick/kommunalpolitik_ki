@@ -687,8 +687,9 @@ theorem cliCase_registry_rejected {j : JVal} {files : List (String × JVal)} {cm
 
 /-- `validate` on a registry that parses and passes `Registry.compile/1`:
 exit 0 with `valid` and the registry's id, and the registry lies in the
-domain of the decision theorems (`compiledOk`). With the two theorems above,
-every registry file that is valid hex ends `validate` with exit 0 or 2. -/
+domain of the theorems (`Registry.compiledOk`). With
+`cliCase_registry_parseError` and `cliCase_registry_rejected`, every registry
+file that is valid hex ends `validate` with exit 0 or 2. -/
 theorem cliCase_validate {j : JVal} {files : List (String × JVal)}
     (hc : j.get? "command" = some (.str "validate")) (hf : j.get? "files" = some (.obj files))
     {hr : String} {br : ByteArray} {r : JVal}

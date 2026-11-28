@@ -972,8 +972,11 @@ defmodule KomkiPolicy.LeanSpecTest do
             {command, values} <- broken_snapshot_calls(calls),
             do: cli_pair(dir, command, intact_files(values))
           ) ++
-          for {command, files} <- broken_registry_calls(calls),
-              do: cli_pair(dir, command, files)
+          for(
+            {command, files} <- broken_registry_calls(calls),
+            do: cli_pair(dir, command, files)
+          ) ++
+          [cli_pair(dir, "plan", [{"registry", "{"}])]
 
       compare_json!(pairs, "cli-batch", "cli", "komki-policy und dem Lean-Modell")
 
@@ -2154,7 +2157,10 @@ defmodule KomkiPolicy.LeanSpecTest do
       for {stand, proposal} <- advance_gen() |> seeded_list() |> Enum.take(@cli_runs),
           do: {"advance", [{"stand", stand}, {"proposal", proposal}]}
 
-    validate = for {raw, _, _, _, _} <- worlds, do: {"validate", [{"registry", raw}]}
+    # Every world has the same registry_id; vary it, so the output shows it.
+    validate =
+      for {{raw, _, _, _, _}, i} <- Enum.with_index(worlds),
+          do: {"validate", [{"registry", Map.put(raw, "registry_id", "reg-#{rem(i, 7)}")}]}
 
     # `plan` ignores its files.
     plan = [{"plan", []}, {"plan", [{"registry", elem(hd(worlds), 0)}]}]
@@ -2353,7 +2359,8 @@ defmodule KomkiPolicy.LeanSpecTest do
   # checks shows (§ 4.6 step 3); an Offenlegungsfreigabe with or without one.
   defp release_variant_gen do
     # Sorted: since OTP 26 a small map orders atom keys by when the atom was
-    # created, so the generated cases would hang on which modules loaded first.
+    # created, so the generated cases would depend on which atoms existed
+    # first (loaded modules, cover, a fresh compile).
     simple = StreamData.member_of(Enum.sort(Map.keys(@release_changes)))
 
     StreamData.one_of([
