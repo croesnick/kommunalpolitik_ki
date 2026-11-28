@@ -189,6 +189,13 @@ defmodule KomkiPolicy.LeanSpecTest do
      Map.put(@binding_spec, "operations", %{"transfer" => %{"eq" => ["count", "x"]}})},
     {["bindings", "b-neu@1"],
      Map.put(@binding_spec, "operations", %{"admit" => %{"eq" => ["scope", nil]}})},
+    # member, subset and at_most with the wrong arity.
+    {["bindings", "b-neu@1"],
+     Map.put(@binding_spec, "operations", %{"emit" => %{"member" => ["purpose"]}})},
+    {["bindings", "b-neu@1"],
+     Map.put(@binding_spec, "operations", %{"store" => %{"subset" => "tags"}})},
+    {["bindings", "b-neu@1"],
+     Map.put(@binding_spec, "operations", %{"transfer" => %{"at_most" => ["count", 1, 2]}})},
     # Valid: an empty `member` list on a scalar field.
     {["bindings", "b-neu@1"],
      Map.put(@binding_spec, "operations", %{"emit" => %{"member" => ["count", []]}})},
@@ -290,7 +297,10 @@ defmodule KomkiPolicy.LeanSpecTest do
     {"unsorted_references", "$.transformations.t-neu@1.input_labels"},
     {"unsorted_references", "$.transformations.t-neu@1.output_labels"},
     {"unsupported_expression", "$.bindings.b-neu@1.operations.admit"},
-    {"unsupported_expression", "$.bindings.b-neu@1.operations.emit.[1]"}
+    {"unsupported_expression", "$.bindings.b-neu@1.operations.emit"},
+    {"unsupported_expression", "$.bindings.b-neu@1.operations.emit.[1]"},
+    {"unsupported_expression", "$.bindings.b-neu@1.operations.store"},
+    {"unsupported_expression", "$.bindings.b-neu@1.operations.transfer"}
   ]
 
   @snapshot_corruptions [
@@ -354,6 +364,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     {:break, ["aaa"], true},
     {:break, ["intent_id"], "Intent 1"},
     {:break, ["object"], "obj-drt"},
+    {:break, ["object"], 7},
     {:break, ["workspace"], 7},
     {:break, ["operation"], "plan"},
     {:break, ["workspace"], "ws-fremd"},
@@ -420,6 +431,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["kind"], "offenlegungsfreigabe"},
     {["operation"], "plan"},
     {["object"], "obj"},
+    {["object"], 7},
     {["workspace"], 7},
     {["content_digest"], "abc"},
     {["call_hash"], String.upcase(@hex)},
@@ -960,8 +972,11 @@ defmodule KomkiPolicy.LeanSpecTest do
             {command, values} <- broken_snapshot_calls(calls),
             do: cli_pair(dir, command, intact_files(values))
           ) ++
-          for {command, files} <- broken_registry_calls(calls),
-              do: cli_pair(dir, command, files)
+          for(
+            {command, files} <- broken_registry_calls(calls),
+            do: cli_pair(dir, command, files)
+          ) ++
+          [cli_pair(dir, "plan", [{"registry", "{"}])]
 
       compare_json!(pairs, "cli-batch", "cli", "komki-policy und dem Lean-Modell")
 
@@ -973,10 +988,12 @@ defmodule KomkiPolicy.LeanSpecTest do
         end)
 
       IO.puts("\nlean_spec cli: #{inspect(stats)}")
+      assert stats[{"plan", 3}] == 2
 
       for key <-
             [{"decide", 0}, {"decide", 2}, {"decide", 3}, {"verify", 0}, {"verify", 1}] ++
-              [{"verify", 2}, {"advance", 0}, {"advance", 1}, {"advance", 2}] do
+              [{"verify", 2}, {"advance", 0}, {"advance", 1}, {"advance", 2}] ++
+              [{"validate", 0}, {"validate", 2}] do
         assert Map.get(stats, key, 0) >= 10, "zu wenige Fälle #{inspect(key)}"
       end
 
@@ -2140,7 +2157,15 @@ defmodule KomkiPolicy.LeanSpecTest do
       for {stand, proposal} <- advance_gen() |> seeded_list() |> Enum.take(@cli_runs),
           do: {"advance", [{"stand", stand}, {"proposal", proposal}]}
 
-    decide ++ verify ++ release ++ advance
+    # Every world has the same registry_id; vary it, so the output shows it.
+    validate =
+      for {{raw, _, _, _, _}, i} <- Enum.with_index(worlds),
+          do: {"validate", [{"registry", Map.put(raw, "registry_id", "reg-#{rem(i, 7)}")}]}
+
+    # `plan` ignores its files.
+    plan = [{"plan", []}, {"plan", [{"registry", elem(hd(worlds), 0)}]}]
+
+    decide ++ verify ++ release ++ advance ++ validate ++ plan
   end
 
   # A snapshot Context rejects, with the call's own operation and with
@@ -2210,6 +2235,8 @@ defmodule KomkiPolicy.LeanSpecTest do
   # byte inserted, replaced or dropped, or is cut short. In every eighth the
   # files from a rotating position on break, each with a parser code of its
   # own, so the order the CLI reads them in shows.
+  defp cli_files([], _i), do: []
+
   defp cli_files(values, i) do
     files = intact_files(values)
     target = rem(div(i, 4), length(files))
@@ -2279,7 +2306,7 @@ defmodule KomkiPolicy.LeanSpecTest do
       {"decide", 0, _} ->
         %{"exit" => 0, "result" => decided(parsed, release?)}
 
-      {"decide", 3, %{"result" => "unsupported"}} ->
+      {command, 3, %{"result" => "unsupported"}} when command in ["decide", "plan"] ->
         %{"exit" => 3, "result" => %{"unsupported" => true}}
 
       {"verify", _, _} when exit in [0, 1] ->
@@ -2331,7 +2358,10 @@ defmodule KomkiPolicy.LeanSpecTest do
   # One or two wrong fields at once, so the fixed order of the release
   # checks shows (§ 4.6 step 3); an Offenlegungsfreigabe with or without one.
   defp release_variant_gen do
-    simple = StreamData.member_of(Map.keys(@release_changes))
+    # Sorted: since OTP 26 a small map orders atom keys by when the atom was
+    # created, so the generated cases would depend on which atoms existed
+    # first (loaded modules, cover, a fresh compile).
+    simple = StreamData.member_of(Enum.sort(Map.keys(@release_changes)))
 
     StreamData.one_of([
       StreamData.map(StreamData.list_of(simple, min_length: 1, max_length: 2), &{:simple, &1}),
@@ -2754,6 +2784,7 @@ defmodule KomkiPolicy.LeanSpecTest do
         {:top, "snapshot_ref", 7},
         {:top, "intent_ref", 7},
         {:top, "checked_label", ["b-eins@1", 7]},
+        {:top, "checked_label", "b-eins@1"},
         {:top, "premises", %{}},
         {:drop_top, "schema"},
         {:drop_top, "intent_ref"}
