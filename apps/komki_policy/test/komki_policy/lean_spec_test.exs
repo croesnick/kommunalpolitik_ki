@@ -457,6 +457,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["ziellabel"], ["ratsprojekte@1", "ratsprojekte@1"]},
     {["ziellabel"], nil},
     {["ziellabel"], ["kein-ref"]},
+    {["ziellabel"], ["b-eins@1", "kein-ref"]},
     {["ziellabel"], "ratsprojekte@1"},
     {["schema"], "komki-release/1"}
   ]
@@ -2374,6 +2375,8 @@ defmodule KomkiPolicy.LeanSpecTest do
 
   # One or two wrong fields at once, so the fixed order of the release
   # checks shows (§ 4.6 step 3); an Offenlegungsfreigabe with or without one.
+  # One Ziellabel holds a known and an unknown binding: there a check over
+  # any label and one over all labels differ.
   defp release_variant_gen do
     # Sorted: since OTP 26 a small map orders atom keys by when the atom was
     # created, so the generated cases would depend on which atoms existed
@@ -2391,7 +2394,8 @@ defmodule KomkiPolicy.LeanSpecTest do
          StreamData.frequency([
            {4, StreamData.constant(["ratsprojekte@1"])},
            {1, StreamData.constant(["b-eins@1"])},
-           {1, StreamData.constant(["b-unbekannt@1"])}
+           {1, StreamData.constant(["b-unbekannt@1"])},
+           {1, StreamData.constant(["b-unbekannt@1", "ratsprojekte@1"])}
          ]), StreamData.integer(0..4), StreamData.list_of(simple, max_length: 1)}
       )
     ])
