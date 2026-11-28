@@ -2331,7 +2331,9 @@ defmodule KomkiPolicy.LeanSpecTest do
   # One or two wrong fields at once, so the fixed order of the release
   # checks shows (§ 4.6 step 3); an Offenlegungsfreigabe with or without one.
   defp release_variant_gen do
-    simple = StreamData.member_of(Map.keys(@release_changes))
+    # Sorted: since OTP 26 a small map orders atom keys by when the atom was
+    # created, so the generated cases would hang on which modules loaded first.
+    simple = StreamData.member_of(Enum.sort(Map.keys(@release_changes)))
 
     StreamData.one_of([
       StreamData.map(StreamData.list_of(simple, min_length: 1, max_length: 2), &{:simple, &1}),
