@@ -468,7 +468,8 @@ def hexBytes (s : String) : Decode ByteArray := do
     | _ => throw "odd number of hex digits"
   pure (ByteArray.mk (← go s.toList).toArray)
 
-/-- A parser error as `JSON.parse/1` reports it: the code and where it lies. -/
+/-- A parser error as `JSON.parse/1` reports it, without the `detail` text:
+the code and where it lies. -/
 def parseErrorJson (code : String) (bytes : ByteArray) : Json :=
   Json.mkObj [("error", .str code), ("path", .str (KomkiSpec.Json.errorPath bytes))]
 

@@ -4,12 +4,14 @@ import KomkiSpec.Json
 # Error paths of the JSON parser
 
 `JSON.parse/1` reports where an error lies: `$` for the document, `.key` for
-each object member whose value is being read; array elements keep the
-array's path, a key's own string errors the object's. `parseP` is `parse`
-with that path threaded through; values and scalars are left to `parse`'s
-readers. `parseP_fst` shows it returns the same value and code as `parse`, so
-every theorem about `parse` holds for it, and `errorPath` is the path of the
-error `parse` reports (`parseP_error`).
+each object member whose value is being read, and for a duplicate key;
+array elements keep the array's path, a key's own string errors the
+object's. `parseP` is `parse` with that path threaded through; objects and
+arrays it reads itself, scalar values (strings, numbers, literals) are left
+to `parse`'s readers. `parseP_fst` shows it returns the same value and code
+as `parse`, so statements about the value and the code carry over
+(`parseP_ok`), and `errorPath` is the path of the error `parse` reports
+(`parseP_error`).
 -/
 
 namespace KomkiSpec.Json
@@ -107,7 +109,8 @@ def parseP (s : ByteArray) : Except (String × String) JVal := do
   let (v, pos) ← readValueP (4 * s.size + 4) s w "$"
   if skipWs s pos < s.size then .error ("trailing_data", "$") else .ok v
 
-/-- The path `JSON.parse/1` reports with its error; `$` when there is none. -/
+/-- The path `JSON.parse/1` reports with its error; on a value `$`, which is
+never printed. -/
 def errorPath (s : ByteArray) : String :=
   match parseP s with
   | .error (_, path) => path
