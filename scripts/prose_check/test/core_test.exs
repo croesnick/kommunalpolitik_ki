@@ -88,6 +88,13 @@ defmodule ProseCheck.CoreTest do
       assert [] = check("x.md", quoted, ["Provenanz"])
     end
 
+    test "a banned term in a table cell is an error" do
+      table =
+        "Die Tabelle zeigt den Stand:\n\n| Prüfung | Ergebnis |\n|---|---|\n| Provenanz geprüft | ok |\n"
+
+      assert ["Fehlform „Provenanz“" <> _] = messages(check("x.md", table, ["Provenanz"]))
+    end
+
     test "a stock phrase is a hint" do
       assert [%{severity: :hint}] =
                check("x.md", "Die Prüfung erfolgt im Rahmen von CI und nicht lokal.\n")

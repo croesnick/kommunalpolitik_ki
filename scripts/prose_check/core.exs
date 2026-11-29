@@ -373,15 +373,14 @@ defmodule ProseCheck.Core do
       table_errors(segment) ++ comment_errors(segment) ++ phrase_hints(segment)
   end
 
-  defp term_errors(%{kind: kind} = s, banned) when kind != :table do
+  # Tables carry prose too, so banned terms count there as well.
+  defp term_errors(s, banned) do
     used = used_text(s.text)
 
     for term <- banned,
         Regex.match?(~r/(?<!\p{L})#{Regex.escape(term)}/iu, used),
         do: finding(:error, s, "Fehlform „#{term}“ laut docs/sprachinventur.md ersetzen")
   end
-
-  defp term_errors(_segment, _banned), do: []
 
   defp quote_errors(%{lang: :de, kind: kind} = s)
        when kind in [:paragraph, :list_item, :heading] do
