@@ -162,7 +162,7 @@ Die Versuche in der Reihenfolge, in der sie liefen:
 ## L-011 Benchmark an der Lean-README aus PR #627
 
 - **Frage:** Bringt das Verfahren einen echten Erklärtext in drei Runden auf „Ziel erreicht“, und was findet es dabei?
-- **Aufbau:** `apps/komki_policy/lean/README.md` im Branch `625-lean-verify`, Zielstufe „Ziel erreicht“. Vor dem Schreiben festgelegt: fünf Kernaussagen mit Beleg im Code, zwei Einstiegsfragen, sechs Anwendungsfragen und vier Fehlvorstellungen. Je Runde ein Testleser (`model: "haiku"`), eine frische Session, die seine Antworten gegen den Schlüssel wertet, und zwei neue Bewerter. Die Bewerter durften Code, Tests, CONTRACT.md, den Workflow und die Sprachinventur lesen und Befehle ausführen. In Runde 3 beantwortete der Testleser die Fragen zuerst ohne Text. Bewertet wurden die Fassungen v4 (Entwurf, nicht im Repo), v5 (`9d2a87be`) und v6 (`f0f3f578`); die Endfassung `d28065d3` enthält die Befunde der dritten Runde und ist nicht mehr bewertet.
+- **Aufbau:** `apps/komki_policy/lean/README.md` im Branch `625-lean-verify`, Zielstufe „Ziel erreicht“. Vor dem Schreiben festgelegt: fünf Kernaussagen mit Beleg im Code, zwei Einstiegsfragen, sechs Anwendungsfragen und vier Fehlvorstellungen. Je Runde ein Testleser (`model: "haiku"`), eine frische Session, die seine Antworten gegen den Schlüssel wertet, und zwei neue Bewerter. Die Bewerter durften Code, Tests, CONTRACT.md, den Workflow und die Sprachinventur lesen und Befehle ausführen. In Runde 3 beantwortete der Testleser die Fragen zuerst ohne Text, allerdings im selben Prompt wie der Ausschnitt; erst der Prüfbericht in L-012 machte darauf aufmerksam. Bewertet wurden die Fassungen v4 (Entwurf, nicht im Repo), v5 (`9d2a87be`) und v6 (`f0f3f578`); die Endfassung `d28065d3` enthält die Befunde der dritten Runde und ist nicht mehr bewertet.
 - **Ergebnis:**
 
   Werte je Dimension (erster / zweiter Bewerter der Runde) und Abstand zum Soll; für Runde 1 liegen nur die Summen vor:
@@ -194,7 +194,7 @@ Die Versuche in der Reihenfolge, in der sie liefen:
     - L-007 behauptete eine Rangfolge, die die Werte von Bewerter 2 nicht hergeben.
     - Die Vorlagen wichen vom erprobten Aufbau ab.
     - Dazu kamen 15 kleinere Befunde, darunter Abstürze von `--base` außerhalb des Repo-Roots und ungültiges JSON.
-  - **Altbestand neu gezählt:** Nach den Korrekturen findet das Skript über 581 Dateien 1 849 Fehler: 1 444 deutsche Kommentare in englischem Code, 212 gerade Anführungszeichen, 171 Tabellen ohne Einleitung, 22 Fehlformen. Gegenüber L-004 kommen Anführungszeichen in Tabellen dazu, Treffer je Zeile statt je Block und die MDX-Seiten.
+  - **Altbestand neu gezählt:** Nach den Korrekturen findet das Skript über 581 Dateien 1 849 Fehler: 1 444 deutsche Kommentare in englischem Code, 212 gerade Anführungszeichen, 171 Tabellen ohne Einleitung, 22 Fehlformen. Gegenüber L-004 kommen Anführungszeichen in Tabellen dazu, Treffer je Zeile statt je Block und die MDX-Seiten. Die Korridore aus L-003 stammen aus `.md`-Kopien der Doku-Site; liest das Skript die `.mdx`-Dateien selbst, weichen einzelne Werte ab, etwa 17 % statt 14,3 % lange Sätze bei `sicherheitsgrenze.mdx`. Für die Korridore ist das ohne Folge.
   - **Rangfolge mit dem heutigen Bogen:**
 
     | Fassung | Abstand, erster Bewerter | Abstand, zweiter Bewerter | Rang, erster | Rang, zweiter |

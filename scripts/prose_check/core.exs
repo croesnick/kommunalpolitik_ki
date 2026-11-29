@@ -98,18 +98,30 @@ defmodule ProseCheck.Core do
     |> Enum.map(&Map.put(&1, :lang, language(&1.text)))
   end
 
-  # MDX is Markdown plus frontmatter, imports and JSX. Those lines become
-  # blank, so the prose keeps its line numbers.
+  # MDX is Markdown plus frontmatter, imports and JSX. Frontmatter, imports
+  # and tags that span lines become blank lines; a tag inside a line becomes
+  # a space, so its prose stays. Line numbers do not move.
   defp mdx_prose(lines) do
     {kept, _} =
-      Enum.map_reduce(Enum.with_index(lines), false, fn {line, i}, in_front ->
-        fence? = String.trim(line) == "---"
-
+      Enum.map_reduce(lines, :start, fn line, state ->
         cond do
-          fence? and (i == 0 or in_front) -> {"", i == 0}
-          in_front -> {"", true}
-          Regex.match?(~r/^\s*(import|export)\s|^\s*<\/?[A-Za-z]/, line) -> {"", false}
-          true -> {line, false}
+          state in [:start, :front] and String.trim(line) == "---" ->
+            {"", if(state == :start, do: :front, else: nil)}
+
+          state == :front ->
+            {"", :front}
+
+          state == :tag ->
+            {"", if(String.contains?(line, ">"), do: nil, else: :tag)}
+
+          Regex.match?(~r/^\s*(import|export)\s/, line) ->
+            {"", nil}
+
+          Regex.match?(~r/^\s*<[A-Za-z][^>]*$/, line) ->
+            {"", :tag}
+
+          true ->
+            {String.replace(line, ~r/<[^>]*>/, " "), nil}
         end
       end)
 
@@ -416,9 +428,10 @@ defmodule ProseCheck.Core do
   end
 
   defp segment_findings(segment, banned) do
-    term_errors(segment, banned) ++
-      quote_errors(segment) ++
-      table_errors(segment) ++ comment_errors(segment) ++ phrase_hints(segment)
+    (term_errors(segment, banned) ++
+       quote_errors(segment) ++
+       table_errors(segment) ++ comment_errors(segment) ++ phrase_hints(segment))
+    |> Enum.filter(&(not Map.has_key?(segment, :only) or MapSet.member?(segment.only, &1.line)))
   end
 
   # Tables carry prose too, so banned terms count there as well. Each line
@@ -445,7 +458,10 @@ defmodule ProseCheck.Core do
 
   defp count_breaks(text), do: text |> :binary.matches("\n") |> length()
 
-  defp leading_blank(text), do: hd(Regex.run(~r/^\s*/u, text))
+  # The line a whole-segment finding points to: the first changed line, or
+  # the first line of an unchanged check.
+  defp anchor(%{only: only} = s), do: Enum.find(s.first..s.last, &MapSet.member?(only, &1))
+  defp anchor(s), do: s.first
 
   defp quote_errors(%{lang: :de, kind: kind} = s)
        when kind in [:paragraph, :list_item, :heading, :table] do
@@ -465,10 +481,6 @@ defmodule ProseCheck.Core do
 
   defp table_errors(%{kind: :table, lead_in: lead}) when lead in [:paragraph, :list_item], do: []
 
-  # A table whose header line is outside the change (touched/2 blanked it) is
-  # an old table; a changed row does not make it new.
-  defp table_errors(%{kind: :table, text: "\n" <> _}), do: []
-
   defp table_errors(%{kind: :table} = s),
     do: [finding(:error, s, "Tabelle ohne einleitenden Satz: sagen, was die Tabelle zeigt")]
 
@@ -479,7 +491,7 @@ defmodule ProseCheck.Core do
       do: [
         finding(
           :error,
-          %{s | first: s.first + count_breaks(leading_blank(s.text))},
+          %{s | first: anchor(s)},
           "deutscher Kommentar in englischem Code (Sprachregelung, AGENTS.md)"
         )
       ],
@@ -588,24 +600,28 @@ defmodule ProseCheck.Core do
   end
 
   @doc """
-  The segments that overlap the changed lines, cut down to those lines:
-  every other line becomes blank, so findings land only on changed lines.
-  The language of a code comment is judged from its changed lines, so a new
-  English line in an old German block is no error.
+  The segments that overlap the changed lines. Each keeps its whole text, so
+  a quotation that starts on an unchanged line still counts as mention, and
+  carries the changed lines in `:only`: findings/2 keeps only findings on
+  those lines. The language of a code comment is judged from its changed
+  lines, so a new English line in an old German block is no error.
   """
   def touched(segments, changed) do
     for s <- segments, Enum.any?(s.first..s.last, &MapSet.member?(changed, &1)) do
-      text =
-        s.text
-        |> String.split("\n")
-        |> Enum.with_index(s.first)
-        |> Enum.map_join("\n", fn {line, n} ->
-          if MapSet.member?(changed, n), do: line, else: ""
-        end)
+      only = MapSet.filter(changed, &(&1 in s.first..s.last))
+      s = Map.put(s, :only, only)
 
       if Map.get(s, :code, false),
-        do: %{s | text: text, lang: language(text)},
-        else: %{s | text: text}
+        do: %{s | lang: language(changed_text(s))},
+        else: s
     end
+  end
+
+  defp changed_text(s) do
+    s.text
+    |> String.split("\n")
+    |> Enum.with_index(s.first)
+    |> Enum.filter(fn {_, n} -> MapSet.member?(s.only, n) end)
+    |> Enum.map_join("\n", &elem(&1, 0))
   end
 end

@@ -29,6 +29,7 @@ defmodule ProseCheck do
     {opts, files, _} =
       OptionParser.parse(args, strict: [base: :string, json: :boolean, referenz: :boolean])
 
+    opts = if opts[:base], do: Keyword.put(opts, :renames, check_base!(opts[:base])), else: opts
     files = if files == [] and opts[:base], do: changed_files(opts[:base]), else: files
     banned = Core.banned_terms(File.read!(@inventory))
 
@@ -73,6 +74,33 @@ defmodule ProseCheck do
 
   defp git(args, dir), do: System.cmd("git", args, cd: dir, stderr_to_stdout: true)
 
+  # Stops early on a ref Git does not know, instead of failing in a match
+  # later. Returns the renamed files of the diff (see renames/1).
+  defp check_base!(base) do
+    git_root()
+
+    case System.cmd("git", ["rev-parse", "--verify", "--quiet", base <> "^{commit}"]) do
+      {_, 0} ->
+        renames(base)
+
+      _ ->
+        IO.puts(:stderr, "--base: Git kennt „#{base}“ nicht.")
+        System.halt(2)
+    end
+  end
+
+  # Renamed files by their new name (relative to the repo root) with their
+  # old name, so changed lines are found against the old path and a pure
+  # move has none.
+  defp renames(base) do
+    {out, 0} = System.cmd("git", ["diff", "--name-status", "-M", base])
+
+    for line <- String.split(out, "\n", trim: true),
+        ["R" <> _, old, new] <- [String.split(line, "\t")],
+        into: %{},
+        do: {new, old}
+  end
+
   defp report(file, opts, banned) do
     if Path.extname(file) in @extensions,
       do: check(file, opts, banned),
@@ -86,7 +114,9 @@ defmodule ProseCheck do
     segments = Core.segments(file, File.read!(file))
 
     segments =
-      if opts[:base], do: Core.touched(segments, changed(file, opts[:base])), else: segments
+      if opts[:base],
+        do: Core.touched(segments, changed(file, opts[:base], opts[:renames])),
+        else: segments
 
     banned = if Path.expand(file) in @exempt_from_terms, do: [], else: banned
     findings = Core.findings(segments, banned)
@@ -106,10 +136,14 @@ defmodule ProseCheck do
   # counts as changed; an unchanged tracked file has no changed lines. Git
   # runs in the working directory: run from the file's directory inside the
   # pre-commit hook, it took tracked files for untracked ones.
-  defp changed(file, base) do
-    case System.cmd("git", ["ls-files", "--error-unmatch", file], stderr_to_stdout: true) do
-      {_, 0} ->
-        {out, 0} = System.cmd("git", ["diff", "-U0", base, "--", file])
+  defp changed(file, base, renames) do
+    case System.cmd("git", ["ls-files", "--full-name", "--error-unmatch", file],
+           stderr_to_stdout: true
+         ) do
+      {name, 0} ->
+        name = String.trim(name)
+        paths = if old = renames[name], do: [":/" <> old, ":/" <> name], else: [file]
+        {out, 0} = System.cmd("git", ["diff", "-U0", "-M", base, "--" | paths])
         Core.changed_lines(out)
 
       _ ->

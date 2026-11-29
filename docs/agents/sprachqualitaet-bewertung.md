@@ -92,7 +92,7 @@ geordnet, und eine Tabelle mit Wert und Abstand zum Soll je Dimension.
 
 ## Vorlage: Testleser
 
-Welche Fragen der Testleser bekommt und wie seine Antworten ausgewertet werden, steht in [sprachqualitaet.md](sprachqualitaet.md#testleser). Die Vorlage:
+Welche Fragen der Testleser bekommt und wie seine Antworten ausgewertet werden, steht in [sprachqualitaet.md](sprachqualitaet.md#testleser). Die Vorlage besteht aus zwei Nachrichten. Die zweite geht erst nach den Antworten auf die erste hinaus, etwa per SendMessage an denselben Subagent; stünde sie in derselben Nachricht, hätte der Testleser den Ausschnitt schon beim Raten vor Augen. Erste Nachricht:
 
 ```text
 Du bist Testleser für einen Fachtext. Lies ausschließlich, was hier steht
@@ -100,11 +100,16 @@ bzw. die genannte Datei; öffne keine anderen Dateien, auch keine verlinkten,
 und suche nichts. Wenn der Text eine Frage nicht beantwortet, schreibe
 „steht nicht da“, statt zu raten.
 
-Teil 0. Beantworte zuerst alle Fragen ohne Text, nur aus deinem Vorwissen.
-Wenn du es nicht weißt, schreibe „weiß ich nicht“.
+Teil 0. Beantworte diese Fragen ohne Text, nur aus deinem Vorwissen.
+Wenn du es nicht weißt, schreibe „weiß ich nicht“. Den Text bekommst du
+danach.
 <EINSTIEGSFRAGEN>
 <ANWENDUNGSFRAGEN>
+```
 
+Zweite Nachricht, nach den Antworten:
+
+```text
 Teil 1. Hier sind die ersten 200 Wörter des Textes:
 <AUSSCHNITT>
 Beantworte allein daraus die Einstiegsfragen, bevor du weiterliest:

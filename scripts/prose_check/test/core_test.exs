@@ -190,6 +190,11 @@ defmodule ProseCheck.CoreTest do
       text = "Der Wert ist \"wahr\" und nicht falsch.\nDie Provenanz ist hier ganz klar.\n"
       assert [%{line: 2}] = check_changed("x.md", text, [2], ["Provenanz"])
     end
+
+    test "a quotation that starts on an unchanged line still counts as mention" do
+      text = "Das Wort „Zitat über\nProvenanz“ ist hier nur erwähnt und nicht verwendet.\n"
+      assert [] = check_changed("x.md", text, [2], ["Provenanz"])
+    end
   end
 
   describe "line numbers" do
@@ -245,6 +250,84 @@ defmodule ProseCheck.CoreTest do
       """
 
       assert [%{line: 8, message: "gerade Anführungszeichen" <> _}] = check("x.mdx", text)
+    end
+
+    test "keeps prose inside a JSX tag and skips a tag that spans lines" do
+      text = """
+      <p class="lead">Der Wert ist "wahr" und nicht falsch, das ist für alle klar.</p>
+
+      <Card
+        title="Start"
+      >
+      """
+
+      assert [%{line: 1, message: "gerade Anführungszeichen" <> _}] = check("x.mdx", text)
+    end
+  end
+
+  describe "the command line with --base" do
+    @script Path.expand("../../prose_check.exs", __DIR__)
+
+    # Inside a pre-commit hook, Git exports GIT_DIR, GIT_INDEX_FILE and the
+    # like. Inherited, they would point every git call of these tests at the
+    # real repo, so the tests drop them.
+    @clean_env for {key, _} <- System.get_env(), String.starts_with?(key, "GIT_"), do: {key, nil}
+
+    setup do
+      dir = Path.join(System.tmp_dir!(), "prose_check_cli_#{System.unique_integer([:positive])}")
+      File.mkdir_p!(Path.join(dir, "sub"))
+      on_exit(fn -> File.rm_rf!(dir) end)
+
+      git = fn args ->
+        {_, 0} = System.cmd("git", args, cd: dir, env: @clean_env, stderr_to_stdout: true)
+      end
+
+      git.(["init", "-q"])
+      {top, 0} = System.cmd("git", ["rev-parse", "--show-toplevel"], cd: dir, env: @clean_env)
+      assert Path.basename(String.trim(top)) == Path.basename(dir)
+      git.(["config", "user.email", "t@t"])
+      git.(["config", "user.name", "t"])
+      git.(["config", "core.hooksPath", "/dev/null"])
+
+      File.write!(
+        Path.join(dir, "sub/alt.md"),
+        "Der Wert ist \"wahr\" und nicht falsch, das ist klar.\n"
+      )
+
+      git.(["add", "-A"])
+      git.(["commit", "-q", "-m", "init"])
+      %{dir: dir, git: git}
+    end
+
+    defp run(dir, args) do
+      System.cmd("elixir", [@script | args], cd: dir, env: @clean_env, stderr_to_stdout: true)
+    end
+
+    test "reports only the new line of a tracked file, also from a subdirectory", %{dir: dir} do
+      File.write!(
+        Path.join(dir, "sub/alt.md"),
+        "Der Wert ist \"wahr\" und nicht falsch, das ist klar.\n\nNeu ist \"das\" hier, und das ist klar.\n"
+      )
+
+      {out, 1} = run(Path.join(dir, "sub"), ["--base", "HEAD"])
+      assert out =~ ~r/Fehler\s+3\s+gerade/
+      refute out =~ ~r/Fehler\s+1\s/
+    end
+
+    test "a pure rename has no changed lines", %{dir: dir, git: git} do
+      git.(["mv", "sub/alt.md", "sub/neu.md"])
+      assert {_, 0} = run(dir, ["--base", "HEAD"])
+    end
+
+    test "an untracked file counts as new", %{dir: dir} do
+      File.write!(Path.join(dir, "neu.md"), "Ein \"neuer\" Satz, und das ist klar.\n")
+      assert {out, 1} = run(dir, ["--base", "HEAD"])
+      assert out =~ "neu.md"
+    end
+
+    test "an unknown ref stops with a message", %{dir: dir} do
+      assert {out, 2} = run(dir, ["--base", "origni/main"])
+      assert out =~ "origni/main"
     end
   end
 end
