@@ -379,7 +379,7 @@ Ausgabe- und Übergaberegeln) prüft der Differenztest direkt gegen
   Fixture-Registry kompiliert (#686). Ausgenommen sind die Usage-Fehler
   der CLI, die er nicht erzeugt; die eine Vertauschung dort (`unknown
   option` gegen `unexpected argument`) fangen die Beispieltests in
-  `cli_test.exs`. Die übrigen sind äquivalent:
+  `cli_test.exs`. Die übrigen kompilieren nicht oder sind äquivalent:
   - Ihre Muster oder Bedingungen schließen einander aus, durch Literale
     oder durch eine vorher geprüfte Invariante. Ein Ausdrucksobjekt hat
     genau einen Schlüssel, ein Freigabefenster `valid_from <= valid_until`,
