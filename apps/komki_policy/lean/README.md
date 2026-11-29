@@ -371,21 +371,28 @@ Ausgabe- und Übergaberegeln) prüft der Differenztest direkt gegen
   abgewiesene Eingaben denselben Fehler wie Elixir melden, die Reihenfolge
   der Prüfungen (bewiesen ist nur: Ausgabe-Voraussetzung vor Beweisbaum,
   `verifyCase_outputError`) und dass die JSON-Ausgabe der Elixir-Ausgabe
-  gleicht; das hält der Differenztest. Für die `with`-Ketten der Engine
-  (ohne `cli.ex`) ist das gemessen: Von 121 Vertauschungen zweier
-  benachbarter Klauseln fängt der Differenztest jede, die das Verhalten
-  ändert (#686). Dasselbe gilt für 70 Vertauschungen benachbarter
-  `cond`-Zweige und Funktionsköpfe und auf der Lean-Seite für 64
-  Vertauschungen in `if … else if`-Ketten; dort bricht die Vertauschung
-  meist schon einen Beweis. Die übrigen sind äquivalent: Ihre Bedingungen
-  schließen einander aus, schon durch die Literale oder durch eine vorher
-  geprüfte Invariante (ein Ausdrucksobjekt hat genau einen Schlüssel, ein
-  Freigabefenster `valid_from <= valid_until`), oder beide Zweige liefern
-  dasselbe; das gilt auch für die vier Paare von Funktionsköpfen, zwischen
-  denen ein Kommentar steht. Von 248 Paaren benachbarter `match`-Arme im
-  Modell (ohne Beweise) unterscheiden sich 154 an einer Stelle in
-  Konstruktor oder Literal. Bei den übrigen 94 deckt der zweite Arm den
-  ersten ab; vertauscht weist Lean den Build ab (`redundant alternative`).
+  gleicht; das hält der Differenztest. Für die Engine (ohne `cli.ex`) ist
+  das gemessen, je an allen Paaren benachbarter Klauseln: 121 in
+  `with`-Ketten, 22 `cond`-Zweige, 179 Funktionsköpfe und 118 Arme von
+  `case` und `with … else`. Der Differenztest fängt jede Vertauschung, die
+  das Verhalten ändert, manche über eine Annahme des Tests, etwa dass eine
+  Fixture-Registry kompiliert (#686). Die übrigen sind äquivalent:
+  - Ihre Muster oder Bedingungen schließen einander aus, durch Literale
+    oder durch eine vorher geprüfte Invariante. Ein Ausdrucksobjekt hat
+    genau einen Schlüssel, ein Freigabefenster `valid_from <= valid_until`,
+    und jede Bindung des Prüflabels steht in der Registry.
+  - Beide Zweige liefern dasselbe.
+  - Sie unterscheiden sich nur im Detailtext eines Fehlers, den der
+    Differenztest nicht vergleicht.
+
+  Auf der Lean-Seite brechen von 127 Vertauschungen in den
+  `if … else if`-Ketten des Modells 54 einen Beweis, 9 fängt der
+  Differenztest, die übrigen sind ebenso äquivalent. Es gibt 263 Paare
+  benachbarter `match`-Arme außerhalb von Beweisen. 162 davon
+  unterscheiden sich an einer Stelle in Konstruktor oder Literal. Bei den
+  übrigen deckt der zweite Arm den ersten ab; vertauscht weist Lean den
+  Build ab (`redundant alternative`). Nicht erfasst sind `Main.lean` und
+  einzeilige Arme wie `fun | .str _ => true | _ => false`.
   `KomkiSpec/Bridge.lean` liest die Fälle
   mit dem strengen Parser aus `Json.lean` ins Modell ein, `cli-batch` und
   `json-batch` auch die Dateibytes. Gleitkommazahlen hält er von
