@@ -136,7 +136,7 @@ Ein Baum aus dem reparierten Snapshot stützt sich so auf Fakten, die der erste 
 
 Verglichen werden nur Fälle, in denen Elixir ein Urteil fällt. Lehnt Elixir die Eingabe als fehlerhaft ab, lassen wir den Fall weg, weil das Modell geprüfte Eingaben voraussetzt. Mit dem festen Seed bleiben rund 12 000 verglichene Fälle. Der Test verlangt darunter mindestens 600 `valid` und 7 000 `invalid`, damit beide Urteile oft genug verglichen werden.
 
-Dass der Test Fehler findet, haben wir an älteren Ständen nachgewiesen. Gegen den Elixir-Prüfer vor den Audit-Fixes (Commit `ed7c4574^`) findet er Angriffe derselben drei Arten wieder, auch unter den erzeugten Bäumen. Vor #626 fand er außerdem eine bis dahin unbekannte Abweichung: `verify.ex` hatte im Baum `3.0` akzeptiert, wo die Registry `3` enthält. Seitdem verwirft `verify.ex` einen solchen Baum mit `expression_mismatch`, weil der Vertrag strukturelle Gleichheit verlangt (CONTRACT.md § 5).
+Dass der Test Fehler findet, haben wir an älteren Ständen nachgewiesen. Gegen den Elixir-Prüfer vor den Audit-Fixes (Commit `ed7c4574^`) findet er im Startkorpus Angriffe aller drei Arten wieder. Unter den erzeugten Bäumen findet er mit dem festen Seed Angriffe wie in #479 und #480, aber keinen wie in #477. Vor #626 fand er außerdem eine bis dahin unbekannte Abweichung: `verify.ex` hatte im Baum `3.0` akzeptiert, wo die Registry `3` enthält. Seitdem verwirft `verify.ex` einen solchen Baum mit `expression_mismatch`, weil der Vertrag strukturelle Gleichheit verlangt (CONTRACT.md § 5).
 
 ## Ausführen
 
