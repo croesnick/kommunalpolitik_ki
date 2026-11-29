@@ -257,6 +257,23 @@ Die Pre-Registration im Labbook behält „Wandzeit“ und „Verdikt“ wörtli
 | TTFT (time to first token) | NUR_ENGLISCH | NVIDIA-NIM-Benchmark-Doku „Metrics“: TTFT ist „the time from query submission to the first received token“ | behalten, bei Ersteinführung ausschreiben |
 | Wiederholungsschleife → **repetition loop** | NUR_ENGLISCH (per GO 2026-10-31) | englisch etabliert: „repetition“ bzw. „neural text degeneration“ (Holtzman u. a., ICLR 2020) | Labbook umgestellt; die Pre-Registration der Folgemessungen behält „Wiederholungsschleife“ wörtlich, der Ergebnisteil nennt die Zuordnung; Tabellenkopf in `grade-ab.mjs` |
 
+## Welle 6 — Begriffe aus PR #627 (Ticket #687, 2026-11-29)
+
+**Anlass:** Die Lean-README in PR #627 führte drei Prägungen ein, die beim Benchmark des neuen Sprachverfahrens ([docs/agents/sprachqualitaet.md](agents/sprachqualitaet.md)) auffielen. Alle Abrufe am 29.11.2026.
+
+**Per GO ersetzt (2026-11-29, „Derlei falsche Übersetzungen … müssen wir unbedingt vermeiden“):**
+
+| Alt → Neu | Status | Kernbeleg | Umfang |
+|---|---|---|---|
+| geschmiedet → gefälscht oder manipuliert (für engl. forged) | „geschmiedet“ FEHLFORM (falscher Freund: engl. to forge heißt schmieden und fälschen, dt. schmieden nur das Erste) | DWDS „schmieden“: „glühendes Metall … mit dem Hammer bearbeiten, formen“, übertragen „Pläne (für die Zukunft) schmieden (= entwerfen)“, „Ränke schmieden (= ersinnen)“, keine Bedeutung „fälschen“; Duden „schmieden“ ebenso. Positivkontrolle: DWDS „fälschen“: „etw. möglichst originalgetreu nachmachen, um es in betrügerischer Absicht für das Echte auszugeben“. Englisches Wörterbuch (Cambridge, Merriam-Webster) nicht abrufbar (403), die Doppelbedeutung von forge ist dort nicht verifiziert | ersetzt in der Lean-README und im PR-Text von #627 und im Changeset `.changeset/verify-geschmiedete-beweise.md` (Dateiname bleibt); der Audit-Bericht `docs/security/2026-11-12-audit-komki-grenze/BERICHT.md` ist datiert und bleibt; ein Kommentar in `verify.ex` und zwei Testnamen in `verify_test.exs` folgen nach #627, weil `verify.ex` dort eine Prüfsumme hat |
+
+**Befunde mit Vorschlag (GO ausstehend):**
+
+| Begriff | Befund | Kernbeleg | Vorschlag |
+|---|---|---|---|
+| Prüforakel | keine Belege; Eigenprägung neben dem etablierten „Testorakel“ (engl. test oracle) | imbus-Glossar nach ISTQB/GTB-Standardglossar (Version 3.4, 12.11.2020): „Testorakel: Eine Informationsquelle zur Ermittlung des erwarteten Ergebnisses, um es mit dem tatsächlichen Ergebnis eines Systems unter Test zu vergleichen“, „Orakel: Siehe Testorakel.“ (https://www.imbus.de/glossar/pdf/search/_____/_____/_____/T/). Websuche nach „Prüforakel“: keine Definition. GLOSSARY.md führt „Testorakel“ bereits | als Fehlform führen und durch „Testorakel“ ersetzen oder die Funktion beschreiben („Referenzmodell“) |
+| Pin (für Prüfsummen von Quelldateien) | „Pinning“, „pinnen“ sind im deutschen Sicherheitsjargon belegt (engl. pinning), aber für Zertifikate; im Repo ist „Programm-Pin“ ein eigener Glossarbegriff | BSI TR-03109-5, Umsetzungshinweise (Stand 18.03.2024): „kommen nach Durchführung des Zertifikatspinnings TLS-Verbindungen ausschließlich unter Verwendung des gepinnten Zertifikats zustande“ (https://www.umwelt-online.de/recht/t_regeln/bsi_tr/tr031109_5_imp_hinw.htm). GLOSSARY.md „Programm-Pin“: Prüfsumme eines Programms, das komki startet | Begriffskollision: für Prüfsummen von Quelldateien „Prüfsummen“ schreiben; „Pin“ nur im Sinn von Programm-Pin |
+
 ## Bestätigte Korpus-Befunde (Extraktion Welle 1, per Grep verifiziert)
 
 ### Widersprüche im Korpus (konsolidieren, GO abwarten)

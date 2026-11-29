@@ -52,7 +52,7 @@ Maßstab ist die Zielgruppe: Ein Begriff muss erklärt werden, wenn sie ihn nich
 
 - **+2:** Jede Aussage ist so groß, wie ihr Beleg reicht: Voraussetzungen und Grenzen stehen dabei, Zahlen und Verweise stimmen. Begriffe folgen GLOSSARY.md und docs/sprachinventur.md und bleiben im ganzen Text dieselben.
 - **0:** Im Kern richtig, aber einzelne Aussagen sind zu pauschal oder zu vorsichtig, oder ein Begriff wechselt.
-- **−2:** Der Text verspricht mehr, als belegt ist, widerspricht sich oder benutzt Begriffe, die das Glossar anders belegt.
+- **−2:** Der Text verspricht mehr, als belegt ist, widerspricht sich, benutzt Begriffe, die das Glossar anders belegt, oder ein Wort in einer Bedeutung, die nur sein englisches Gegenstück hat (falscher Freund, etwa „geschmiedet“ für forged).
 
 Eine Übertreibung in den ersten 200 Wörtern wiegt schwerer als eine im Detail, weil dort Fehlvorstellungen entstehen: Sie begrenzt die Präzision auf höchstens 0.
 
@@ -72,7 +72,9 @@ Du bewertest die Sprachqualität eines Textes nach dem Bewertungsbogen
 docs/agents/sprachqualitaet-bewertung.md (Abschnitte „Skala“ und „Anker“).
 Lies den Bogen, dann den Text <PFAD>. Zielgruppe: <ZIELGRUPPE>.
 Für die Präzision darfst du GLOSSARY.md, docs/sprachinventur.md und die
-Dateien lesen, die der Text als Beleg nennt; andere Dateien nicht.
+Dateien lesen, die der Text als Beleg nennt; andere Dateien nicht. Wirkt ein
+Wort wie eine wörtliche Übertragung aus dem Englischen, schlage seine
+Bedeutung im DWDS nach (https://www.dwds.de/wb/<wort>).
 
 Gib für jede der sechs Dimensionen an:
 - den Wert von −2 bis +2,
