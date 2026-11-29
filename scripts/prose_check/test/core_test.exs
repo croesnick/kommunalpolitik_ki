@@ -156,4 +156,95 @@ defmodule ProseCheck.CoreTest do
       assert Core.changed_lines(diff) == MapSet.new([2, 3, 4, 13])
     end
   end
+
+  describe "touched/2" do
+    defp check_changed(path, text, changed, banned \\ []) do
+      path
+      |> Core.segments(text)
+      |> Core.touched(MapSet.new(changed))
+      |> Core.findings(banned)
+    end
+
+    test "a new English line in an old German doc block is no error" do
+      code = ~S'''
+      defmodule M do
+        @moduledoc """
+        Die Funktion liest die Datei und gibt die Liste der Einträge zurück.
+        Sie ist für den Aufruf aus der Kommandozeile und aus den Tests gedacht.
+        Reads the file and returns the list of entries in the given order.
+        """
+      end
+      '''
+
+      assert [] = check_changed("m.ex", code, [5])
+      assert ["deutscher Kommentar" <> _] = messages(check_changed("m.ex", code, [3]))
+    end
+
+    test "an old table without lead-in is no error when only a row changes" do
+      text = "# Titel\n\n| a | b |\n|---|---|\n| eins | zwei |\n"
+      assert [] = check_changed("x.md", text, [5])
+      assert ["Tabelle ohne einleitenden Satz" <> _] = messages(check_changed("x.md", text, [3]))
+    end
+
+    test "only changed lines count for quotes and banned terms" do
+      text = "Der Wert ist \"wahr\" und nicht falsch.\nDie Provenanz ist hier ganz klar.\n"
+      assert [%{line: 2}] = check_changed("x.md", text, [2], ["Provenanz"])
+    end
+  end
+
+  describe "line numbers" do
+    test "straight quotes are reported on their line, also in tables" do
+      text =
+        "Der Wert ist klar und nicht falsch,\nnur hier steht \"wahr\" im Satz.\n\n" <>
+          "Die Tabelle zeigt die Werte:\n\n| Wert | Bedeutung |\n|---|---|\n| eins | das \"wahre\" Ergebnis der Prüfung |\n"
+
+      assert [2, 8] = "x.md" |> check(text) |> Enum.map(& &1.line)
+    end
+
+    test "a banned term in a block of line comments is reported on its line" do
+      code =
+        "# The parser reads the input.\n# It keeps the Provenanz of every field.\ndef f, do: :ok\n"
+
+      assert [%{line: 2}] = check("m.ex", code, ["Provenanz"])
+    end
+
+    test "German text in a heredoc string is no comment" do
+      code = ~S'''
+      test "x" do
+        text = """
+        # Die Funktion liest die Datei und gibt die Liste zurück.
+        """
+      end
+      '''
+
+      assert [] = check("m_test.exs", code)
+    end
+
+    test "a German doc block inside a test fixture is no doc" do
+      code =
+        "test \"x\" do\n  code = ~S'''\n  defmodule M do\n    @moduledoc \"\"\"\n" <>
+          "    Die Funktion liest die Datei und gibt die Liste zurück.\n    \"\"\"\n  end\n  '''\nend\n"
+
+      assert [] = check("m_test.exs", code)
+    end
+  end
+
+  describe "segments/2 for MDX" do
+    test "skips frontmatter, imports and JSX lines and reads the prose" do
+      text = """
+      ---
+      title: "Worum es geht"
+      ---
+      import { Card } from "@astrojs/starlight/components";
+
+      <Card title="Start">
+
+      Der Wert ist "wahr" und nicht falsch, das ist für alle klar.
+
+      </Card>
+      """
+
+      assert [%{line: 8, message: "gerade Anführungszeichen" <> _}] = check("x.mdx", text)
+    end
+  end
 end

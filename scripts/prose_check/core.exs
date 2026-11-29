@@ -80,6 +80,7 @@ defmodule ProseCheck.Core do
 
     case Path.extname(path) do
       ".md" -> markdown(lines, 1)
+      ".mdx" -> lines |> mdx_prose() |> markdown(1)
       ext when ext in [".ex", ".exs"] -> code_docs(lines, :elixir)
       ".lean" -> code_docs(lines, :lean)
       _ -> []
@@ -95,6 +96,24 @@ defmodule ProseCheck.Core do
     |> Enum.reject(&is_nil/1)
     |> mark_lead_ins()
     |> Enum.map(&Map.put(&1, :lang, language(&1.text)))
+  end
+
+  # MDX is Markdown plus frontmatter, imports and JSX. Those lines become
+  # blank, so the prose keeps its line numbers.
+  defp mdx_prose(lines) do
+    {kept, _} =
+      Enum.map_reduce(Enum.with_index(lines), false, fn {line, i}, in_front ->
+        fence? = String.trim(line) == "---"
+
+        cond do
+          fence? and (i == 0 or in_front) -> {"", i == 0}
+          in_front -> {"", true}
+          Regex.match?(~r/^\s*(import|export)\s|^\s*<\/?[A-Za-z]/, line) -> {"", false}
+          true -> {line, false}
+        end
+      end)
+
+    kept
   end
 
   defp drop_fences(numbered) do
@@ -171,9 +190,9 @@ defmodule ProseCheck.Core do
   # Doc comments and line comments of Elixir and Lean code, each parsed as
   # Markdown so that code samples inside docs are skipped.
   defp code_docs(lines, flavour) do
-    numbered = Enum.with_index(lines, 1)
+    {docs, comments} = lines |> Enum.with_index(1) |> split_heredocs(flavour)
 
-    (doc_blocks(numbered, flavour) ++ line_comments(numbered, flavour))
+    (doc_blocks(docs, flavour) ++ line_comments(comments, flavour))
     |> Enum.map(&Map.put(&1, :code, true))
   end
 
@@ -227,12 +246,11 @@ defmodule ProseCheck.Core do
     marker = if flavour == :elixir, do: ~r/^\s*#(?![!{])\s?(.*)$/, else: ~r/^\s*--\s?(.*)$/
 
     numbered
-    |> outside_strings(flavour)
     |> Enum.map(fn {line, n} -> {Regex.run(marker, line), n} end)
     |> Enum.chunk_by(fn {match, _} -> is_nil(match) end)
     |> Enum.reject(fn [{match, _} | _] -> is_nil(match) end)
     |> Enum.map(fn group ->
-      text = Enum.map_join(group, " ", fn {[_, rest], _} -> String.trim(rest) end)
+      text = Enum.map_join(group, "\n", fn {[_, rest], _} -> String.trim(rest) end)
       {_, first} = hd(group)
       {_, last} = List.last(group)
       %{kind: :comment, text: text, first: first, last: last, lead_in: nil, lang: language(text)}
@@ -241,18 +259,45 @@ defmodule ProseCheck.Core do
 
   # Blanks the lines inside Elixir heredocs and sigils with triple quotes, so
   # that a `#` in a test fixture does not count as a comment.
-  defp outside_strings(numbered, :lean), do: numbered
+  # Lines for doc blocks (everything but string heredocs, such as test
+  # fixtures) and lines for line comments (code outside any heredoc).
+  defp split_heredocs(numbered, :lean), do: {numbered, numbered}
 
-  defp outside_strings(numbered, :elixir) do
-    {kept, _} =
-      Enum.map_reduce(numbered, false, fn {line, n}, inside ->
-        toggles = length(Regex.scan(~r/"""|'''/, line))
-        now_inside = if rem(toggles, 2) == 1, do: not inside, else: inside
-        {{if(inside or toggles > 0, do: "", else: line), n}, now_inside}
+  defp split_heredocs(numbered, :elixir) do
+    marked = heredoc_marks(numbered)
+
+    {for({line, n, mark} <- marked, do: {if(mark == :string, do: "", else: line), n}),
+     for({line, n, mark} <- marked, do: {if(mark == :code, do: line, else: ""), n})}
+  end
+
+  # Marks each line as :code, :doc (inside a @doc heredoc) or :string (any
+  # other heredoc). A heredoc ends only at its own delimiter, so a """
+  # inside a ''' fixture is content.
+  defp heredoc_marks(numbered) do
+    {marked, _} =
+      Enum.map_reduce(numbered, nil, fn {line, n}, open ->
+        delim = Enum.find([~s("""), "'''"], &odd_count?(line, &1))
+
+        cond do
+          open != nil ->
+            {kind, d} = open
+            {{line, n, kind}, if(odd_count?(line, d), do: nil, else: open)}
+
+          Regex.match?(~r/^\s*@(moduledoc|doc|typedoc)\s+~?[sS]?"""\s*$/, line) ->
+            {{line, n, :code}, {:doc, ~s(""")}}
+
+          delim ->
+            {{line, n, :string}, {:string, delim}}
+
+          true ->
+            {{line, n, :code}, nil}
+        end
       end)
 
-    kept
+    marked
   end
+
+  defp odd_count?(line, delim), do: rem(length(:binary.matches(line, delim)), 2) == 1
 
   @doc "Guesses the language of a text from function words: :de, :en or :unknown."
   def language(text) do
@@ -400,18 +445,29 @@ defmodule ProseCheck.Core do
 
   defp count_breaks(text), do: text |> :binary.matches("\n") |> length()
 
-  defp quote_errors(%{lang: :de, kind: kind} = s)
-       when kind in [:paragraph, :list_item, :heading] do
-    text = s.text |> String.replace(~r/`[^`]*`/u, "") |> String.replace(~r/<[^>]+>/u, "")
+  defp leading_blank(text), do: hd(Regex.run(~r/^\s*/u, text))
 
-    if String.contains?(text, "\""),
-      do: [finding(:error, s, "gerade Anführungszeichen in deutscher Prosa, „…“ verwenden")],
-      else: []
+  defp quote_errors(%{lang: :de, kind: kind} = s)
+       when kind in [:paragraph, :list_item, :heading, :table] do
+    text =
+      s.text |> String.replace(~r/`[^`]*`/u, &blank/1) |> String.replace(~r/<[^>]+>/u, &blank/1)
+
+    for line <- hit_lines(~r/"/, text, s.first),
+        do:
+          finding(
+            :error,
+            %{s | first: line},
+            "gerade Anführungszeichen in deutscher Prosa, „…“ verwenden"
+          )
   end
 
   defp quote_errors(_segment), do: []
 
   defp table_errors(%{kind: :table, lead_in: lead}) when lead in [:paragraph, :list_item], do: []
+
+  # A table whose header line is outside the change (touched/2 blanked it) is
+  # an old table; a changed row does not make it new.
+  defp table_errors(%{kind: :table, text: "\n" <> _}), do: []
 
   defp table_errors(%{kind: :table} = s),
     do: [finding(:error, s, "Tabelle ohne einleitenden Satz: sagen, was die Tabelle zeigt")]
@@ -421,7 +477,11 @@ defmodule ProseCheck.Core do
   defp comment_errors(%{lang: :de} = s) do
     if Map.get(s, :code, false),
       do: [
-        finding(:error, s, "deutscher Kommentar in englischem Code (Sprachregelung, AGENTS.md)")
+        finding(
+          :error,
+          %{s | first: s.first + count_breaks(leading_blank(s.text))},
+          "deutscher Kommentar in englischem Code (Sprachregelung, AGENTS.md)"
+        )
       ],
       else: []
   end
@@ -433,8 +493,9 @@ defmodule ProseCheck.Core do
 
     for {phrase, phrase_lang} <- @stock_phrases,
         phrase_lang == lang,
-        Regex.match?(~r/(?<!\p{L})#{Regex.escape(phrase)}(?!\p{L})/u, used),
-        do: finding(:hint, s, "Floskel „#{phrase}“: streichen oder konkret sagen")
+        line <- hit_lines(~r/(?<!\p{L})#{Regex.escape(phrase)}(?!\p{L})/u, used, s.first),
+        do:
+          finding(:hint, %{s | first: line}, "Floskel „#{phrase}“: streichen oder konkret sagen")
   end
 
   defp phrase_hints(_segment), do: []
@@ -526,8 +587,25 @@ defmodule ProseCheck.Core do
     |> MapSet.new()
   end
 
-  @doc "Keeps the segments that overlap the changed lines."
+  @doc """
+  The segments that overlap the changed lines, cut down to those lines:
+  every other line becomes blank, so findings land only on changed lines.
+  The language of a code comment is judged from its changed lines, so a new
+  English line in an old German block is no error.
+  """
   def touched(segments, changed) do
-    Enum.filter(segments, fn s -> Enum.any?(s.first..s.last, &MapSet.member?(changed, &1)) end)
+    for s <- segments, Enum.any?(s.first..s.last, &MapSet.member?(changed, &1)) do
+      text =
+        s.text
+        |> String.split("\n")
+        |> Enum.with_index(s.first)
+        |> Enum.map_join("\n", fn {line, n} ->
+          if MapSet.member?(changed, n), do: line, else: ""
+        end)
+
+      if Map.get(s, :code, false),
+        do: %{s | text: text, lang: language(text)},
+        else: %{s | text: text}
+    end
   end
 end

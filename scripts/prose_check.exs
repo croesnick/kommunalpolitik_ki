@@ -3,7 +3,7 @@
 #
 #     elixir scripts/prose_check.exs <file>...                 # whole files
 #     elixir scripts/prose_check.exs --base origin/main <file>...  # only changed lines
-#     elixir scripts/prose_check.exs --base origin/main        # every changed .md/.ex/.exs/.lean
+#     elixir scripts/prose_check.exs --base origin/main        # every changed .md/.mdx/.ex/.exs/.lean
 #     elixir scripts/prose_check.exs --json <file>...
 #     elixir scripts/prose_check.exs --referenz <file>...    # spec or reference text: no corridor hints
 #
@@ -18,9 +18,12 @@ defmodule ProseCheck do
 
   # Resolved from the script, so the check works from any directory.
   @inventory Path.expand("../docs/sprachinventur.md", __DIR__)
-  @extensions ~w(.md .ex .exs .lean)
+  @extensions ~w(.md .mdx .ex .exs .lean)
   # Boundary files of the inventory: they quote banned terms on purpose.
-  @exempt_from_terms ["docs/sprachinventur.md", "skills/sprachinventur/SKILL.md"]
+  @exempt_from_terms Enum.map(
+                       ["docs/sprachinventur.md", "skills/sprachinventur/SKILL.md"],
+                       &Path.expand("../" <> &1, __DIR__)
+                     )
 
   def main(args) do
     {opts, files, _} =
@@ -42,25 +45,50 @@ defmodule ProseCheck do
     if errors > 0, do: System.halt(1)
   end
 
-  # Changed tracked files plus new files Git does not track yet, so a new
-  # document is checked before its first `git add`.
+  # Changed tracked files (also renamed ones) plus new files Git does not
+  # track yet, so a new document is checked before its first `git add`. Git
+  # names them relative to the repo root; the script may run below it.
   defp changed_files(base) do
-    {changed, 0} = System.cmd("git", ["diff", "--name-only", "--diff-filter=AM", base])
-    {untracked, 0} = System.cmd("git", ["ls-files", "--others", "--exclude-standard"])
+    root = git_root()
+    {changed, 0} = git(["diff", "--name-only", "--diff-filter=AMR", base], root)
+    {untracked, 0} = git(["ls-files", "--others", "--exclude-standard"], root)
 
     (changed <> untracked)
     |> String.split("\n", trim: true)
     |> Enum.uniq()
     |> Enum.filter(&(Path.extname(&1) in @extensions))
+    |> Enum.map(&Path.relative_to_cwd(Path.join(root, &1)))
   end
 
+  defp git_root do
+    case System.cmd("git", ["rev-parse", "--show-toplevel"], stderr_to_stdout: true) do
+      {root, 0} ->
+        String.trim(root)
+
+      _ ->
+        IO.puts(:stderr, "--base braucht ein Git-Repository; ohne --base ganze Dateien prüfen.")
+        System.halt(2)
+    end
+  end
+
+  defp git(args, dir), do: System.cmd("git", args, cd: dir, stderr_to_stdout: true)
+
   defp report(file, opts, banned) do
+    if Path.extname(file) in @extensions,
+      do: check(file, opts, banned),
+      else: %{file: file, findings: [unchecked()], profile: Core.profile([])}
+  end
+
+  defp unchecked,
+    do: %{severity: :hint, line: nil, message: "Endung nicht unterstützt, Datei nicht geprüft"}
+
+  defp check(file, opts, banned) do
     segments = Core.segments(file, File.read!(file))
 
     segments =
       if opts[:base], do: Core.touched(segments, changed(file, opts[:base])), else: segments
 
-    banned = if file in @exempt_from_terms, do: [], else: banned
+    banned = if Path.expand(file) in @exempt_from_terms, do: [], else: banned
     findings = Core.findings(segments, banned)
     profile = Core.profile(segments)
 
@@ -74,17 +102,19 @@ defmodule ProseCheck do
     %{file: file, findings: findings ++ hints, profile: profile}
   end
 
-  # Every line of an untracked file counts as changed; an unchanged tracked
-  # file has no changed lines.
+  # Every line of a file Git does not track (new, or outside the repo)
+  # counts as changed; an unchanged tracked file has no changed lines.
   defp changed(file, base) do
-    {_, tracked} =
-      System.cmd("git", ["ls-files", "--error-unmatch", file], stderr_to_stdout: true)
+    dir = Path.dirname(Path.expand(file))
+    name = Path.basename(file)
 
-    {out, 0} = System.cmd("git", ["diff", "-U0", base, "--", file])
+    case File.dir?(dir) && git(["ls-files", "--error-unmatch", name], dir) do
+      {_, 0} ->
+        {out, 0} = git(["diff", "-U0", base, "--", name], dir)
+        Core.changed_lines(out)
 
-    cond do
-      tracked != 0 -> MapSet.new(1..length(String.split(File.read!(file), "\n")))
-      true -> Core.changed_lines(out)
+      _ ->
+        MapSet.new(1..length(String.split(File.read!(file), "\n")))
     end
   end
 
@@ -135,7 +165,21 @@ defmodule ProseCheck do
 
   defp json(value) when is_list(value), do: "[" <> Enum.map_join(value, ",", &json/1) <> "]"
   defp json(value) when is_tuple(value), do: json(Tuple.to_list(value))
-  defp json(value) when is_binary(value), do: inspect(value, printable_limit: :infinity)
+
+  defp json(value) when is_binary(value) do
+    escaped =
+      value
+      |> String.replace("\\", "\\\\")
+      |> String.replace("\"", "\\\"")
+      |> then(
+        &Regex.replace(~r/[\x00-\x1f]/, &1, fn c ->
+          "\\u" <> String.pad_leading(Integer.to_string(:binary.first(c), 16), 4, "0")
+        end)
+      )
+
+    "\"" <> escaped <> "\""
+  end
+
   defp json(nil), do: "null"
   defp json(value) when is_boolean(value), do: to_string(value)
   defp json(value) when is_atom(value), do: json(to_string(value))
