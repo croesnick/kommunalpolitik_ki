@@ -211,6 +211,8 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["transformations", "t-neu@1"], %{"input_labels" => [7], "output_labels" => []}},
     {["transformations", "t-neu@1"], %{"input_labels" => [], "output_labels" => []}},
     {["transformations", "t-neu@1"], %{"input_labels" => ["z@1", "a@1"], "output_labels" => []}},
+    {["transformations", "t-neu@1"],
+     %{"input_labels" => [:binding, :binding], "output_labels" => []}},
     {["transformations", "t-neu@1"], %{"input_labels" => ["x@1"], "output_labels" => []}},
     {["transformations", "t-neu@1"], %{"input_labels" => [:binding], "output_labels" => 7}},
     {["transformations", "t-neu@1"],
