@@ -374,8 +374,15 @@ Ausgabe- und Übergaberegeln) prüft der Differenztest direkt gegen
   gleicht; das hält der Differenztest. Für die `with`-Ketten der Engine
   (ohne `cli.ex`) ist das gemessen: Von 121 Vertauschungen zweier
   benachbarter Klauseln fängt der Differenztest jede, die das Verhalten
-  ändert (#686). Nicht gemessen sind `cond`-Zweige, die Reihenfolge von
-  Funktionsköpfen und die Lean-Seite.
+  ändert (#686). Dasselbe gilt für 70 Vertauschungen benachbarter
+  `cond`-Zweige und Funktionsköpfe und auf der Lean-Seite für 64
+  Vertauschungen in `if … else if`-Ketten; dort bricht die Vertauschung
+  meist schon einen Beweis. Die übrigen sind äquivalent: Ihre Bedingungen
+  schließen einander aus, schon durch die Literale oder durch eine vorher
+  geprüfte Invariante (ein Ausdrucksobjekt hat genau einen Schlüssel, ein
+  Freigabefenster `valid_from <= valid_until`), oder beide Zweige liefern
+  dasselbe. Nicht gemessen sind die Reihenfolge der `match`-Arme in Lean
+  und Funktionsköpfe, zwischen denen ein Kommentar oder Attribut steht.
   `KomkiSpec/Bridge.lean` liest die Fälle
   mit dem strengen Parser aus `Json.lean` ins Modell ein, `cli-batch` und
   `json-batch` auch die Dateibytes. Gleitkommazahlen hält er von
