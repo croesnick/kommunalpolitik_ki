@@ -519,7 +519,11 @@ defmodule ProseCheck.Core do
 
   @doc "Metrics of the German prose segments, each with its corridor verdict."
   def profile(segments) do
-    prose = Enum.filter(segments, &(&1.lang == :de and &1.kind in [:paragraph, :list_item]))
+    prose =
+      segments
+      |> Enum.filter(&(&1.lang == :de and &1.kind in [:paragraph, :list_item]))
+      |> Enum.map(&%{&1 | text: measured_text(&1)})
+
     sentences = Enum.flat_map(prose, &sentences(&1.text))
     lengths = Enum.map(sentences, &length(words(&1)))
     all_words = Enum.flat_map(sentences, &words/1)
@@ -616,6 +620,10 @@ defmodule ProseCheck.Core do
         else: s
     end
   end
+
+  # The profile of a touched segment measures its changed lines only.
+  defp measured_text(%{only: _} = s), do: changed_text(s)
+  defp measured_text(s), do: s.text
 
   defp changed_text(s) do
     s.text

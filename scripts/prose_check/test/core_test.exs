@@ -191,6 +191,17 @@ defmodule ProseCheck.CoreTest do
       assert [%{line: 2}] = check_changed("x.md", text, [2], ["Provenanz"])
     end
 
+    test "the profile counts only changed lines" do
+      text =
+        Enum.map_join(1..11, "\n", fn _ ->
+          String.duplicate("wort ", 30) <> "und das ist ein langer Satz."
+        end) <>
+          "\nKurz und klar ist dieser Satz.\n"
+
+      segments = "x.md" |> Core.segments(text) |> Core.touched(MapSet.new([12]))
+      assert Core.profile(segments).metrics.max_words < 10
+    end
+
     test "a quotation that starts on an unchanged line still counts as mention" do
       text = "Das Wort „Zitat über\nProvenanz“ ist hier nur erwähnt und nicht verwendet.\n"
       assert [] = check_changed("x.md", text, [2], ["Provenanz"])
@@ -282,6 +293,15 @@ defmodule ProseCheck.CoreTest do
         {_, 0} = System.cmd("git", args, cd: dir, env: @clean_env, stderr_to_stdout: true)
       end
 
+      # Before the first write, git must see no repo here; after init, this one.
+      {_, outside} =
+        System.cmd("git", ["rev-parse", "--git-dir"],
+          cd: dir,
+          env: @clean_env,
+          stderr_to_stdout: true
+        )
+
+      assert outside != 0
       git.(["init", "-q"])
       {top, 0} = System.cmd("git", ["rev-parse", "--show-toplevel"], cd: dir, env: @clean_env)
       assert Path.basename(String.trim(top)) == Path.basename(dir)
@@ -323,6 +343,13 @@ defmodule ProseCheck.CoreTest do
       File.write!(Path.join(dir, "neu.md"), "Ein \"neuer\" Satz, und das ist klar.\n")
       assert {out, 1} = run(dir, ["--base", "HEAD"])
       assert out =~ "neu.md"
+    end
+
+    test "--json escapes quotes, backslashes and interpolation in names", %{dir: dir} do
+      name = ~S(a"b\c#{x}.md)
+      File.write!(Path.join(dir, name), "Ein Satz.\n")
+      assert {out, 0} = run(dir, ["--json", name])
+      assert [%{"file" => ^name}] = JSON.decode!(out)
     end
 
     test "an unknown ref stops with a message", %{dir: dir} do
