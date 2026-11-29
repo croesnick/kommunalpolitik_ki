@@ -29,6 +29,7 @@ Die Versuche in der Reihenfolge, in der sie liefen:
 | L-008 | Zweite Runde mit geschärften Ankern | 11 von 12 Urteilen gleich; v3 „gut“, Prozessdokument „überarbeiten“ | Prozessdokument neu, Skript erkennt „ersetzen“-Zeilen |
 | L-009 | Dritte Runde: Prozessdokument | Abstand 6 und 5, Testleser 89 %; Fehler in `--base` gefunden | Stufen umbenannt, `--base` prüft neue Dateien |
 | L-010 | Vierte Runde: Prozessdokument | Abstand 3 und 4, „gut“; Testleser erfüllt „Ziel erreicht“ | letzte Korrekturen, nicht mehr nachgeprüft |
+| L-011 | Benchmark: Lean-README aus PR #627 | 5,5, 4,5, 4,5; Testleser ab Runde 2 bei „Ziel erreicht“ | Endfassung ohne Bewertung; Schwelle und Blindheit der Bewerter offen |
 
 ## L-001 Grundlage aus der Verständlichkeitsforschung
 
@@ -156,6 +157,30 @@ Die Versuche in der Reihenfolge, in der sie liefen:
 
 - **Erkenntnis:** In jeder Runde fanden die Bewerter neben sprachlichen Mängeln auch sachliche: im Skript, im Bogen und im Altbestand. Das Verfahren verbessert damit Text und Werkzeug zugleich. Die Abstände der Runden L-008 und L-009 sind gleich, obwohl die zweite Fassung viele Mängel der ersten behob: Bewerter, die mehr Belege lesen dürfen, finden mehr. Nach drei Runden liegt das Dokument eine Stufe unter seinem Ziel; Präzision und Einfachheit stehen je einen Punkt unter dem Soll.
 - **Folge:** Letzte Korrekturen eingearbeitet (Kurztexte ohne Stufe, Stil vor Skript, Aussage zu Krifka berichtigt, Pfad der Sprachinventur aus dem Skript heraus aufgelöst). Nach der Regel des Verfahrens endet die Arbeit nach drei Runden; diese Fassung ist nicht mehr bewertet. „Prüflabel“ in CONTRACT.md steht als Befund im Ticket.
+
+## L-011 Benchmark: Lean-README aus PR #627
+
+- **Frage:** Bringt das Verfahren einen echten Erklärtext in drei Runden auf „Ziel erreicht“, und was findet es dabei?
+- **Aufbau:** `apps/komki_policy/lean/README.md` im Branch `625-lean-verify`, Zielstufe „Ziel erreicht“. Vor dem Schreiben festgelegt: fünf Kernaussagen mit Beleg im Code, zwei Einstiegsfragen, sechs Anwendungsfragen und vier Fehlvorstellungen. Je Runde ein Testleser (`model: "haiku"`), eine frische Session, die seine Antworten gegen den Schlüssel wertet, und zwei neue Bewerter. Die Bewerter durften Code, Tests, CONTRACT.md, den Workflow und die Sprachinventur lesen und Befehle ausführen. In Runde 3 beantwortete der Testleser die Fragen zuerst ohne Text. Bewertet wurden die Fassungen v4 (Entwurf, nicht im Repo), v5 (`9d2a87be`) und v6 (`f0f3f578`); die Endfassung `d28065d3` enthält die Befunde der dritten Runde und ist nicht mehr bewertet.
+- **Ergebnis:**
+
+  Werte je Dimension (erster / zweiter Bewerter der Runde) und Abstand zum Soll; für Runde 1 liegen nur die Summen vor:
+
+  | Runde | Einfachheit | Gliederung | Kürze | Anregung | Präzision | Gebrauch | Abstand | Mittel | Testleser |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 1 (v4) | | | | | | | 6 / 5 | 5,5 | 7 von 8, eine Fehlvorstellung |
+  | 2 (v5) | +1 / +1 | +1 / +1 | +1 / +1 | 0 / +1 | +1 / +1 | +1 / +1 | 5 / 4 | 4,5 | 8 von 8 |
+  | 3 (v6) | +1 / 0 | +1 / +1 | +1 / +1 | +1 / +1 | +1 / +1 | +1 / +1 | 4 / 5 | 4,5 | 7,5 von 8 |
+
+  Alle drei Runden enden bei „überarbeiten“; „gut“ verlangt einen Abstand von höchstens 4. Der Testleser erfüllt ab Runde 2 die Bedingungen von „Ziel erreicht“. In der Kontrollrunde ohne Text antwortete er „weiß ich nicht“. Die Bewerter fanden in jeder Runde auch sachliche Fehler, nicht nur sprachliche:
+  - „Nur das Urteil. Bewiesen ist, wann `verify` `valid` sagt“ klang nach beiden Richtungen, bewiesen ist nur eine (Runde 2, beide Bewerter);
+  - der Satz zum gemeinsamen Fehler von Modell und `verify.ex` versprach Schutz durch den Beweis auch dort, wo er nicht greift (Runde 3, beide Bewerter);
+  - der Abgleich von B_W lief nicht über `komki-spec constants`, sondern über ein eigenes Assert (Runde 3, beide Bewerter);
+  - die Auslöser des Workflows waren unvollständig, die Grenze „mit deutlich weniger als 8 000 Szenarien“ war vage; gemessen sind es mit 500 Szenarien 59 `valid` bei einer Schwelle von 600.
+
+  Zwei Störungen traten auf. Beim Umbau des Einstiegs rutschte die Antwort auf die Einstiegsfrage E2 hinter die ersten 200 Wörter; die Probe vor dem Lesertest fand das. Und dem Testleser hängte die Umgebung beim Lesen der README die AGENTS.md des Worktrees an. Ihr Abschnitt zu Lean nennt die Pflicht bei geänderten Modulen und kann die Antwort auf A2 gestützt haben.
+- **Erkenntnis:** Jede Runde behob echte Mängel, das Mittel blieb trotzdem bei 4,5. Neue Bewerter mit Leserecht auf den Code finden neue Mängel, und ein Bewerter weicht vom anderen um bis zu einen Punkt in einer Dimension ab. Die Grenze zwischen „gut“ und „überarbeiten“ liegt damit innerhalb der Streuung zweier Bewerter. Der Testleser trennt bei einem schon guten Text kaum noch; sein halber Punktabzug in Runde 3 kam aus einem Zusatz im Schlüssel, den die auswertende Session strenger las, als der Text es hergibt. Zusätze zum Schlüssel brauchen dieselbe Prüfung am Text wie der Schlüssel selbst.
+- **Folge:** Die Endfassung `d28065d3` trägt alle Befunde der dritten Runde. Offen und von der nutzenden Person zu entscheiden: ob Bewerter späterer Runden die Befunde der vorigen sehen sollen und ob an der Grenze zu „gut“ ein dritter Bewerter entscheidet.
 
 ## Offene Fragen
 
