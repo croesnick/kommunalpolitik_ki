@@ -391,8 +391,9 @@ Ausgabe- und Übergaberegeln) prüft der Differenztest direkt gegen
   benachbarter `match`-Arme außerhalb von Beweisen. 162 davon
   unterscheiden sich an einer Stelle in Konstruktor oder Literal. Bei den
   übrigen deckt der zweite Arm den ersten ab; vertauscht weist Lean den
-  Build ab (`redundant alternative`). Nicht erfasst sind `Main.lean` und
-  einzeilige Arme wie `fun | .str _ => true | _ => false`.
+  Build ab (`redundant alternative`). Ebenso bei den 12 Paaren in
+  `Main.lean` und den 8 in einzeiligen Armen wie
+  `fun | .str _ => true | _ => false`.
   `KomkiSpec/Bridge.lean` liest die Fälle
   mit dem strengen Parser aus `Json.lean` ins Modell ein, `cli-batch` und
   `json-batch` auch die Dateibytes. Gleitkommazahlen hält er von
