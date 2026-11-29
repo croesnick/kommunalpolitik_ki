@@ -719,7 +719,8 @@ defmodule KomkiPolicy.LeanSpecTest do
       for {snapshot, intent, proof} <-
             audit_attacks() ++
               unknown_conditions() ++
-              shape_proofs() ++ for({s, i} <- worlds, p <- proofs, do: {s, i, p}) do
+              shape_proofs() ++
+              stage_pairs() ++ for({s, i} <- worlds, p <- proofs, do: {s, i, p}) do
         {raw, registry, snapshot, intent, proof}
       end
 
@@ -1436,14 +1437,16 @@ defmodule KomkiPolicy.LeanSpecTest do
   end
 
   # validate_proof/1 on a proof that is no object, each shape break alone
-  # and every pair of them, and two defects of one premise at once, so the
-  # order of its checks shows independent of the seed. Then a quarantined
-  # object whose tree claims not_quarantine false: object_quarantine comes first.
+  # and every pair of them, and two defects of one condition premise at once
+  # for each neighbouring pair of its key checks, so the order of the checks
+  # shows independent of the seed. Then a quarantined object whose tree
+  # claims not_quarantine false: object_quarantine comes first.
   defp shape_proofs do
     snapshot = fixture("case_permit/snapshot.json")
     intent = fixture("case_permit/intent.json")
     permit = fixture("case_permit/proof_valid.json")
     index = Enum.find_index(permit["premises"], &(&1["kind"] == "condition"))
+    premise = &update_in(permit, ["premises", Access.at(index)], &1)
 
     shapes =
       for a <- @proof_shape_breaks,
@@ -1454,19 +1457,45 @@ defmodule KomkiPolicy.LeanSpecTest do
     broken = [
       [],
       "komki-proof/1",
-      update_in(permit, ["premises", Access.at(index)], &%{&1 | "kind" => 7, "name" => 7}),
-      update_in(
-        permit,
-        ["premises", Access.at(index)],
-        &%{&1 | "expression" => nil, "value" => 7}
-      ),
-      put_in(permit, ["premises", Access.at(index), "expression"], "x")
+      premise.(&%{&1 | "kind" => 7, "name" => 7}),
+      premise.(&(&1 |> Map.put("name", 7) |> Map.put("zusatz", 1))),
+      premise.(&(&1 |> Map.delete("value") |> Map.put("fact", "x"))),
+      premise.(&(&1 |> Map.delete("value") |> Map.put("expression", 7))),
+      premise.(&(&1 |> Map.delete("binding") |> Map.put("expression", "x"))),
+      premise.(&%{&1 | "expression" => nil, "value" => 7}),
+      premise.(&%{&1 | "value" => 7, "binding" => 7}),
+      premise.(&%{&1 | "value" => "x", "binding" => 7}),
+      premise.(&%{&1 | "expression" => "x"})
     ]
 
     quarantined = put_in(snapshot, ["object", "classification"], "quarantine")
 
     for(proof <- broken ++ shapes, do: {snapshot, intent, proof}) ++
       [{quarantined, intent, put_named(permit, "not_quarantine", "value", false)}]
+  end
+
+  # Two defects in neighbouring stages of Verify.check/4, so the order of
+  # its stages shows: intent and snapshot, coherence and output input,
+  # output input and the proof's shape.
+  defp stage_pairs do
+    snapshot = fixture("case_permit/snapshot.json")
+    intent = fixture("case_permit/intent.json")
+    permit = fixture("case_permit/proof_valid.json")
+    emit_intent = fixture("case_emit_permit/intent.json")
+
+    no_digest =
+      update_in(
+        fixture("case_emit_permit/snapshot.json"),
+        ["facts"],
+        &Map.delete(&1, "output_content_digest")
+      )
+
+    [
+      {Map.put(snapshot, "snapshot_id", "Snap 1"), Map.put(intent, "intent_id", "Intent 1"),
+       permit},
+      {no_digest, Map.put(emit_intent, "workspace", "ws-fremd"), permit},
+      {no_digest, emit_intent, []}
+    ]
   end
 
   defp refute_condition(%{"kind" => "condition"} = premise), do: %{premise | "value" => false}
@@ -2851,14 +2880,6 @@ defmodule KomkiPolicy.LeanSpecTest do
         StreamData.tuple({index, premise_key, premise_value, premise_key, premise_value}),
         fn {i, k1, v1, k2, v2} -> {:both, {:put, i, k1, v1}, {:put, i, k2, v2}} end
       ),
-      # Two keys of the first condition broken at once, independent of the seed:
-      # required keys before the expression, the value before the binding.
-      StreamData.member_of([
-        {:condition, %{"expression" => 7}, ["value"]},
-        {:condition, %{"expression" => "x"}, ["binding"]},
-        {:condition, %{"value" => 7, "binding" => 7}, []},
-        {:condition, %{"value" => "x", "binding" => 7}, []}
-      ]),
       # A key missing and another one broken: the key checks have a fixed order.
       StreamData.tuple(
         {StreamData.constant(:drop_put), index, StreamData.member_of(~w(kind name value)),
@@ -2885,6 +2906,10 @@ defmodule KomkiPolicy.LeanSpecTest do
       )
     ])
   end
+
+  defp mutate({:top, key, value}, proof), do: Map.put(proof, key, value)
+  defp mutate({:drop_top, key}, proof), do: Map.delete(proof, key)
+  defp mutate({:both, a, b}, proof), do: mutate(b, mutate(a, proof))
 
   # Once `premises` is no list, the premise mutations have nothing to act on.
   defp mutate(_mutation, proof)
@@ -2928,18 +2953,7 @@ defmodule KomkiPolicy.LeanSpecTest do
   defp mutate({:put, i, key, value}, proof),
     do: update_premise(proof, i, &Map.put(&1, key, value))
 
-  defp mutate({:top, key, value}, proof), do: Map.put(proof, key, value)
-  defp mutate({:drop_top, key}, proof), do: Map.delete(proof, key)
   defp mutate({:drop_key, i, key}, proof), do: update_premise(proof, i, &Map.delete(&1, key))
-
-  defp mutate({:both, a, b}, proof), do: mutate(b, mutate(a, proof))
-
-  defp mutate({:condition, puts, drops}, proof) do
-    case Enum.find_index(proof["premises"], &match?(%{"kind" => "condition"}, &1)) do
-      nil -> proof
-      i -> update_premise(proof, i, &(&1 |> Map.merge(puts) |> Map.drop(drops)))
-    end
-  end
 
   defp mutate({:drop_put, i, drop, key, value}, proof),
     do: mutate({:put, i, key, value}, mutate({:drop_key, i, drop}, proof))
