@@ -46,7 +46,7 @@ Welche Punkte hier stehen, entscheidet die nutzende Person. Jeder Punkt hat ihr 
 
 **Gilt für:** Markdown- (auch MDX), Elixir- und Lean-Dateien, PR-Texte und Changesets
 
-- **Erklärtexte erreichen ihr Ziel.** Ein Erklärtext, den der Diff neu einbringt oder in einem Abschnitt neu schreibt (README, Seiten unter `docs/site/`, Prozessdokumente unter `docs/agents/`, Skills), erreicht die Stufe „Ziel erreicht“ nach [sprachqualitaet.md](sprachqualitaet.md#die-stufen). Erreicht er sie nach drei Runden nicht, nennt der Prüfbericht, was fehlt.
+- **Erklärtexte erreichen ihr Ziel.** Ein Erklärtext, den der Diff neu einbringt oder in einem Abschnitt neu schreibt (README, Seiten unter `docs/site/`, Prozessdokumente unter `docs/agents/`, Skills), erreicht die Stufe „Ziel erreicht“ nach [sprachqualitaet.md](sprachqualitaet.md#die-stufen). Erreicht er sie nach drei Runden nicht (oder nach weiteren, die die nutzende Person freigibt), nennt der Prüfbericht, was fehlt.
   *Nachweis:* im Prüfbericht die Stufe, die Werte beider Bewerter je Dimension, Punkte und Stolperstellen des Testlesers
 - **Geänderte Zeilen ohne Fehler.** Geänderte Zeilen bestehen `scripts/prose_check.exs` ohne Fehler; PR-Text und Changesets ebenso.
   *Nachweis:* Automatisch: Pre-Commit-Hook `prose-check` (`elixir scripts/prose_check.exs --base HEAD`). Den PR-Text prüft man als Datei: `elixir scripts/prose_check.exs $TMPDIR/pr.md`.
