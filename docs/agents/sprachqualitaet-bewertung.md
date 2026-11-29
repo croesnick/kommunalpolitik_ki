@@ -71,10 +71,13 @@ Zwei Bewerter bewerten unabhängig voneinander, jeder in einer frischen Session,
 Du bewertest die Sprachqualität eines Textes nach dem Bewertungsbogen
 docs/agents/sprachqualitaet-bewertung.md (Abschnitte „Skala“ und „Anker“).
 Lies den Bogen, dann den Text <PFAD>. Zielgruppe: <ZIELGRUPPE>.
-Für die Präzision darfst du GLOSSARY.md, docs/sprachinventur.md und die
-Dateien lesen, die der Text als Beleg nennt; andere Dateien nicht. Wirkt ein
-Wort wie eine wörtliche Übertragung aus dem Englischen, schlage seine
-Bedeutung im DWDS nach (https://www.dwds.de/wb/<wort>).
+Textsorte: <TEXTSORTE>.
+Für die Präzision darfst du GLOSSARY.md, docs/sprachinventur.md, AGENTS.md
+und alles lesen, was der Text beschreibt oder als Beleg nennt (Code, Tests,
+Workflows, Verträge), und Befehle ausführen, die nichts verändern, etwa
+Tests. Ändere nichts. Wirkt ein Wort wie eine wörtliche Übertragung aus dem
+Englischen, schlage seine Bedeutung im DWDS nach
+(https://www.dwds.de/wb/<wort>).
 
 Gib für jede der sechs Dimensionen an:
 - den Wert von −2 bis +2,
@@ -97,6 +100,11 @@ bzw. die genannte Datei; öffne keine anderen Dateien, auch keine verlinkten,
 und suche nichts. Wenn der Text eine Frage nicht beantwortet, schreibe
 „steht nicht da“, statt zu raten.
 
+Teil 0. Beantworte zuerst alle Fragen ohne Text, nur aus deinem Vorwissen.
+Wenn du es nicht weißt, schreibe „weiß ich nicht“.
+<EINSTIEGSFRAGEN>
+<ANWENDUNGSFRAGEN>
+
 Teil 1. Hier sind die ersten 200 Wörter des Textes:
 <AUSSCHNITT>
 Beantworte allein daraus die Einstiegsfragen, bevor du weiterliest:
@@ -116,5 +124,5 @@ Die auswertende Session bekommt den Schlüssel, die Fehlvorstellungen und die An
 ## Quellen
 
 - Langer, Inghard; Schulz von Thun, Friedemann; Tausch, Reinhard (2011): *Sich verständlich ausdrücken.* München: Ernst Reinhardt, S. 21–28 (vier Merkmale). Zitiert nach Julia Brandt: *Wie wird mein Text leicht verständlich? Anregungen des Hamburger Verständlichkeitsmodells*, Universität Wien, <https://wishare.univie.ac.at/fileadmin/user_upload/p_wishare/Verstaendlichkeit_von_Texten.pdf>, abgerufen am 29.11.2026.
-- Optimum „Einfachheit ++, Gliederung-Ordnung ++, Kürze-Prägnanz +/0, Anregende Zusätze +/0, auch ++ wenn gut gegliedert“ und Kritik an der Bewertung durch Versuchspersonen: Manfred Krifka, Vorlesung *Texte*, Kapitel Verständlichkeit, Folien 257–258, Humboldt-Universität zu Berlin, <https://amor.cms.hu-berlin.de/~h2816i3x/Lehre/2006_VL_Text/VL_Text_12_Verstaendlichkeit.pdf>, abgerufen am 29.11.2026.
+- Optimum je Merkmal, sinngemäß wiedergegeben: Einfachheit und Gliederung-Ordnung ++, Kürze-Prägnanz und anregende Zusätze +/0, bei den anregenden Zusätzen wörtlich „auch ++ wenn gut gegliedert“; dazu die Kritik an der Bewertung durch Versuchspersonen: Manfred Krifka, Vorlesung *Texte*, Kapitel Verständlichkeit, Folien 257–258, Humboldt-Universität zu Berlin, <https://amor.cms.hu-berlin.de/~h2816i3x/Lehre/2006_VL_Text/VL_Text_12_Verstaendlichkeit.pdf>, abgerufen am 29.11.2026.
 - Benedikt Lutz (2017): Modelle für die verständliche Fachkommunikation. *trans-kom* 10 [3], S. 284–314, <https://www.trans-kom.eu/bd10nr03/trans-kom_10_03_02_Lutz_Verstaendlichkeit.20171221.pdf>, abgerufen am 29.11.2026. Daraus: acht Dimensionen (u. a. Deutlichkeit, Motivation, Usability, Korrektheit), fünfstufiges Expertenrating für Ist- und Soll-Profil, „zunächst Einzelbewertung und dann Konsolidierung der Einschätzungen in Gruppen“ (S. 309).

@@ -12,14 +12,14 @@ Dieses Dokument richtet sich an Agenten und Menschen, die im Repo Doku, Kommenta
 
 `scripts/prose_check.exs` prüft, was sich ohne Urteil prüfen lässt. Ein **Fehler** verletzt eine feste Regel und muss weg:
 
-- ein Begriff, den [docs/sprachinventur.md](../sprachinventur.md) als verboten, als Fehlform oder als zu ersetzen führt; Verbote, die nur für eine Bedeutung gelten, prüfen die Bewerter,
+- ein Begriff, den [docs/sprachinventur.md](../sprachinventur.md) als verboten, als Fehlform oder als zu ersetzen führt; Verbote, die nur für eine Bedeutung gelten, und Einträge mit mehr als drei Wörtern prüfen die Bewerter. Wer über einen Begriff schreibt, statt ihn zu verwenden, setzt ihn in „…“ oder Backticks; dort zählt er nicht,
 - gerade Anführungszeichen in deutscher Prosa,
 - eine Tabelle ohne einleitenden Satz,
 - ein deutscher Kommentar in englischem Code.
 
-Ein **Hinweis** meldet eine Floskel oder einen Messwert außerhalb seines Korridors. Ein Korridor ist ein Richtbereich, der sich an den Seiten der Doku-Site orientiert. Beispiele sind 8 bis 16 Wörter je Satz oder höchstens 5 % Nominalstil, also Wörter auf -ung, -heit, -keit statt Verben. Hinweise sind Anlass zum Nachsehen, kein Gate. Referenztexte wie CONTRACT.md folgen anderen Normen; sie prüft man mit `--referenz` ohne Korridore.
+Ein **Hinweis** meldet eine Floskel oder einen Messwert außerhalb seines Korridors. Ein Korridor ist ein Richtbereich, der sich an den Seiten der Doku-Site orientiert. Beispiele sind 8 bis 16 Wörter je Satz oder höchstens 5 % Nominalstil, also Wörter auf -ung, -heit, -keit statt Verben. Hinweise sind Anlass zum Nachsehen, kein Gate. Passiv erkennt das Skript nur an Partizipien mit ge- oder auf -iert; der Wert ist eine Untergrenze. Referenztexte wie CONTRACT.md folgen anderen Normen; sie prüft man mit `--referenz` ohne Korridore.
 
-Das Skript prüft Markdown-, Elixir- und Lean-Dateien. Vor jedem Commit läuft es als Pre-Commit-Hook `prose-check` über die gestagten Zeilen; ein Fehler hält den Commit auf. `--base` ohne Dateiliste nimmt alle geänderten und alle neuen, noch nicht eingecheckten Dateien dieser Arten. Ein PR-Text oder Ticket, das noch keine Datei ist, kommt vorher in eine, etwa `$TMPDIR/pr.md`:
+Das Skript prüft Markdown (auch MDX ohne Frontmatter, Importe und JSX), Elixir und Lean; andere Endungen meldet es als nicht geprüft. Vor jedem Commit läuft es als Pre-Commit-Hook `prose-check` über die gestagten Zeilen; ein Fehler hält den Commit auf. Mit `--base` zählen nur geänderte Zeilen: Eine Tabelle gilt als neu, wenn ihre Kopfzeile geändert ist, und ob ein Kommentar deutsch ist, entscheiden seine geänderten Zeilen. Eine umbenannte Datei gilt als neu. `--base` ohne Dateiliste nimmt alle geänderten und alle neuen, noch nicht eingecheckten Dateien dieser Arten. Ein PR-Text oder Ticket, das noch keine Datei ist, kommt vorher in eine, etwa `$TMPDIR/pr.md`:
 
 ```bash
 elixir scripts/prose_check.exs apps/komki_policy/README.md
@@ -30,7 +30,7 @@ elixir scripts/prose_check.exs $TMPDIR/pr.md               # PR-Text oder Ticket
 
 ### Testleser
 
-Der Testleser ist eine frische Session mit einem kleineren Modell (`model: "haiku"`), die nur den Text liest und Fragen dazu beantwortet. Wer den Text schreibt, legt die Fragen und die erwarteten Antworten vor dem Test fest, und zwar aus Code, Tests und Quellen, nicht aus dem Text:
+Der Testleser ist eine frische Session mit einem kleineren Modell, möglichst aus einer anderen Modellfamilie als der Autor (bisher `model: "haiku"`), die nur den Text liest und Fragen dazu beantwortet. Wer den Text schreibt, legt die Fragen und die erwarteten Antworten vor dem Test fest, und zwar aus Code, Tests und Quellen, nicht aus dem Text:
 
 - zwei bis vier **Einstiegsfragen**, die sich aus den ersten 200 Wörtern beantworten lassen müssen: Was ist das, wozu ist es da, was leistet es nicht?
 - vier bis acht **Anwendungsfragen**, die Wissen aus mehreren Abschnitten verbinden, etwa „Du änderst Datei X. Was schlägt fehl, und was tust du?“,

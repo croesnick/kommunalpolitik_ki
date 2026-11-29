@@ -44,13 +44,13 @@ Welche Punkte hier stehen, entscheidet die nutzende Person. Jeder Punkt hat ihr 
 
 ## Sprachqualität
 
-**Gilt für:** Markdown-, Elixir- und Lean-Dateien, PR-Texte und Changesets
+**Gilt für:** Markdown- (auch MDX), Elixir- und Lean-Dateien, PR-Texte und Changesets
 
 - **Erklärtexte erreichen ihr Ziel.** Ein Erklärtext, den der Diff neu einbringt oder in einem Abschnitt neu schreibt (README, Seiten unter `docs/site/`, Prozessdokumente unter `docs/agents/`, Skills), erreicht die Stufe „Ziel erreicht“ nach [sprachqualitaet.md](sprachqualitaet.md#die-stufen). Erreicht er sie nach drei Runden nicht, nennt der Prüfbericht, was fehlt.
   *Nachweis:* im Prüfbericht die Stufe, die Werte beider Bewerter je Dimension, Punkte und Stolperstellen des Testlesers
 - **Geänderte Zeilen ohne Fehler.** Geänderte Zeilen bestehen `scripts/prose_check.exs` ohne Fehler; PR-Text und Changesets ebenso.
   *Nachweis:* Automatisch: Pre-Commit-Hook `prose-check` (`elixir scripts/prose_check.exs --base HEAD`). Den PR-Text prüft man als Datei: `elixir scripts/prose_check.exs $TMPDIR/pr.md`.
-  *Altbestand:* rund 1 700 Fehler außerhalb der Diffs, meist deutsche Kommentare in englischem Code ([Labbook L-004](../research/2026-11-29-sprachqualitaet-labbook.md#l-004-fehlalarme-des-skripts-im-ganzen-repo)); der Hook prüft nur geänderte Zeilen.
+  *Altbestand:* 1 849 Fehler in 581 Dateien außerhalb von `priv/` und `fixtures/` (Stand 29.11.2026): 1 444 deutsche Kommentare in englischem Code, 212 gerade Anführungszeichen, 171 Tabellen ohne Einleitung, 22 Fehlformen ([Labbook L-012](../research/2026-11-29-sprachqualitaet-labbook.md#l-012-unabhängige-prüfung-des-verfahrens)). Der Hook prüft nur geänderte Zeilen, Altbestand daneben hält keinen Commit auf.
 
 ## Neue Prüfpunkte
 

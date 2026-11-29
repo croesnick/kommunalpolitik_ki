@@ -27,15 +27,16 @@ Die Versuche in der Reihenfolge, in der sie liefen:
 | L-006 | Testleser mit Anwendungsfragen | 50 %, 67 %, 89 % | Anwendungsfragen und Stolperstellen zählen |
 | L-007 | Zwei Bewerter blind | gleiche Rangfolge, 14 von 18 Urteilen gleich | Anker geschärft |
 | L-008 | Zweite Runde mit geschärften Ankern | 11 von 12 Urteilen gleich; v3 „gut“, Prozessdokument „überarbeiten“ | Prozessdokument neu, Skript erkennt „ersetzen“-Zeilen |
-| L-009 | Dritte Runde: Prozessdokument | Abstand 6 und 5, Testleser 89 %; Fehler in `--base` gefunden | Stufen umbenannt, `--base` prüft neue Dateien |
-| L-010 | Vierte Runde: Prozessdokument | Abstand 3 und 4, „gut“; Testleser erfüllt „Ziel erreicht“ | letzte Korrekturen, nicht mehr nachgeprüft |
-| L-011 | Benchmark: Lean-README aus PR #627 | 5,5, 4,5, 4,5; Testleser ab Runde 2 bei „Ziel erreicht“ | Endfassung ohne Bewertung; Schwelle und Blindheit der Bewerter offen |
+| L-009 | Dritte Runde am Prozessdokument | Abstand 6 und 5, Testleser 89 %; Fehler in `--base` gefunden | Stufen umbenannt, `--base` prüft neue Dateien |
+| L-010 | Vierte Runde am Prozessdokument | Abstand 3 und 4, „gut“; Testleser erfüllt „Ziel erreicht“ | letzte Korrekturen, nicht mehr nachgeprüft |
+| L-011 | Benchmark an der Lean-README aus PR #627 | 5,5, 4,5, 4,5; Testleser ab Runde 2 bei „Ziel erreicht“ | Endfassung ohne Bewertung; Schwelle und Blindheit der Bewerter offen |
+| L-012 | Unabhängige Prüfung des Verfahrens | 4 mittlere, 15 kleine Befunde; Rangfolge mit dem heutigen Bogen nur grob bestätigt | Skript prüft nur geänderte Zeilen und MDX, Vorlagen wie erprobt |
 
 ## L-001 Grundlage aus der Verständlichkeitsforschung
 
 - **Frage:** Gibt es ein belastbares Modell dafür, was einen Fachtext verständlich macht, das sich auf eine Skala bringen lässt?
 - **Aufbau:** Websuche, dann die Primär- und Lehrtexte selbst gelesen (PDFs lokal mit `pdftotext` extrahiert): das Handout von Julia Brandt (Universität Wien) zum Hamburger Verständlichkeitsmodell, die Vorlesungsfolien von Manfred Krifka (HU Berlin) und Benedikt Lutz (2017) in *trans-kom* 10 [3]. Quellen mit URL und Abrufdatum im [Bewertungsbogen](../agents/sprachqualitaet-bewertung.md#quellen).
-- **Ergebnis:** Das Hamburger Modell (Langer, Schulz von Thun und Tausch) nennt vier Merkmale: Einfachheit, Gliederung/Ordnung, Kürze/Prägnanz und anregende Zusätze. Krifka gibt als Optimum „Einfachheit ++“, „Gliederung-Ordnung ++“, „Kürze-Prägnanz +/0“ und „Anregende Zusätze +/0, auch ++ wenn gut gegliedert“ an und kritisiert, dass die Bewertung durch Versuchspersonen „selbst wiederum sprachlich ausgedrückt wird“. Lutz hält das Modell für „theoretisch relativ schwach begründet“, aber für praktisch erfolgreich; sein Kremser Modell ergänzt für Fachkommunikation unter anderem Usability und Korrektheit und empfiehlt „zunächst Einzelbewertung und dann Konsolidierung der Einschätzungen in Gruppen“ (S. 309).
+- **Ergebnis:** Das Hamburger Modell (Langer, Schulz von Thun und Tausch) nennt vier Merkmale: Einfachheit, Gliederung/Ordnung, Kürze/Prägnanz und anregende Zusätze. Krifka gibt als Optimum für Einfachheit und Gliederung-Ordnung ++ an, für Kürze-Prägnanz und anregende Zusätze +/0, bei den anregenden Zusätzen „auch ++ wenn gut gegliedert“ (sinngemäß nach Folie 258, nur der letzte Teil wörtlich). Er kritisiert, dass die Bewertung durch Versuchspersonen „selbst wiederum sprachlich ausgedrückt wird“. Lutz hält das Modell für „theoretisch relativ schwach begründet“, aber für praktisch erfolgreich; sein Kremser Modell ergänzt für Fachkommunikation unter anderem Usability und Korrektheit und empfiehlt „zunächst Einzelbewertung und dann Konsolidierung der Einschätzungen in Gruppen“ (S. 309).
 - **Erkenntnis:** Die Wünsche der nutzenden Person („präzise, kurz, aber mit Lesefreude, kein Roman“) entsprechen genau dem Optimum des Hamburger Modells: maximale Einfachheit und Gliederung, mittlere Kürze und mittlere Anregung. Was dem Hamburger Modell für Fachdoku fehlt, Präzision und Gebrauchstauglichkeit, liefert Lutz.
 - **Folge:** sechs Dimensionen mit Soll +2, +2, +1, +1, +2, +2; zwei unabhängige Bewerter, bei Abweichung ein dritter.
 
@@ -95,7 +96,7 @@ Die Versuche in der Reihenfolge, in der sie liefen:
   | v3 | 8 | 89 % | keine |
 
   Die Fehlvorstellung bei v2 entstand aus der Gliederung: „Jede Warnung gilt als Fehler“ stand nur im Abschnitt „CI“. Beim Original fehlten die Definitionen von „Lockerung“ und R_Γ(L) ganz, die Leser schrieben „steht nicht da“.
-- **Erkenntnis:** Anwendungsfragen trennen die Fassungen und decken Fehlvorstellungen auf, die ein Bewerter nicht sieht. Eine Runde Überarbeitung nach den Stolperstellen hob den Wert um 22 Punkte. Die Wertung durch den Autor ist ein Schwachpunkt; der Schlüssel stand vor dem Test fest.
+- **Erkenntnis:** Anwendungsfragen trennen die Fassungen und decken Fehlvorstellungen auf, die ein Bewerter nicht sieht. Eine Runde Überarbeitung nach den Stolperstellen hob den Wert um 22 Prozentpunkte. Die Wertung durch den Autor ist ein Schwachpunkt; der Schlüssel stand vor dem Test fest.
 - **Folge:** Lesertest im Verfahren mit Einstiegs- und Anwendungsfragen, Fehlvorstellungen als Ausschlusskriterium für die beiden oberen Stufen.
 
 ## L-007 Zwei Bewerter blind
@@ -104,7 +105,7 @@ Die Versuche in der Reihenfolge, in der sie liefen:
 - **Aufbau:** zwei frische Sessions, dieselben drei anonymisierten Fassungen in verschiedener Reihenfolge, Bogen in der ersten Fassung, keine anderen Dateien.
 - **Ergebnis:**
 
-  Stufen je Dimension (Bewerter 1 / Bewerter 2) und Abstand zum Soll:
+  Werte je Dimension (Bewerter 1 / Bewerter 2) und Abstand zum Soll:
 
   | Fassung | Einfachheit | Gliederung | Kürze | Anregung | Präzision | Gebrauch | Abstand |
   |---|---|---|---|---|---|---|---|
@@ -112,8 +113,8 @@ Die Versuche in der Reihenfolge, in der sie liefen:
   | v1 | +1 / +1 | +1 / +2 | +1 / +1 | +1 / +1 | 0 / +1 | +2 / +2 | 4 / 2 |
   | v2 | +1 / +1 | +2 / +2 | 0 / 0 | +1 / +1 | +1 / +2 | +2 / +2 | 3 / 2 |
 
-  14 der 18 Urteile sind gleich, die übrigen vier liegen eine Stufe auseinander. Beide Bewerter ordnen v2 vor v1 vor dem Original. Unabhängig voneinander fanden sie dieselben Mängel: im Original die undefinierten Begriffe und das fehlende „Wozu“, in v1 die Übertreibung im Einstieg, in v2 die undefinierte „Lockerung“ und Wiederholungen. Bewerter 1 fand zusätzlich einen Widerspruch in v2: „zwei unabhängig geschriebene Implementierungen“ neben „Schritt für Schritt nachgebildet“.
-- **Erkenntnis:** Der Bogen ist zuverlässig genug, um Fassungen zu ordnen, und die Bewerter liefern konkrete Umformulierungen. Beide meldeten dieselben unscharfen Anker: Einfachheit +2 verlangte jeden Begriff ohne Bezug zur Zielgruppe; bei Kürze und Anregung ist +2 schlechter als +1, ohne dass die Tabelle das zeigt; der Anker Anregung −2 bündelte zwei entgegengesetzte Fehler; Gliederung und Präzision überschnitten sich beim „was er nicht leistet“; eine Übertreibung im Einstieg zählte nicht mehr als eine im Detail; Gebrauchstauglichkeit trennte Haupt- und Nebenweg nicht.
+  14 der 18 Urteile sind gleich, die übrigen vier liegen eine Stufe auseinander. Bewerter 1 ordnet v2 vor v1 vor dem Original. Bewerter 2 setzt beide vor das Original, gibt v1 und v2 aber denselben Abstand (2 und 2); eine Rangangabe hat er nicht gemacht (nachgetragen nach dem Prüfbericht, siehe L-012). Unabhängig voneinander fanden sie dieselben Mängel: im Original die undefinierten Begriffe und das fehlende „Wozu“, in v1 die Übertreibung im Einstieg, in v2 die undefinierte „Lockerung“ und Wiederholungen. Bewerter 1 fand zusätzlich einen Widerspruch in v2: „zwei unabhängig geschriebene Implementierungen“ neben „Schritt für Schritt nachgebildet“.
+- **Erkenntnis:** Der Bogen trennt einen schwachen Text klar von guten, und die Bewerter liefern konkrete Umformulierungen. Beide meldeten dieselben unscharfen Anker: Einfachheit +2 verlangte jeden Begriff ohne Bezug zur Zielgruppe; bei Kürze und Anregung ist +2 schlechter als +1, ohne dass die Tabelle das zeigt; der Anker Anregung −2 bündelte zwei entgegengesetzte Fehler; Gliederung und Präzision überschnitten sich beim „was er nicht leistet“; eine Übertreibung im Einstieg zählte nicht mehr als eine im Detail; Gebrauchstauglichkeit trennte Haupt- und Nebenweg nicht.
 - **Folge:** Anker geschärft (Zielgruppe als Maßstab, Glossarverweis zählt als Erklärung, Zwischenstufen für Einfachheit, Kürze und Gebrauchstauglichkeit, Übertreibung in den ersten 200 Wörtern begrenzt Präzision auf 0, Abstand zum Soll statt Rohwert). Bewerter dürfen für die Präzision GLOSSARY.md, die Sprachinventur und die zitierten Belege lesen.
 
 ## L-008 Zweite Runde mit geschärften Ankern
@@ -130,10 +131,10 @@ Die Versuche in der Reihenfolge, in der sie liefen:
   | Prozessdokument | +1 / +1 | +2 / +1 | +1 / +1 | +1 / +1 | −1 / −1 | +1 / +1 | 5 / 6 |
 
   11 der 12 Urteile sind gleich, eines liegt einen Punkt daneben. Beide Bewerter fanden in v3 „Prüflabel“, das die Sprachinventur durch „Validierungslabel“ ersetzt, und erneut den Widerspruch „unabhängig geschriebene Implementierungen“. Im Prozessdokument fanden beide dieselben Mängel: „Stufe“ stand für den Wert je Dimension und für A bis C; Referenztexte sollten die mittlere Stufe (damals „B“) erreichen, die einen Testleser verlangt, den sie nicht bekommen; die Fragenzahlen widersprachen dem Bogen; der Einstieg versprach mehr als der Schluss. Bewerter 3 fand zusätzlich einen Regelverstoß: „über seine Form entscheidet der Skill `sprachinventur`“, wo AGENTS.md §7 ein GO verlangt. Der Testleser erreichte 8 von 9 Punkten ohne Fehlvorstellung und nannte als unerklärt „Korridor“, „Nominalstil“ und „Ist-Profil“.
-- **Erkenntnis:** Die geschärften Anker heben die Übereinstimmung von 14 auf 18 auf 11 auf 12. Der Abstand hängt aber an den Ankern: v2 lag mit den alten bei 2,5, v3 liegt mit den neuen bei 4, obwohl v3 die Mängel von v2 behebt. Abstände sind nur innerhalb einer Runde vergleichbar. Das Skript übersah „Prüflabel“, weil es nur Fehlformen und die Tabelle der verbotenen Formulierungen las.
+- **Erkenntnis:** Die geschärften Anker heben die Übereinstimmung von 14 gleichen Urteilen in 18 auf 11 in 12. Der Abstand hängt aber an den Ankern: v2 lag mit den alten bei 2,5, v3 liegt mit den neuen bei 4, obwohl v3 die Mängel von v2 behebt. Abstände sind nur innerhalb einer Runde vergleichbar. Das Skript übersah „Prüflabel“, weil es nur Fehlformen und die Tabelle der verbotenen Formulierungen las.
 - **Folge:** Prozessdokument neu geschrieben (Wert statt Stufe je Dimension, Stufen mit Anwendungsfragen, eigene Spalte entfällt ohne Testleser, Einstieg mit Grenze, Begriffe erklärt, GO für neue Begriffe). Das Skript liest zusätzlich Zeilen, deren Entscheidung mit „ersetzen“ oder „nie verwenden“ beginnt.
 
-## L-009 Dritte Runde: Prozessdokument
+## L-009 Dritte Runde am Prozessdokument
 
 - **Frage:** Erreicht die zweite Fassung des Prozessdokuments ihr eigenes Ziel?
 - **Aufbau:** zwei frische Bewerter, die zusätzlich AGENTS.md, das Labbook und das Skript lesen und die Befehle ausführen durften; ein Testleser mit denselben neun Fragen wie in L-008; die Antworten wertete diesmal eine weitere frische Session aus, die nur Schlüssel und Antworten sah.
@@ -141,7 +142,7 @@ Die Versuche in der Reihenfolge, in der sie liefen:
 - **Erkenntnis:** Bewerter, die Belege lesen und Befehle ausführen dürfen, prüfen Präzision am Gegenstand statt am Text allein und finden dabei auch Fehler im Werkzeug. Ein Text über Messung muss seine eigenen Zahlen so genau nennen wie jeder andere.
 - **Folge:** Stufen heißen jetzt „Ziel erreicht“, „gut“ und „überarbeiten“; die Regel lautet „sonst …, sonst …“. Einstieg mit den echten Zahlen und dem Hinweis, dass Kurztexte nur das Skript brauchen. `--base` nimmt neue Dateien mit und wertet unveränderte eingecheckte Dateien als ohne Änderung. Stolperstelle und Fehlvorstellung sind definiert, Wege für Referenz- und Kurztexte beschrieben.
 
-## L-010 Vierte Runde: Prozessdokument
+## L-010 Vierte Runde am Prozessdokument
 
 - **Frage:** Erreicht die dritte Fassung des Prozessdokuments ihr Ziel, und was bringen drei Runden insgesamt?
 - **Aufbau:** wie L-009, mit zwei neuen Bewertern, einem neuen Testleser und einer neuen auswertenden Session.
@@ -158,7 +159,7 @@ Die Versuche in der Reihenfolge, in der sie liefen:
 - **Erkenntnis:** In jeder Runde fanden die Bewerter neben sprachlichen Mängeln auch sachliche: im Skript, im Bogen und im Altbestand. Das Verfahren verbessert damit Text und Werkzeug zugleich. Die Abstände der Runden L-008 und L-009 sind gleich, obwohl die zweite Fassung viele Mängel der ersten behob: Bewerter, die mehr Belege lesen dürfen, finden mehr. Nach drei Runden liegt das Dokument eine Stufe unter seinem Ziel; Präzision und Einfachheit stehen je einen Punkt unter dem Soll.
 - **Folge:** Letzte Korrekturen eingearbeitet (Kurztexte ohne Stufe, Stil vor Skript, Aussage zu Krifka berichtigt, Pfad der Sprachinventur aus dem Skript heraus aufgelöst). Nach der Regel des Verfahrens endet die Arbeit nach drei Runden; diese Fassung ist nicht mehr bewertet. „Prüflabel“ in CONTRACT.md steht als Befund im Ticket.
 
-## L-011 Benchmark: Lean-README aus PR #627
+## L-011 Benchmark an der Lean-README aus PR #627
 
 - **Frage:** Bringt das Verfahren einen echten Erklärtext in drei Runden auf „Ziel erreicht“, und was findet es dabei?
 - **Aufbau:** `apps/komki_policy/lean/README.md` im Branch `625-lean-verify`, Zielstufe „Ziel erreicht“. Vor dem Schreiben festgelegt: fünf Kernaussagen mit Beleg im Code, zwei Einstiegsfragen, sechs Anwendungsfragen und vier Fehlvorstellungen. Je Runde ein Testleser (`model: "haiku"`), eine frische Session, die seine Antworten gegen den Schlüssel wertet, und zwei neue Bewerter. Die Bewerter durften Code, Tests, CONTRACT.md, den Workflow und die Sprachinventur lesen und Befehle ausführen. In Runde 3 beantwortete der Testleser die Fragen zuerst ohne Text. Bewertet wurden die Fassungen v4 (Entwurf, nicht im Repo), v5 (`9d2a87be`) und v6 (`f0f3f578`); die Endfassung `d28065d3` enthält die Befunde der dritten Runde und ist nicht mehr bewertet.
@@ -181,6 +182,30 @@ Die Versuche in der Reihenfolge, in der sie liefen:
   Zwei Störungen traten auf. Beim Umbau des Einstiegs rutschte die Antwort auf die Einstiegsfrage E2 hinter die ersten 200 Wörter; die Probe vor dem Lesertest fand das. Und dem Testleser hängte die Umgebung beim Lesen der README die AGENTS.md des Worktrees an. Ihr Abschnitt zu Lean nennt die Pflicht bei geänderten Modulen und kann die Antwort auf A2 gestützt haben.
 - **Erkenntnis:** Jede Runde behob echte Mängel, das Mittel blieb trotzdem bei 4,5. Neue Bewerter mit Leserecht auf den Code finden neue Mängel, und ein Bewerter weicht vom anderen um bis zu einen Punkt in einer Dimension ab. Die Grenze zwischen „gut“ und „überarbeiten“ liegt damit innerhalb der Streuung zweier Bewerter. Der Testleser trennt bei einem schon guten Text kaum noch; sein halber Punktabzug in Runde 3 kam aus einem Zusatz im Schlüssel, den die auswertende Session strenger las, als der Text es hergibt. Zusätze zum Schlüssel brauchen dieselbe Prüfung am Text wie der Schlüssel selbst.
 - **Folge:** Die Endfassung `d28065d3` trägt alle Befunde der dritten Runde. Offen und von der nutzenden Person zu entscheiden: ob Bewerter späterer Runden die Befunde der vorigen sehen sollen und ob an der Grenze zu „gut“ ein dritter Bewerter entscheidet.
+
+## L-012 Unabhängige Prüfung des Verfahrens
+
+- **Frage:** Hält das Verfahren einer Prüfung durch eine Session stand, die es nicht gebaut hat, und ordnen zwei Bewerter mit dem heutigen Bogen die bekannten Fassungen richtig?
+- **Aufbau:** Eine frische Session prüfte den Branch auf `4b2f34a9` gegen die „Fertig, wenn“-Punkte von #687, mit roten und grünen Proben je Fehlerart, einem Wegwerf-Repo für den Pre-Commit-Hook und zwölf abgerufenen Quellen. Danach bewerteten zwei frische Bewerter die drei Fassungen aus L-007 (Original `01e01e73`, v1 `f6abdf73`, v2 `ad2082de`) mit dem heutigen Bogen, anonymisiert und in verschiedener Reihenfolge. Sie durften den Code lesen und Befehle ausführen und sollten eine ausdrückliche Rangfolge angeben.
+- **Ergebnis:**
+  - **Befunde der Prüfung:**
+    - Das Skript übersah `.mdx`, also die ganze Doku-Site.
+    - Mit `--base` meldete es Fehler auf unveränderten Zeilen eines berührten Blocks, etwa einen ganzen deutschen Alt-Docblock, wenn darin eine englische Zeile dazukam.
+    - L-007 behauptete eine Rangfolge, die die Werte von Bewerter 2 nicht hergeben.
+    - Die Vorlagen wichen vom erprobten Aufbau ab.
+    - Dazu kamen 15 kleinere Befunde, darunter Abstürze von `--base` außerhalb des Repo-Roots und ungültiges JSON.
+  - **Altbestand neu gezählt:** Nach den Korrekturen findet das Skript über 581 Dateien 1 849 Fehler: 1 444 deutsche Kommentare in englischem Code, 212 gerade Anführungszeichen, 171 Tabellen ohne Einleitung, 22 Fehlformen. Gegenüber L-004 kommen Anführungszeichen in Tabellen dazu, Treffer je Zeile statt je Block und die MDX-Seiten.
+  - **Rangfolge mit dem heutigen Bogen:**
+
+    | Fassung | Abstand, erster Bewerter | Abstand, zweiter Bewerter | Rang, erster | Rang, zweiter |
+    |---|---|---|---|---|
+    | Original | 13 | 14 | 3 | 3 |
+    | v1 | 3 | 3 | 1 | 2 |
+    | v2 | 4 | 3 | 2 | 1 |
+
+    Beide setzen das Original weit ab. Zwischen v1 und v2 entscheiden sie verschieden: Der erste zieht v1 vor, weil v2 breiter ist und im Einstieg „komki selbst läuft weiterhin vollständig in Elixir“ behauptet, obwohl komki auch pi und `komki-tresor` startet. Der zweite gibt beiden denselben Abstand und setzt v2 nach der Regel für die ersten 200 Wörter vorn, weil v1 dort einen Beweis über `verify` selbst verspricht.
+- **Erkenntnis:** Ein unabhängiger Prüfer mit echten Proben fand Fehler, die zehn Runden Bewertung nicht gefunden hatten, weil die Bewerter Texte bewerten und nicht das Werkzeug benutzen. Der Bogen trennt einen schwachen Text sicher von guten. Den feinen Unterschied zwischen zwei guten Fassungen, den die nutzende Person und ein Review-Agent gesehen haben, trennt er nicht verlässlich. Beide Bewerter fanden sachliche Fehler, die damals niemand bemerkt hatte; einer davon stand noch in der Endfassung aus L-011: Gegen `ed7c4574^` finden die erzeugten Bäume mit dem festen Seed keinen Angriff wie in #477, nur das Startkorpus enthält alle drei Arten (nachgemessen: 100 Abweichungen, davon 81 aus #626, 11 wie in #479, mindestens 2 wie in #480). Korrigiert in `4fdc2f90` im Branch `625-lean-verify`.
+- **Folge:** Das Skript prüft mit `--base` nur geänderte Zeilen, liest MDX, unterscheidet Testvorlagen in Heredocs von Doc-Blöcken und läuft aus jedem Verzeichnis. Die Vorlagen enthalten die Kontrollrunde des Testlesers und die erprobten Leserechte der Bewerter. Das Ticketkriterium „zwei Bewerter ordnen in der bekannten Reihenfolge“ gilt damit nur für den groben Unterschied.
 
 ## Offene Fragen
 
