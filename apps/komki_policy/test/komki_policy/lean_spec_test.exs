@@ -600,6 +600,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     "{\"a\":\"\\udc00\"}",
     "\"\\ud800\"",
     "\"\\ud800\\u0041\"",
+    "\"\\ud800\\",
     "\"\\ud800\\udc00\"",
     "\"\\ud800\\ud800\"",
     "\"\\udbff\\udfff\"",
