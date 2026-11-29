@@ -373,11 +373,11 @@ Ausgabe- und Übergaberegeln) prüft der Differenztest direkt gegen
   `verifyCase_outputError`) und dass die JSON-Ausgabe der Elixir-Ausgabe
   gleicht; das hält der Differenztest. Für die Engine samt `cli.ex` ist
   das gemessen, an allen Paaren benachbarter Klauseln: 133 Paare in
-  `with`-Ketten, 22 Paare von `cond`-Zweigen, 190 Paare von Köpfen
-  derselben Funktion und 128 Paare von Armen in `case` und `with … else`.
-  Der Differenztest fängt jede Vertauschung, die
-  das Verhalten ändert, manche über eine Annahme des Tests, etwa dass eine
-  Fixture-Registry kompiliert (#686). Ausgenommen sind die Usage-Fehler
+  `with`-Ketten, 22 Paare von `cond`-Zweigen, 188 Paare von Klauseln
+  derselben Funktion, 128 Paare von Armen in `case` und `with … else`
+  und ein Paar von `fn`-Armen. Der Differenztest fängt jede
+  Vertauschung, die das Verhalten ändert, manche über eine Annahme des
+  Tests, etwa dass eine Fixture-Registry kompiliert (#686). Ausgenommen sind die Usage-Fehler
   der CLI, die er nicht erzeugt; die eine Vertauschung dort (`unknown
   option` gegen `unexpected argument`) fangen die Beispieltests in
   `cli_test.exs`. Die übrigen kompilieren nicht oder sind äquivalent:

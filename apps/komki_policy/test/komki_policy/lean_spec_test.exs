@@ -1458,7 +1458,7 @@ defmodule KomkiPolicy.LeanSpecTest do
       [],
       "komki-proof/1",
       premise.(&%{&1 | "kind" => 7, "name" => 7}),
-      # With a name that is no string the generic shape applies, so
+      # With a name that is not a string the generic shape applies, so
       # fact_refs is the second defect: an unknown key.
       premise.(&%{&1 | "name" => 7}),
       premise.(&(&1 |> Map.delete("value") |> Map.put("fact", "x"))),
@@ -2073,7 +2073,8 @@ defmodule KomkiPolicy.LeanSpecTest do
 
   # Arrays and objects nested around the encoder's depth limit (#473), with
   # each kind of scalar as the leaf: the depth check comes before every
-  # scalar clause of encode_value/3. A float arrives masked, as a string.
+  # scalar clause of encode_value/3. A float arrives masked, as a string,
+  # so the float clause itself is not reached here.
   defp nested_documents do
     for depth <- [127, 128, 129, 130],
         open <- ["[", "{\"k\":"],
