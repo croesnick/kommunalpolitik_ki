@@ -235,6 +235,8 @@ defmodule KomkiPolicy.LeanSpecTest do
      %{"input_labels" => [:binding], "output_labels" => ["z@1", "a@1"]}},
     {["transformations", "t-neu@1"], %{"input_labels" => [:binding], "output_labels" => ["x@1"]}},
     {["transformations", "t-neu@1"],
+     %{"input_labels" => [:binding], "output_labels" => [:binding, 7]}},
+    {["transformations", "t-neu@1"],
      %{"input_labels" => ["x@1"], "output_labels" => [], "zusatz" => 1}},
     # Two defects in one entry, so the order within it shows.
     {["bindings", "b-neu@1"], Map.merge(@binding_spec, %{"zusatz" => 1, "readers" => "o-a"})},
@@ -835,6 +837,11 @@ defmodule KomkiPolicy.LeanSpecTest do
     decide =
       for(r <- break_variants(release, @release_breaks), do: put_elem(aktion, 4, r)) ++
         for(r <- break_variants(elem(offen, 4), @offenlegung_breaks), do: put_elem(offen, 4, r)) ++
+        for(
+          a <- @release_breaks,
+          b <- @offenlegung_breaks,
+          do: put_elem(offen, 4, schema_break(schema_break(elem(offen, 4), a), b))
+        ) ++
         for(s <- break_variants(stand, @stand_breaks), do: put_elem(aktion, 5, s)) ++
         for(
           a <- @release_breaks,
@@ -2780,6 +2787,8 @@ defmodule KomkiPolicy.LeanSpecTest do
 
   defp mutation_gen(raw) do
     index = StreamData.integer(0..12)
+    premise_key = StreamData.member_of(~w(kind name value binding fact expression))
+    premise_value = StreamData.member_of([7, nil, "x"])
     binding_ids = Map.keys(raw["bindings"])
     names = Derive.proof_rules() |> Enum.flat_map(&Derive.required_premises/1) |> Enum.uniq()
 
@@ -2835,6 +2844,19 @@ defmodule KomkiPolicy.LeanSpecTest do
          StreamData.member_of(~w(kind name value binding fact expression)),
          StreamData.member_of([7, nil, "x"])}
       ),
+      # Two keys of one premise broken at once, so the order of the key checks shows.
+      StreamData.map(
+        StreamData.tuple({index, premise_key, premise_value, premise_key, premise_value}),
+        fn {i, k1, v1, k2, v2} -> {:both, {:put, i, k1, v1}, {:put, i, k2, v2}} end
+      ),
+      # Two keys of the first condition broken at once, independent of the seed:
+      # required keys before the expression, the value before the binding.
+      StreamData.member_of([
+        {:condition, %{"expression" => 7}, ["value"]},
+        {:condition, %{"expression" => "x"}, ["binding"]},
+        {:condition, %{"value" => 7, "binding" => 7}, []},
+        {:condition, %{"value" => "x", "binding" => 7}, []}
+      ]),
       # A key missing and another one broken: the key checks have a fixed order.
       StreamData.tuple(
         {StreamData.constant(:drop_put), index, StreamData.member_of(~w(kind name value)),
@@ -2867,8 +2889,15 @@ defmodule KomkiPolicy.LeanSpecTest do
        when not (is_map_key(proof, "premises") and is_list(:erlang.map_get("premises", proof))),
        do: proof
 
+  # Only a boolean flips; a value an earlier mutation broke stays broken.
   defp mutate({:flip_value, i}, proof),
-    do: update_premise(proof, i, &Map.put(&1, "value", not Map.get(&1, "value", true)))
+    do:
+      update_premise(proof, i, fn premise ->
+        case Map.get(premise, "value", true) do
+          value when is_boolean(value) -> Map.put(premise, "value", not value)
+          _ -> premise
+        end
+      end)
 
   defp mutate({:scramble, i, key}, proof),
     do: update_premise(proof, i, &Map.replace_lazy(&1, key, fn value -> scramble(value) end))
@@ -2902,6 +2931,13 @@ defmodule KomkiPolicy.LeanSpecTest do
   defp mutate({:drop_key, i, key}, proof), do: update_premise(proof, i, &Map.delete(&1, key))
 
   defp mutate({:both, a, b}, proof), do: mutate(b, mutate(a, proof))
+
+  defp mutate({:condition, puts, drops}, proof) do
+    case Enum.find_index(proof["premises"], &match?(%{"kind" => "condition"}, &1)) do
+      nil -> proof
+      i -> update_premise(proof, i, &(&1 |> Map.merge(puts) |> Map.drop(drops)))
+    end
+  end
 
   defp mutate({:drop_put, i, drop, key, value}, proof),
     do: mutate({:put, i, key, value}, mutate({:drop_key, i, drop}, proof))
