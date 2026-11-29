@@ -28,7 +28,7 @@ Die Versuche in der Reihenfolge, in der sie liefen:
 | L-007 | Zwei Bewerter blind | gleiche Rangfolge, 14 von 18 Urteilen gleich | Anker geschärft |
 | L-008 | Zweite Runde mit geschärften Ankern | 11 von 12 Urteilen gleich; v3 „gut“, Prozessdokument „überarbeiten“ | Prozessdokument neu, Skript erkennt „ersetzen“-Zeilen |
 | L-009 | Dritte Runde: Prozessdokument | Abstand 6 und 5, Testleser 89 %; Fehler in `--base` gefunden | Stufen umbenannt, `--base` prüft neue Dateien |
-| L-010 | Vierte Runde: Prozessdokument | siehe Eintrag | siehe Eintrag |
+| L-010 | Vierte Runde: Prozessdokument | Abstand 3 und 4, „gut“; Testleser erfüllt „Ziel erreicht“ | letzte Korrekturen, nicht mehr nachgeprüft |
 
 ## L-001 Grundlage aus der Verständlichkeitsforschung
 
@@ -142,11 +142,25 @@ Die Versuche in der Reihenfolge, in der sie liefen:
 
 ## L-010 Vierte Runde: Prozessdokument
 
-Noch nicht ausgewertet.
+- **Frage:** Erreicht die dritte Fassung des Prozessdokuments ihr Ziel, und was bringen drei Runden insgesamt?
+- **Aufbau:** wie L-009, mit zwei neuen Bewertern, einem neuen Testleser und einer neuen auswertenden Session.
+- **Ergebnis:** Abstand 3 und 4, im Mittel 3,5: Stufe „gut“. Fünf der sechs Werte sind gleich, Präzision liegt bei +1 und 0. Der Testleser erreichte 8 von 9 Punkten, die Einstiegsfrage voll, ohne Fehlvorstellung; als unerklärt nannte er „Hamburger Verständlichkeitsmodell“ und „Gebrauchstauglichkeit“. Bewerter 7 fand, dass das Skript außerhalb des Repo-Roots die Sprachinventur nicht findet und die Begriffsprüfung ohne Warnung auslässt. Bewerter 8 fand, dass der Bewertungsbogen Krifkas Aussage zur Anregung ins Gegenteil verkehrt hatte und dass das Dokument deutschen Kurztexten den humanizer-de-Durchgang erließ, den die Sprachinventur als Repo-Regel führt. Er fand außerdem viermal „Prüflabel“ in `apps/komki_policy/CONTRACT.md`, obwohl die Sprachinventur die Ersetzung als erledigt meldet.
+
+  Verlauf des Prozessdokuments über die drei Runden:
+
+  | Runde | Abstand der Bewerter | Mittel | Stufe der Bewerter | Testleser |
+  |---|---|---|---|---|
+  | L-008 | 5 und 6 | 5,5 | überarbeiten | 8 von 9, vom Autor gewertet |
+  | L-009 | 6 und 5 | 5,5 | überarbeiten | 8 von 9, Stolperstelle bei den Stufen |
+  | L-010 | 3 und 4 | 3,5 | gut | 8 von 9, Einstieg voll |
+
+- **Erkenntnis:** In jeder Runde fanden die Bewerter neben sprachlichen Mängeln auch sachliche: im Skript, im Bogen und im Altbestand. Das Verfahren verbessert damit Text und Werkzeug zugleich. Die Abstände der Runden L-008 und L-009 sind gleich, obwohl die zweite Fassung viele Mängel der ersten behob: Bewerter, die mehr Belege lesen dürfen, finden mehr. Nach drei Runden liegt das Dokument eine Stufe unter seinem Ziel; Präzision und Einfachheit stehen je einen Punkt unter dem Soll.
+- **Folge:** Letzte Korrekturen eingearbeitet (Kurztexte ohne Stufe, Stil vor Skript, Aussage zu Krifka berichtigt, Pfad der Sprachinventur aus dem Skript heraus aufgelöst). Nach der Regel des Verfahrens endet die Arbeit nach drei Runden; diese Fassung ist nicht mehr bewertet. „Prüflabel“ in CONTRACT.md steht als Befund im Ticket.
 
 ## Offene Fragen
 
 - **Menschliche Kalibrierung.** Die bekannte Rangfolge stammt von der nutzenden Person und einem Review-Agenten. Ob die Bewerter auch feinere Unterschiede so sehen wie ein Mensch, ist nicht geprüft; dafür braucht es Fassungspaare, die ein Mensch geordnet hat.
 - **Nähe der Modelle.** Bewerter und Autor waren dasselbe Modell. Ob Bewerter Texte des eigenen Modells zu gut bewerten, ist nicht gemessen; ein Bewerter aus einer anderen Modellfamilie würde das zeigen.
-- **Aufwand.** Eine Runde mit Testleser und zwei Bewertern dauerte hier sechs bis sieben Minuten. Für Erklärtexte ist das vertretbar, für jeden PR-Text nicht; deshalb prüfen Kurztexte nur das Skript.
-- **Gate in der CI.** Das Skript läuft heute nur auf Aufruf. Ob `prose_check --base origin/main` in die CI gehört, entscheidet die nutzende Person.
+- **Aufwand.** Für Erklärtexte ist eine Runde vertretbar, für jeden PR-Text nicht; deshalb prüfen Kurztexte nur das Skript.
+- **Gate in der CI.** Das Skript läuft heute nur auf Aufruf, auch seine Unit-Tests stehen noch nicht in der CI. Ob `prose_check --base origin/main` und `elixir scripts/prose_check/test/core_test.exs` in die CI gehören, entscheidet die nutzende Person.
+- **Aufwand einer Runde.** Bewerter, die Belege lesen und Befehle ausführen, brauchten sieben bis zehn Minuten, Testleser und Auswertung zusammen gut eine Minute.

@@ -16,7 +16,8 @@ defmodule ProseCheck do
 
   alias ProseCheck.Core
 
-  @inventory "docs/sprachinventur.md"
+  # Resolved from the script, so the check works from any directory.
+  @inventory Path.expand("../docs/sprachinventur.md", __DIR__)
   @extensions ~w(.md .ex .exs .lean)
   # Boundary files of the inventory: they quote banned terms on purpose.
   @exempt_from_terms ["docs/sprachinventur.md", "skills/sprachinventur/SKILL.md"]
@@ -26,7 +27,7 @@ defmodule ProseCheck do
       OptionParser.parse(args, strict: [base: :string, json: :boolean, referenz: :boolean])
 
     files = if files == [] and opts[:base], do: changed_files(opts[:base]), else: files
-    banned = if File.exists?(@inventory), do: Core.banned_terms(File.read!(@inventory)), else: []
+    banned = Core.banned_terms(File.read!(@inventory))
 
     reports = Enum.map(files, &report(&1, opts, banned))
 

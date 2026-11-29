@@ -15,7 +15,7 @@ Jede Dimension bekommt einen Wert von −2 bis +2. Die Anker beschreiben die Wer
 | Präzision | +2 | Sagt jede Aussage genau so viel, wie belegt ist, mit den Begriffen des Glossars? |
 | Gebrauchstauglichkeit | +2 | Findet man, was zu tun ist, und kommt man damit zum Ziel? |
 
-Bei Kürze und Anregung ist +2 schlechter als +1: Ein sehr knapper Text lässt Zusammenhänge weg, ein sehr anregender lenkt ab. Im Hamburger Modell verstanden Leser Texte mit mittlerer Kürze und mittlerer Anregung am besten; mehr Anregung schadete nur bei schwacher Gliederung nicht.
+Bei Kürze und Anregung ist +2 schlechter als +1: Ein sehr knapper Text lässt Zusammenhänge weg, ein sehr anregender lenkt ab. Im Hamburger Modell verstanden Leser Texte mit mittlerer Kürze und mittlerer Anregung am besten; nur ein sehr gut gegliederter Text verträgt auch mehr Anregung.
 
 ## Anker
 
