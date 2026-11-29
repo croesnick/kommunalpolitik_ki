@@ -68,6 +68,21 @@ defmodule KomkiPolicy.LeanSpecTest do
                      remedies)
   # Release variants: one wrong field each, or a window on its edge. Both
   # ends belong to the window (§ 4.6 step 3: valid_from ≤ as_of ≤ valid_until).
+  # Breaks of the proof's own shape (validate_proof/1), each error code once.
+  @proof_shape_breaks [
+    {:top, "schema", "komki-proof/0"},
+    {:top, "zusatz", true},
+    {:top, "rule", 7},
+    {:top, "conclusion", 7},
+    {:top, "registry_ref", 7},
+    {:top, "snapshot_ref", 7},
+    {:top, "intent_ref", 7},
+    {:top, "checked_label", ["b-eins@1", 7]},
+    {:top, "checked_label", "b-eins@1"},
+    {:top, "premises", %{}},
+    {:drop_top, "schema"},
+    {:drop_top, "intent_ref"}
+  ]
   @release_changes %{
     base: %{},
     wrong_hash: %{"call_hash" => String.duplicate("ab", 32)},
@@ -359,6 +374,8 @@ defmodule KomkiPolicy.LeanSpecTest do
     {:break, ["facts", "audit_path_ready", "value"], "ja"},
     {:break, ["facts", "count", "value"], 2.0},
     {:break, ["facts", "fremd"], %{"value" => true, "source" => "s", "source_kind" => "test"}},
+    # Unknown and with a broken source: the name is checked first.
+    {:break, ["facts", "fremd"], %{"value" => true, "source" => 7, "source_kind" => "test"}},
     {:break, ["facts", "audit_path_ready", "source_kind"], "erfunden"},
     {:break, ["facts", "audit_path_ready", "value"], nil}
   ]
@@ -2808,24 +2825,20 @@ defmodule KomkiPolicy.LeanSpecTest do
          StreamData.constant("fremd")}
       ),
       # The proof's own shape (validate_proof/1): each error code once.
-      StreamData.member_of([
-        {:top, "schema", "komki-proof/0"},
-        {:top, "zusatz", true},
-        {:top, "rule", 7},
-        {:top, "conclusion", 7},
-        {:top, "registry_ref", 7},
-        {:top, "snapshot_ref", 7},
-        {:top, "intent_ref", 7},
-        {:top, "checked_label", ["b-eins@1", 7]},
-        {:top, "checked_label", "b-eins@1"},
-        {:top, "premises", %{}},
-        {:drop_top, "schema"},
-        {:drop_top, "intent_ref"}
-      ]),
+      StreamData.member_of(@proof_shape_breaks),
+      # Two shape errors at once, so the order of the shape checks shows.
+      StreamData.member_of(
+        for a <- @proof_shape_breaks, b <- @proof_shape_breaks, a < b, do: {:both, a, b}
+      ),
       StreamData.tuple(
         {StreamData.constant(:put), index,
          StreamData.member_of(~w(kind name value binding fact expression)),
          StreamData.member_of([7, nil, "x"])}
+      ),
+      # A key missing and another one broken: the key checks have a fixed order.
+      StreamData.tuple(
+        {StreamData.constant(:drop_put), index, StreamData.member_of(~w(kind name value)),
+         StreamData.member_of(~w(binding fact expression)), StreamData.member_of([7, nil, "x"])}
       ),
       StreamData.tuple(
         {StreamData.constant(:drop_key), index, StreamData.member_of(~w(kind name value))}
@@ -2887,6 +2900,12 @@ defmodule KomkiPolicy.LeanSpecTest do
   defp mutate({:top, key, value}, proof), do: Map.put(proof, key, value)
   defp mutate({:drop_top, key}, proof), do: Map.delete(proof, key)
   defp mutate({:drop_key, i, key}, proof), do: update_premise(proof, i, &Map.delete(&1, key))
+
+  defp mutate({:both, a, b}, proof), do: mutate(b, mutate(a, proof))
+
+  defp mutate({:drop_put, i, drop, key, value}, proof),
+    do: mutate({:put, i, key, value}, mutate({:drop_key, i, drop}, proof))
+
   defp mutate({:replace, i, value}, proof), do: update_premise(proof, i, fn _ -> value end)
 
   defp floatify_expression(%{"expression" => expression} = premise),

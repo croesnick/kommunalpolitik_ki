@@ -371,7 +371,10 @@ Ausgabe- und Übergaberegeln) prüft der Differenztest direkt gegen
   abgewiesene Eingaben denselben Fehler wie Elixir melden, die Reihenfolge
   der Prüfungen (bewiesen ist nur: Ausgabe-Voraussetzung vor Beweisbaum,
   `verifyCase_outputError`) und dass die JSON-Ausgabe der Elixir-Ausgabe
-  gleicht; das hält der Differenztest.
+  gleicht; das hält der Differenztest. Für die Reihenfolge ist das
+  gemessen: Vertauscht man zwei benachbarte Klauseln einer `with`-Kette
+  der Engine, fängt der Differenztest jeden Mutanten, der das Verhalten
+  ändert (#686).
   `KomkiSpec/Bridge.lean` liest die Fälle
   mit dem strengen Parser aus `Json.lean` ins Modell ein, `cli-batch` und
   `json-batch` auch die Dateibytes. Gleitkommazahlen hält er von
