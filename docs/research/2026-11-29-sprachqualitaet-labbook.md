@@ -1,0 +1,152 @@
+# Labbook: Sprachqualität messbar machen
+
+Versuchsprotokoll zur Frage, wie Agenten selbst feststellen können, wie gut ein Text ist, den sie geschrieben haben. Ergebnis ist das Verfahren in [docs/agents/sprachqualitaet.md](../agents/sprachqualitaet.md) mit Bewertungsbogen und `scripts/prose_check.exs`. Ticket #687, Beginn 2026-11-29.
+
+| Feld | Wert |
+|---|---|
+| Branch | `sprachqualitaet` |
+| Prüfgegenstand | vier Fassungen von `apps/komki_policy/lean/README.md` aus PR #627: Original (`01e01e73`), v1 (`f6abdf73`), v2 (`ad2082de`), v3 (Probefassung, nicht im Repo) |
+| Bekannte Rangfolge | Original < v1 < v2, festgestellt von der nutzenden Person und einem externen Review-Agenten vor diesem Versuch |
+| Bewerter | frische Subagent-Sessions mit dem Standardmodell der Session (Opus 5.5) |
+| Testleser | frische Subagent-Sessions mit `model: "haiku"`; welches Modell dahinter lief, ist nicht verifiziert |
+| Host | macOS (Darwin 27.2.0), Elixir 1.20.5, Erlang/OTP 27 |
+
+Format je Eintrag: **Frage** · **Aufbau** · **Ergebnis** · **Erkenntnis** · **Folge**. Ein Ergebnis gilt nur, wenn es beobachtet wurde.
+
+## Übersicht
+
+Die Versuche in der Reihenfolge, in der sie liefen:
+
+| ID | Thema | Ergebnis | Folge |
+|---|---|---|---|
+| L-001 | Grundlage aus der Verständlichkeitsforschung | Hamburger und Kremser Modell geprüft | sechs Dimensionen, Soll-Profil |
+| L-002 | Oberflächenmetriken an den README-Fassungen | trennen die Fassungen nicht | Skript nur als Gate für Regeln |
+| L-003 | Korridore an Repo-Dokumenten | trennen Erklärtext von Referenztext | Korridore aus der Doku-Site, `--referenz` |
+| L-004 | Fehlalarme des Skripts im ganzen Repo | ein Regelfehler gefunden, behoben | eingeschränkte Fehlformen ausgenommen |
+| L-005 | Testleser mit Wissensfragen | alle Fassungen fast fehlerfrei | Anwendungsfragen statt Wissensfragen |
+| L-006 | Testleser mit Anwendungsfragen | 50 %, 67 %, 89 % | Anwendungsfragen und Stolperstellen zählen |
+| L-007 | Zwei Bewerter blind | gleiche Rangfolge, 14 von 18 Urteilen gleich | Anker geschärft |
+| L-008 | Zweite Runde mit geschärften Ankern | 11 von 12 Urteilen gleich; v3 „gut“, Prozessdokument „überarbeiten“ | Prozessdokument neu, Skript erkennt „ersetzen“-Zeilen |
+| L-009 | Dritte Runde: Prozessdokument | Abstand 6 und 5, Testleser 89 %; Fehler in `--base` gefunden | Stufen umbenannt, `--base` prüft neue Dateien |
+| L-010 | Vierte Runde: Prozessdokument | siehe Eintrag | siehe Eintrag |
+
+## L-001 Grundlage aus der Verständlichkeitsforschung
+
+- **Frage:** Gibt es ein belastbares Modell dafür, was einen Fachtext verständlich macht, das sich auf eine Skala bringen lässt?
+- **Aufbau:** Websuche, dann die Primär- und Lehrtexte selbst gelesen (PDFs lokal mit `pdftotext` extrahiert): das Handout von Julia Brandt (Universität Wien) zum Hamburger Verständlichkeitsmodell, die Vorlesungsfolien von Manfred Krifka (HU Berlin) und Benedikt Lutz (2017) in *trans-kom* 10 [3]. Quellen mit URL und Abrufdatum im [Bewertungsbogen](../agents/sprachqualitaet-bewertung.md#quellen).
+- **Ergebnis:** Das Hamburger Modell (Langer, Schulz von Thun und Tausch) nennt vier Merkmale: Einfachheit, Gliederung/Ordnung, Kürze/Prägnanz und anregende Zusätze. Krifka gibt als Optimum „Einfachheit ++“, „Gliederung-Ordnung ++“, „Kürze-Prägnanz +/0“ und „Anregende Zusätze +/0, auch ++ wenn gut gegliedert“ an und kritisiert, dass die Bewertung durch Versuchspersonen „selbst wiederum sprachlich ausgedrückt wird“. Lutz hält das Modell für „theoretisch relativ schwach begründet“, aber für praktisch erfolgreich; sein Kremser Modell ergänzt für Fachkommunikation unter anderem Usability und Korrektheit und empfiehlt „zunächst Einzelbewertung und dann Konsolidierung der Einschätzungen in Gruppen“ (S. 309).
+- **Erkenntnis:** Die Wünsche der nutzenden Person („präzise, kurz, aber mit Lesefreude, kein Roman“) entsprechen genau dem Optimum des Hamburger Modells: maximale Einfachheit und Gliederung, mittlere Kürze und mittlere Anregung. Was dem Hamburger Modell für Fachdoku fehlt, Präzision und Gebrauchstauglichkeit, liefert Lutz.
+- **Folge:** sechs Dimensionen mit Soll +2, +2, +1, +1, +2, +2; zwei unabhängige Bewerter, bei Abweichung ein dritter.
+
+## L-002 Oberflächenmetriken an den README-Fassungen
+
+- **Frage:** Unterscheiden klassische Lesbarkeitsmaße die Fassungen, deren Rangfolge wir kennen?
+- **Aufbau:** Prototyp von `scripts/prose_check.exs`: Satzlänge, Anteil langer Sätze, Nominalstil (Wörter auf -ung, -heit, -keit, -ität, -tion, -ismus), Passiv (Hilfsverb plus Partizip), Fettungen, Wiener Sachtextformel 1. Die Koeffizienten der Formel stammen aus der Dokumentation des R-Pakets koRpus und einer Rechner-Seite; die Vorzeichen stehen dort nur in der Rechner-Seite, nicht in der Primärquelle (Bamberger/Vanecek 1984), daher experimentell.
+- **Ergebnis:**
+
+  Die Messwerte der drei Fassungen aus dem Repo:
+
+  | Fassung | Sätze | Ø Wörter | über 25 Wörter | Nominalstil | Passiv | Wiener Sachtextformel |
+  |---|---|---|---|---|---|---|
+  | Original | 37 | 11,2 | 2,7 % | 2,7 % | 2,7 % | 7,2 |
+  | v1 | 116 | 11,2 | 0,0 % | 2,8 % | 1,7 % | 6,2 |
+  | v2 | 140 | 11,4 | 0,7 % | 3,1 % | 0,0 % | 6,6 |
+
+- **Erkenntnis:** Was das Original schwer macht, sehen die Maße nicht: undefinierte Begriffe, erfundene Metaphern („Pin“, „Prüforakel“, „geschmiedet“), ein fehlendes „Wozu“. Lesbarkeitsformeln messen Wort- und Satzlänge, nicht Verständlichkeit.
+- **Folge:** Das Skript prüft Regeln (Fehler) und meldet Ausreißer (Hinweise); über die Didaktik urteilen Testleser und Bewerter.
+
+## L-003 Korridore an Repo-Dokumenten
+
+- **Frage:** Welche Werte haben gute Erklärtexte im Repo, und unterscheiden sie sich von Referenztexten?
+- **Aufbau:** dasselbe Skript über die sieben Seiten der Doku-Site (`docs/site/src/content/docs/`, von der nutzenden Person kuratiert), AGENTS.md, drei Prozessdokumente, GLOSSARY.md, CONTRACT.md, RFC 0003 und docs/sprachinventur.md.
+- **Ergebnis:** Die Doku-Site liegt bei 9,1 bis 13,6 Wörtern je Satz, 0 bis 14 % langen Sätzen, höchstens 3,2 % Nominalstil, höchstens 9,5 % Passiv und 4,4 bis 7,4 auf der Wiener Sachtextformel. CONTRACT.md hat 12 % lange Sätze und 15,8 Code-Stellen je 100 Wörter; RFC 0003 und die Sprachinventur liegen bei 13,9 und 14,5 auf der Wiener Sachtextformel. Fettungen reichen auf der Doku-Site bis 31,8 je 1000 Wörter.
+- **Erkenntnis:** Die Maße trennen Textsorten, nicht gute von schlechten Erklärtexten. Fettungen sind kein Qualitätssignal, die Doku-Site setzt sie bewusst für Optionen ein.
+- **Folge:** Korridore für Erklärtexte (Ø 8–16 Wörter, höchstens 10 % lange Sätze, 5 % Nominalstil, 15 % Passiv, Wiener Sachtextformel bis 9); Fettungen ohne Korridor; `--referenz` schaltet die Korridore für Referenztexte ab. Die Grenzen sind Richtwerte aus dieser einen Messung.
+
+## L-004 Fehlalarme des Skripts im ganzen Repo
+
+- **Frage:** Wie oft schlägt das Skript an, und sind die Treffer echt?
+- **Aufbau:** `elixir scripts/prose_check.exs` über alle 570 Markdown-, Elixir- und Lean-Dateien außerhalb von `priv/` und `fixtures/`; Stichproben je Fehlerart mit der Quellzeile.
+- **Ergebnis:** 1 764 Fehler: 1 444 deutsche Kommentare in englischem Code, 163 Tabellen ohne einleitenden Satz, 133 gerade Anführungszeichen, 24 Fehlformen. Die Stichprobe der Anführungszeichen war fast durchweg echt, etwa `„n"` mit geradem Schlusszeichen. 21 der 24 Fehlformen waren „Kanal“ in Bedeutungen wie „WhatsApp-Kanal“; die Sprachinventur verbietet „Kanal“ nur für die Verbindung pi → Vermittler. Ein deutscher Kommentar im eigenen Test war eine Testvorlage in einem String.
+- **Erkenntnis:** Der Altbestand an deutschen Kommentaren ist bekannt und soll nicht nebenbei umgeschrieben werden; ein Gate kann nur geänderte Zeilen prüfen. Ein Verbot mit Bedeutungseinschränkung lässt sich nicht per Muster prüfen.
+- **Folge:** `--base` prüft nur geänderte Zeilen. Begriffe mit Einschränkung in Klammern prüft das Skript nicht mehr; Zeilen in Heredocs zählen nicht als Kommentar. Danach: 1 743 Fehler, davon 3 Fehlformen, alle echt („Wandzeit“).
+
+## L-005 Testleser mit Wissensfragen
+
+- **Frage:** Überträgt ein Text sein Wissen, gemessen an einem schwächeren Modell, das nur den Text liest?
+- **Aufbau:** je Fassung (Original, v1, v2; anonymisiert als text-a/b/c) ein Testleser. Vier Fragen aus den ersten 200 Wörtern, sechs Wissensfragen zum ganzen Text, dann die Stelle, an der er am längsten gebraucht hat.
+- **Ergebnis:** Alle drei Leser beantworteten fast alle Fragen richtig, auch beim Original. Die Stolperstellen trafen aber genau die bekannten Schwächen: bei v1 der Widerspruch zwischen „beweisen wir, dass `verify` keinen gefälschten Beweisbaum durchlässt“ und „Bewiesen ist das Modell“, bei v2 die undefinierte „Lockerung“, beim Original der Satz zu `komki-spec constants`.
+- **Erkenntnis:** Wissensfragen sind für Sprachmodelle zu leicht, auch für kleine; der Punktwert sättigt. Die Stolperstellen sind das eigentliche Signal.
+- **Folge:** Anwendungsfragen ergänzen (L-006); die Stolperstelle ist Pflichtteil jedes Lesertests.
+
+## L-006 Testleser mit Anwendungsfragen
+
+- **Frage:** Trennen Fragen, die Wissen aus mehreren Abschnitten verbinden, die Fassungen?
+- **Aufbau:** eine Einstiegsfrage aus den ersten 100 Wörtern, acht Anwendungsfragen („Du änderst `validations.ex`. Schlägt ein Test fehl?“, „Du lässt einen Beweis mit `sorry` offen. Was passiert lokal, was in der CI?“), Antwortschlüssel vorher aus Code und Tests. Original und v2 zuerst; aus den Stolperstellen von v2 dann v3 geschrieben (fünf Änderungen) und ebenso getestet. Bewertet je Frage mit 1, 0,5 oder 0, von dieser Session nach dem festen Schlüssel, also vom Autor von v2 und v3.
+- **Ergebnis:**
+
+  Punkte je Fassung (neun Fragen):
+
+  | Fassung | Punkte | Anteil | Fehlvorstellungen |
+  |---|---|---|---|
+  | Original | 4,5 | 50 % | keine |
+  | v2 | 6 | 67 % | eine: `sorry` sei lokal nur eine Warnung |
+  | v3 | 8 | 89 % | keine |
+
+  Die Fehlvorstellung bei v2 entstand aus der Gliederung: „Jede Warnung gilt als Fehler“ stand nur im Abschnitt „CI“. Beim Original fehlten die Definitionen von „Lockerung“ und R_Γ(L) ganz, die Leser schrieben „steht nicht da“.
+- **Erkenntnis:** Anwendungsfragen trennen die Fassungen und decken Fehlvorstellungen auf, die ein Bewerter nicht sieht. Eine Runde Überarbeitung nach den Stolperstellen hob den Wert um 22 Punkte. Die Wertung durch den Autor ist ein Schwachpunkt; der Schlüssel stand vor dem Test fest.
+- **Folge:** Lesertest im Verfahren mit Einstiegs- und Anwendungsfragen, Fehlvorstellungen als Ausschlusskriterium für die beiden oberen Stufen.
+
+## L-007 Zwei Bewerter blind
+
+- **Frage:** Kommen zwei unabhängige Bewerter mit demselben Bogen zu denselben Urteilen, und treffen sie die bekannte Rangfolge?
+- **Aufbau:** zwei frische Sessions, dieselben drei anonymisierten Fassungen in verschiedener Reihenfolge, Bogen in der ersten Fassung, keine anderen Dateien.
+- **Ergebnis:**
+
+  Stufen je Dimension (Bewerter 1 / Bewerter 2) und Abstand zum Soll:
+
+  | Fassung | Einfachheit | Gliederung | Kürze | Anregung | Präzision | Gebrauch | Abstand |
+  |---|---|---|---|---|---|---|---|
+  | Original | −2 / −2 | 0 / 0 | +2 / +2 | −1 / −1 | −1 / 0 | +1 / +1 | 13 / 12 |
+  | v1 | +1 / +1 | +1 / +2 | +1 / +1 | +1 / +1 | 0 / +1 | +2 / +2 | 4 / 2 |
+  | v2 | +1 / +1 | +2 / +2 | 0 / 0 | +1 / +1 | +1 / +2 | +2 / +2 | 3 / 2 |
+
+  14 der 18 Urteile sind gleich, die übrigen vier liegen eine Stufe auseinander. Beide Bewerter ordnen v2 vor v1 vor dem Original. Unabhängig voneinander fanden sie dieselben Mängel: im Original die undefinierten Begriffe und das fehlende „Wozu“, in v1 die Übertreibung im Einstieg, in v2 die undefinierte „Lockerung“ und Wiederholungen. Bewerter 1 fand zusätzlich einen Widerspruch in v2: „zwei unabhängig geschriebene Implementierungen“ neben „Schritt für Schritt nachgebildet“.
+- **Erkenntnis:** Der Bogen ist zuverlässig genug, um Fassungen zu ordnen, und die Bewerter liefern konkrete Umformulierungen. Beide meldeten dieselben unscharfen Anker: Einfachheit +2 verlangte jeden Begriff ohne Bezug zur Zielgruppe; bei Kürze und Anregung ist +2 schlechter als +1, ohne dass die Tabelle das zeigt; der Anker Anregung −2 bündelte zwei entgegengesetzte Fehler; Gliederung und Präzision überschnitten sich beim „was er nicht leistet“; eine Übertreibung im Einstieg zählte nicht mehr als eine im Detail; Gebrauchstauglichkeit trennte Haupt- und Nebenweg nicht.
+- **Folge:** Anker geschärft (Zielgruppe als Maßstab, Glossarverweis zählt als Erklärung, Zwischenstufen für Einfachheit, Kürze und Gebrauchstauglichkeit, Übertreibung in den ersten 200 Wörtern begrenzt Präzision auf 0, Abstand zum Soll statt Rohwert). Bewerter dürfen für die Präzision GLOSSARY.md, die Sprachinventur und die zitierten Belege lesen.
+
+## L-008 Zweite Runde mit geschärften Ankern
+
+- **Frage:** Stimmen die Bewerter mit dem geschärften Bogen besser überein, und wo stehen v3 und das neue Prozessdokument?
+- **Aufbau:** zwei frische Bewerter, je zwei Texte in verschiedener Reihenfolge: v3 und `docs/agents/sprachqualitaet.md` in seiner ersten Fassung. Für die Präzision durften sie GLOSSARY.md und die Sprachinventur lesen. Dazu ein Testleser mit acht Anwendungsfragen zum Prozessdokument.
+- **Ergebnis:**
+
+  Werte je Dimension (Bewerter 3 / Bewerter 4) und Abstand zum Soll:
+
+  | Text | Einfachheit | Gliederung | Kürze | Anregung | Präzision | Gebrauch | Abstand |
+  |---|---|---|---|---|---|---|---|
+  | v3 | +1 / +1 | +2 / +2 | 0 / 0 | +1 / +1 | +1 / +1 | +1 / +1 | 4 / 4 |
+  | Prozessdokument | +1 / +1 | +2 / +1 | +1 / +1 | +1 / +1 | −1 / −1 | +1 / +1 | 5 / 6 |
+
+  11 der 12 Urteile sind gleich, eines liegt einen Punkt daneben. Beide Bewerter fanden in v3 „Prüflabel“, das die Sprachinventur durch „Validierungslabel“ ersetzt, und erneut den Widerspruch „unabhängig geschriebene Implementierungen“. Im Prozessdokument fanden beide dieselben Mängel: „Stufe“ stand für den Wert je Dimension und für A bis C; Referenztexte sollten die mittlere Stufe (damals „B“) erreichen, die einen Testleser verlangt, den sie nicht bekommen; die Fragenzahlen widersprachen dem Bogen; der Einstieg versprach mehr als der Schluss. Bewerter 3 fand zusätzlich einen Regelverstoß: „über seine Form entscheidet der Skill `sprachinventur`“, wo AGENTS.md §7 ein GO verlangt. Der Testleser erreichte 8 von 9 Punkten ohne Fehlvorstellung und nannte als unerklärt „Korridor“, „Nominalstil“ und „Ist-Profil“.
+- **Erkenntnis:** Die geschärften Anker heben die Übereinstimmung von 14 auf 18 auf 11 auf 12. Der Abstand hängt aber an den Ankern: v2 lag mit den alten bei 2,5, v3 liegt mit den neuen bei 4, obwohl v3 die Mängel von v2 behebt. Abstände sind nur innerhalb einer Runde vergleichbar. Das Skript übersah „Prüflabel“, weil es nur Fehlformen und die Tabelle der verbotenen Formulierungen las.
+- **Folge:** Prozessdokument neu geschrieben (Wert statt Stufe je Dimension, Stufen mit Anwendungsfragen, eigene Spalte entfällt ohne Testleser, Einstieg mit Grenze, Begriffe erklärt, GO für neue Begriffe). Das Skript liest zusätzlich Zeilen, deren Entscheidung mit „ersetzen“ oder „nie verwenden“ beginnt.
+
+## L-009 Dritte Runde: Prozessdokument
+
+- **Frage:** Erreicht die zweite Fassung des Prozessdokuments ihr eigenes Ziel?
+- **Aufbau:** zwei frische Bewerter, die zusätzlich AGENTS.md, das Labbook und das Skript lesen und die Befehle ausführen durften; ein Testleser mit denselben neun Fragen wie in L-008; die Antworten wertete diesmal eine weitere frische Session aus, die nur Schlüssel und Antworten sah.
+- **Ergebnis:** Abstand 6 und 5; fünf der sechs Werte gleich, Präzision −1 und 0. Der Testleser erreichte 8 von 9 Punkten ohne Fehlvorstellung; die Einstiegsfrage bekam einen halben Punkt, und er stolperte über die Zeile der Stufe C, die wie eine Bedingung aussah statt wie die Folge verfehlter Bedingungen. Beide Bewerter belegten Übertreibungen am Labbook: „dieselbe Satzlänge und denselben Lesbarkeitswert“, wo es 11,2 zu 11,4 Wörter und 7,2 zu 6,6 sind, und eine Kalibrierung an Fassungspaaren, die es noch nicht gibt. Bewerter 6 fand einen Fehler im Skript: `--base` ohne Dateiliste übersah neue, nicht eingecheckte Dateien und meldete trotzdem „0 Fehler“. Er fand außerdem, dass „Stufe A/B“ mit den AI-Stufen aus AGENTS.md kollidiert, dass die Sprachinventur „Repo-Root“ statt „Wurzelverzeichnis“ festgelegt hat und „Labbook“ statt „Laborbuch“ führt.
+- **Erkenntnis:** Bewerter, die Belege lesen und Befehle ausführen dürfen, prüfen Präzision am Gegenstand statt am Text allein und finden dabei auch Fehler im Werkzeug. Ein Text über Messung muss seine eigenen Zahlen so genau nennen wie jeder andere.
+- **Folge:** Stufen heißen jetzt „Ziel erreicht“, „gut“ und „überarbeiten“; die Regel lautet „sonst …, sonst …“. Einstieg mit den echten Zahlen und dem Hinweis, dass Kurztexte nur das Skript brauchen. `--base` nimmt neue Dateien mit und wertet unveränderte eingecheckte Dateien als ohne Änderung. Stolperstelle und Fehlvorstellung sind definiert, Wege für Referenz- und Kurztexte beschrieben.
+
+## L-010 Vierte Runde: Prozessdokument
+
+Noch nicht ausgewertet.
+
+## Offene Fragen
+
+- **Menschliche Kalibrierung.** Die bekannte Rangfolge stammt von der nutzenden Person und einem Review-Agenten. Ob die Bewerter auch feinere Unterschiede so sehen wie ein Mensch, ist nicht geprüft; dafür braucht es Fassungspaare, die ein Mensch geordnet hat.
+- **Nähe der Modelle.** Bewerter und Autor waren dasselbe Modell. Ob Bewerter Texte des eigenen Modells zu gut bewerten, ist nicht gemessen; ein Bewerter aus einer anderen Modellfamilie würde das zeigen.
+- **Aufwand.** Eine Runde mit Testleser und zwei Bewertern dauerte hier sechs bis sieben Minuten. Für Erklärtexte ist das vertretbar, für jeden PR-Text nicht; deshalb prüfen Kurztexte nur das Skript.
+- **Gate in der CI.** Das Skript läuft heute nur auf Aufruf. Ob `prose_check --base origin/main` in die CI gehört, entscheidet die nutzende Person.

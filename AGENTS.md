@@ -26,6 +26,7 @@ Wie das Repo arbeitet, steht in Prozess-Dokumenten unter `docs/agents/`. Gelesen
 - **AI-Stufen** (`ai:s-tier`, `ai:a-tier`, `ai:b-tier`: Grenze und Urteil, Feature mit Vertrag, Handwerk; berührt eine A- oder B-Aufgabe einen geschützten Pfad, hält die Session an und eskaliert): [ai-tiers.md](docs/agents/ai-tiers.md)
 - **Dev-Loop** (unbeaufsichtigte Ticketarbeit über `scripts/dev_loop.exs`): [dev-loop.md](docs/agents/dev-loop.md)
 - **Domain** (GLOSSARY.md am Repo-Root, ADRs unter `docs/adr/`): [domain.md](docs/agents/domain.md)
+- **Sprachqualität** (README, Doku, Kommentare, PR-Texte prüfen und einstufen: `scripts/prose_check.exs`, Testleser, zwei Bewerter): [sprachqualitaet.md](docs/agents/sprachqualitaet.md)
 
 ## Architektur-Prinzipien
 
