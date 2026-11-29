@@ -1,6 +1,6 @@
 # Prüfpunkte je Bereich
 
-Stand: 2026-11-14. Diese Prüfpunkte gelten bei jeder Änderung im jeweiligen Bereich, auch wenn das Ticket sie nicht eigens nennt (#461). Im Prüfbericht ([Lane-Protokoll](lane-protocol.md#prüfbericht-the-verification-report)) bekommt jeder Punkt eines Bereichs, den der Diff berührt, eine eigene Zeile. Die Prüfpunkte eines Tickets unter „Fertig, wenn“ bleiben im Ticket.
+Stand: 2026-11-29. Diese Prüfpunkte gelten bei jeder Änderung im jeweiligen Bereich, auch wenn das Ticket sie nicht eigens nennt (#461). Im Prüfbericht ([Lane-Protokoll](lane-protocol.md#prüfbericht-the-verification-report)) bekommt jeder Punkt eines Bereichs, den der Diff berührt, eine eigene Zeile. Die Prüfpunkte eines Tickets unter „Fertig, wenn“ bleiben im Ticket.
 
 Ein Punkt gilt für den Diff: Er fragt, was die Änderung einbringt, nicht ob das ganze Repo ihn schon erfüllt. Altbestand, der einen Punkt verletzt, steht beim Punkt mit seinem Folgeticket.
 
@@ -41,6 +41,16 @@ Welche Punkte hier stehen, entscheidet die nutzende Person. Jeder Punkt hat ihr 
 
 - **Jede Aussage hat eine Quelle.** Politisch relevante Ausgaben tragen URL, Abrufdatum und, wo es passt, den Paragrafen (AGENTS.md §6).
   *Nachweis:* Test oder echter Lauf
+
+## Sprachqualität
+
+**Gilt für:** Markdown-, Elixir- und Lean-Dateien, PR-Texte und Changesets
+
+- **Erklärtexte erreichen ihr Ziel.** Ein Erklärtext, den der Diff neu einbringt oder in einem Abschnitt neu schreibt (README, Seiten unter `docs/site/`, Prozessdokumente unter `docs/agents/`, Skills), erreicht die Stufe „Ziel erreicht“ nach [sprachqualitaet.md](sprachqualitaet.md#die-stufen). Erreicht er sie nach drei Runden nicht, nennt der Prüfbericht, was fehlt.
+  *Nachweis:* im Prüfbericht die Stufe, die Werte beider Bewerter je Dimension, Punkte und Stolperstellen des Testlesers
+- **Geänderte Zeilen ohne Fehler.** Geänderte Zeilen bestehen `scripts/prose_check.exs` ohne Fehler; PR-Text und Changesets ebenso.
+  *Nachweis:* Automatisch: Pre-Commit-Hook `prose-check` (`elixir scripts/prose_check.exs --base HEAD`). Den PR-Text prüft man als Datei: `elixir scripts/prose_check.exs $TMPDIR/pr.md`.
+  *Altbestand:* rund 1 700 Fehler außerhalb der Diffs, meist deutsche Kommentare in englischem Code ([Labbook L-004](../research/2026-11-29-sprachqualitaet-labbook.md#l-004-fehlalarme-des-skripts-im-ganzen-repo)); der Hook prüft nur geänderte Zeilen.
 
 ## Neue Prüfpunkte
 

@@ -75,3 +75,22 @@ repos:
         entry: lychee
         language: system
         types: [markdown]
+
+      # prose_check: Sprachregeln für geänderte Zeilen in Markdown, Elixir
+      # und Lean (docs/agents/sprachqualitaet.md, #687). --base HEAD sieht
+      # genau den gestagten Stand, weil pre-commit nicht gestagte Änderungen
+      # vorher beiseitelegt. Hinweise brechen nichts, nur Fehler.
+      - id: prose-check
+        name: Sprachprüfung geänderter Zeilen (prose_check)
+        entry: elixir scripts/prose_check.exs --base HEAD
+        language: system
+        files: \.(md|ex|exs|lean)$
+        exclude: (^|/)(priv|fixtures)/
+
+      # Unit-Tests des Prüfskripts, wenn es sich selbst ändert.
+      - id: prose-check-tests
+        name: Tests des Prüfskripts (prose_check)
+        entry: elixir scripts/prose_check/test/core_test.exs
+        language: system
+        pass_filenames: false
+        files: ^scripts/prose_check

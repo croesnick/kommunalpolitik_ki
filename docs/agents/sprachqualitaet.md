@@ -19,7 +19,7 @@ Dieses Dokument richtet sich an Agenten und Menschen, die im Repo Doku, Kommenta
 
 Ein **Hinweis** meldet eine Floskel oder einen Messwert außerhalb seines Korridors. Ein Korridor ist ein Richtbereich, der sich an den Seiten der Doku-Site orientiert. Beispiele sind 8 bis 16 Wörter je Satz oder höchstens 5 % Nominalstil, also Wörter auf -ung, -heit, -keit statt Verben. Hinweise sind Anlass zum Nachsehen, kein Gate. Referenztexte wie CONTRACT.md folgen anderen Normen; sie prüft man mit `--referenz` ohne Korridore.
 
-Das Skript prüft Markdown-, Elixir- und Lean-Dateien. `--base` ohne Dateiliste nimmt alle geänderten und alle neuen, noch nicht eingecheckten Dateien dieser Arten. Ein PR-Text oder Ticket, das noch keine Datei ist, kommt vorher in eine, etwa `$TMPDIR/pr.md`:
+Das Skript prüft Markdown-, Elixir- und Lean-Dateien. Vor jedem Commit läuft es als Pre-Commit-Hook `prose-check` über die gestagten Zeilen; ein Fehler hält den Commit auf. `--base` ohne Dateiliste nimmt alle geänderten und alle neuen, noch nicht eingecheckten Dateien dieser Arten. Ein PR-Text oder Ticket, das noch keine Datei ist, kommt vorher in eine, etwa `$TMPDIR/pr.md`:
 
 ```bash
 elixir scripts/prose_check.exs apps/komki_policy/README.md
