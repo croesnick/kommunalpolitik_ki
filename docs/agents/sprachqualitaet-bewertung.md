@@ -124,7 +124,7 @@ Teil 3. Nenne die Stelle, an der du am längsten gebraucht oder etwas nicht
 verstanden hast (mit Zitat), und einen Begriff, der dir unerklärt vorkam.
 ```
 
-Die auswertende Session bekommt den Schlüssel, die Fehlvorstellungen und die Antworten, nicht den Text, und vergibt je Frage 1, 0,5 oder 0 Punkte.
+Die auswertende Session bekommt den Schlüssel, die Fehlvorstellungen und die Antworten, nicht den Text, und vergibt je Frage 1, 0,5 oder 0 Punkte. Die Antworten aus Teil 0 bekommt sie mit: Eine Frage, die der Testleser schon dort richtig beantwortet, fällt aus der Wertung.
 
 ## Quellen
 

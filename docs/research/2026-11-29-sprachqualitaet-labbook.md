@@ -31,6 +31,7 @@ Die Versuche in der Reihenfolge, in der sie liefen:
 | L-010 | Vierte Runde am Prozessdokument | Abstand 3 und 4, „gut“; Testleser erfüllt „Ziel erreicht“ | letzte Korrekturen, nicht mehr nachgeprüft |
 | L-011 | Benchmark an der Lean-README aus PR #627 | 5,5, 4,5, 4,5; Testleser ab Runde 2 bei „Ziel erreicht“ | Endfassung ohne Bewertung; Schwelle und Blindheit der Bewerter offen |
 | L-012 | Unabhängige Prüfung des Verfahrens | 4 mittlere, 15 kleine Befunde; Rangfolge mit dem heutigen Bogen nur grob bestätigt | Skript prüft nur geänderte Zeilen und MDX, Vorlagen wie erprobt |
+| L-013 | Weitere Runden nach Freigabe | Prozessdokument 4 und 4,5; README 3,5, 3,5 und 4; Testleser der README dreimal bei „Ziel erreicht“ | Befunde eingearbeitet, nicht mehr bewertet; Lücke im Skript als #692 |
 
 ## L-001 Grundlage aus der Verständlichkeitsforschung
 
@@ -207,6 +208,36 @@ Die Versuche in der Reihenfolge, in der sie liefen:
 - **Erkenntnis:** Ein unabhängiger Prüfer mit echten Proben fand Fehler, die zehn Runden Bewertung nicht gefunden hatten, weil die Bewerter Texte bewerten und nicht das Werkzeug benutzen. Der Bogen trennt einen schwachen Text sicher von guten. Den feinen Unterschied zwischen zwei guten Fassungen, den die nutzende Person und ein Review-Agent gesehen haben, trennt er nicht verlässlich. Beide Bewerter fanden sachliche Fehler, die damals niemand bemerkt hatte; einer davon stand noch in der Endfassung aus L-011: Gegen `ed7c4574^` finden die erzeugten Bäume mit dem festen Seed keinen Angriff wie in #477, nur das Startkorpus enthält alle drei Arten (nachgemessen: 100 Abweichungen, davon 81 aus #626, 11 wie in #479, mindestens 2 wie in #480). Korrigiert in `4fdc2f90` im Branch `625-lean-verify`.
 - **Zwischenfall:** Die ersten CLI-Tests riefen `git` in einem Wegwerf-Repo auf. Im Pre-Commit-Hook erbten sie dessen Umgebung (`GIT_DIR`, `GIT_INDEX_FILE`) und trafen das echte Repo: ein Commit mit nur der Testdatei auf dem Branch, Testidentität und `core.hooksPath=/dev/null` in der gemeinsamen `.git/config` und `core.bare=true`, weil `git init` ein Worktree-Gitverzeichnis für ein Bare-Repo hält. Nichts davon wurde gepusht; Commit und Konfiguration sind zurückgesetzt. Seitdem entfernen die Tests alle `GIT_*`-Variablen, prüfen vor `git init`, dass `git` im Wegwerf-Verzeichnis noch kein Repo sieht, und danach, dass es dort arbeitet. Nachgewiesen mit einem Köder-Repo: Mit nachgestellter Hook-Umgebung bleibt es unverändert, ohne Bereinigung setzt `git init` dort `core.bare=true`.
 - **Folge:** Das Skript prüft mit `--base` nur geänderte Zeilen, liest MDX, unterscheidet Testvorlagen in Heredocs von Doc-Blöcken und läuft aus jedem Verzeichnis. Die Vorlagen enthalten die Kontrollrunde des Testlesers und die erprobten Leserechte der Bewerter. Das Ticketkriterium „zwei Bewerter ordnen in der bekannten Reihenfolge“ gilt damit nur für den groben Unterschied.
+
+## L-013 Weitere Runden nach Freigabe
+
+- **Frage:** Was bringen weitere Runden, nachdem die nutzende Person bis zu sechs Runden je Text freigegeben hat?
+- **Aufbau:** Je Runde wie in L-011 ein Testleser (`model: "haiku"`), eine frische Session, die seine Antworten gegen den unveränderten Schlüssel wertet, und zwei neue Bewerter mit Leserecht auf Code, Tests und Belege. Neu ist der Testleser in zwei Nachrichten: Teil 0 ohne Text kommt als eigene erste Nachricht, Ausschnitt und Text erst nach seinen Antworten. Bewertet wurden das Prozessdokument in der fünften (`4caf71c2`) und sechsten Runde (`0d465e03`) und die Lean-README aus PR #627 in der vierten bis sechsten Runde (`4fdc2f90`, `87db42e3`, `8b9cfea3`). Die Bewerter der fünften README-Runde brachen am Sitzungslimit der API ab und machten nach dessen Rücksetzung weiter.
+- **Ergebnis:**
+
+  Werte je Dimension (erster / zweiter Bewerter) und Abstand zum Soll:
+
+  | Text, Runde | Einfachheit | Gliederung | Kürze | Anregung | Präzision | Gebrauch | Abstand | Mittel | Testleser |
+  |---|---|---|---|---|---|---|---|---|---|
+  | Prozessdokument, 5 | +1 / +1 | +1 / +1 | +1 / +1 | +1 / +1 | +1 / +1 | +1 / +1 | 4 / 4 | 4 | 7,5 von 9, Einstieg halb |
+  | Prozessdokument, 6 | +1 / +1 | +1 / +2 | +1 / +1 | +1 / +1 | 0 / 0 | +1 / +1 | 5 / 4 | 4,5 | 8 von 9, Einstieg halb, eine Fehlvorstellung |
+  | README, 4 | +1 / +1 | +2 / +2 | 0 / +1 | +1 / +1 | +1 / +1 | +1 / +1 | 4 / 3 | 3,5 | 8 von 8 |
+  | README, 5 | +1 / +1 | +2 / +2 | +1 / 0 | +1 / +1 | +1 / +1 | +1 / +1 | 3 / 4 | 3,5 | 7,5 von 8 |
+  | README, 6 | +1 / +1 | +2 / +2 | +1 / 0 | +1 / +1 | +1 / 0 | +1 / +1 | 3 / 5 | 4 | 8 von 8 |
+
+  Das Prozessdokument kam in Runde 5 auf „gut“ und fiel in Runde 6 auf „überarbeiten“, bei den Bewertern um einen halben Punkt. Dazu kam eine Fehlvorstellung des Testlesers: Er hielt auch das Skript für eine Sprachmodell-Session. Seine Einstiegsfrage bekam nur einen halben Punkt, weil der Satz, dass die Befunde zeigen, wo man nachbessern muss, nach Runde 5 gestrichen worden war; der Schlüssel blieb unverändert. Die README blieb dreimal bei „gut“, der Testleser erfüllte jedes Mal „Ziel erreicht“. Über alle sechs Runden lag sie bei 5,5, 4,5, 4,5, 3,5, 3,5 und 4. „Ziel erreicht“ verlangt einen Abstand von höchstens 2; keiner der beiden Texte kam dorthin.
+
+  Auch in diesen Runden fanden die Bewerter sachliche Fehler, nicht nur sprachliche:
+  - Satz und Überschrift zu A.3 versprachen, einen verbotenen Empfänger erreiche nichts; bewiesen ist nur, dass keine solche Verarbeitung erlaubt ist (README, Runde 4).
+  - Ein neuer Hauptsatz brauche zwei Einträge, um in die Axiom-Prüfung zu kommen; einer genügt, der zweite verhindert nur, dass er unbemerkt herausfällt (README, Runde 4).
+  - Dass Modell und `verify.ex` keinen nicht ableitbaren Baum gemeinsam annehmen, gilt nur, wenn `Bridge.lean` richtig einliest (README, Runde 5).
+  - Den Baum prüft `validate_proof/1` in `verify.ex`, nicht `validations.ex`. Diesen Fehler hatte die Überarbeitung nach Runde 5 selbst eingeführt (README, Runde 6).
+  - Dass `model: "haiku"` aus einer anderen Modellfamilie stammt, war nicht belegt (Prozessdokument, Runde 5).
+  - Die Überarbeitung nach Runde 5 führte „Wurzel des Repos“ ein, obwohl die Sprachinventur „Wurzel“ durch „Root“ ersetzt hat. Das Skript meldete es nicht, weil es die Ersetzungen aus den Sweeps nicht liest (Prozessdokument, Runde 6).
+
+  In den Kontrollrunden ohne Text antworteten die Testleser meist „weiß ich nicht“. Einmal stützte einer seine Vermutungen ausdrücklich auf Verzeichnisnamen und Commit-Titel, die ihm die Umgebung in den Kontext gelegt hatte (README, Runde 5); ein zweiter bemerkte die Commit-Titel ebenfalls (Prozessdokument, Runde 5). Drei Bewerter merkten an, dass GLOSSARY.md „Fakt“ nur für ratsprojekte führt, die README das Wort aber wie CONTRACT.md für einen Fakt im Snapshot verwendet.
+- **Erkenntnis:** Weitere Runden verbessern den Text, senken den Abstand aber nicht verlässlich. Jede Runde behebt die gefundenen Mängel, neue Bewerter finden neue, und jede Überarbeitung kann selbst Fehler einführen. Der Abstand schwankt um einen halben bis einen Punkt, also innerhalb der Streuung zweier Bewerter (L-011). Den größten Ertrag der späten Runden bringen die sachlichen Befunde der Bewerter, die Code und Tests lesen. Der Testleser trennt bei beiden Texten nicht mehr. Dass das Skript die Ersetzungen aus den Sweeps nicht prüft, fangen nur Bewerter auf; bei Kurztexten und Kommentaren fängt es niemand auf.
+- **Folge:** Die Befunde der jeweils letzten Runde sind eingearbeitet, aber nicht mehr bewertet: im Prozessdokument nach `0d465e03`, in der README in `dc557579`. Das Prozessdokument beschreibt jetzt genau, was das Skript aus der Sprachinventur liest. Für die Kontrollrunde gilt: Eine Frage, die der Testleser schon ohne Text richtig beantwortet, fällt aus der Wertung. Dass eine Subagent-Session Commit-Titel sieht, steht unter „Was die Prüfungen nicht leisten“. Die Lücke im Skript ist #692. Ob GLOSSARY.md „Fakt“ um die Bedeutung aus CONTRACT.md erweitert, entscheidet die nutzende Person.
 
 ## Offene Fragen
 
