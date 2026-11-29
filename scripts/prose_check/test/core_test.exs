@@ -95,6 +95,14 @@ defmodule ProseCheck.CoreTest do
       assert ["Fehlform „Provenanz“" <> _] = messages(check("x.md", table, ["Provenanz"]))
     end
 
+    test "each line with a banned term is reported on its own line" do
+      text =
+        "Provenanz steht hier.\nDas Wort „Zitat\nüber zwei Zeilen“ ist gemeint.\nProvenanz steht auch hier.\n\n" <>
+          "Die Tabelle zeigt den Stand:\n\n| Prüfung | Ergebnis |\n|---|---|\n| ok | ok |\n| Provenanz geprüft | ok |\n"
+
+      assert [1, 4, 11] = "x.md" |> check(text, ["Provenanz"]) |> Enum.map(& &1.line)
+    end
+
     test "a stock phrase is a hint" do
       assert [%{severity: :hint}] =
                check("x.md", "Die Prüfung erfolgt im Rahmen von CI und nicht lokal.\n")

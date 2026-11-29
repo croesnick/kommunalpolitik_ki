@@ -296,12 +296,15 @@ defmodule ProseCheck.Core do
   end
 
   # Text outside inline code and outside quotations, where a term is used
-  # rather than mentioned.
+  # rather than mentioned. Removed spans keep their line breaks, so an
+  # offset in the result still maps to the right line.
   defp used_text(text) do
     text
-    |> String.replace(~r/`[^`]*`/u, " ")
-    |> String.replace(~r/„[^“]*“|“[^”]*”|"[^"]*"|»[^«]*«/u, " ")
+    |> String.replace(~r/`[^`]*`/u, &blank/1)
+    |> String.replace(~r/„[^“]*“|“[^”]*”|"[^"]*"|»[^«]*«/u, &blank/1)
   end
+
+  defp blank(span), do: String.replace(span, ~r/[^\n]/u, "") <> " "
 
   ## Banned terms
 
@@ -373,14 +376,29 @@ defmodule ProseCheck.Core do
       table_errors(segment) ++ comment_errors(segment) ++ phrase_hints(segment)
   end
 
-  # Tables carry prose too, so banned terms count there as well.
+  # Tables carry prose too, so banned terms count there as well. Each line
+  # with a hit is reported on its own, not once at the start of the block.
   defp term_errors(s, banned) do
     used = used_text(s.text)
 
     for term <- banned,
-        Regex.match?(~r/(?<!\p{L})#{Regex.escape(term)}/iu, used),
-        do: finding(:error, s, "Fehlform „#{term}“ laut docs/sprachinventur.md ersetzen")
+        line <- hit_lines(~r/(?<!\p{L})#{Regex.escape(term)}/iu, used, s.first),
+        do:
+          finding(
+            :error,
+            %{s | first: line},
+            "Fehlform „#{term}“ laut docs/sprachinventur.md ersetzen"
+          )
   end
+
+  defp hit_lines(regex, text, first) do
+    regex
+    |> Regex.scan(text, return: :index)
+    |> Enum.map(fn [{offset, _} | _] -> first + count_breaks(binary_part(text, 0, offset)) end)
+    |> Enum.uniq()
+  end
+
+  defp count_breaks(text), do: text |> :binary.matches("\n") |> length()
 
   defp quote_errors(%{lang: :de, kind: kind} = s)
        when kind in [:paragraph, :list_item, :heading] do
