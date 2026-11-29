@@ -140,6 +140,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     # Duplicate and non-string at once: the string check comes first.
     {["observers"], ["o-a", "o-a", 7]},
     {["observers"], ["o-a-"]},
+    {["observers"], ["o-a", "O"]},
     {["observers"], ["o-a", "o-a"]},
     {["observers"], ["O"]},
     {["observers"], ["O", "O"]},
@@ -441,6 +442,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["workspace"], 7},
     {["content_digest"], "abc"},
     {["call_hash"], String.upcase(@hex)},
+    {["call_hash"], String.duplicate("a", 63) <> "g"},
     {["call_hash"], String.duplicate("g", 64)},
     {["scope"], "Scope"},
     {["authority"], nil},
@@ -464,6 +466,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["ziellabel"], nil},
     {["ziellabel"], ["kein-ref"]},
     {["ziellabel"], ["b-eins@1", "kein-ref"]},
+    {["ziellabel"], ["b-eins@1a"]},
     {["ziellabel"], "ratsprojekte@1"},
     {["schema"], "komki-release/1"}
   ]
