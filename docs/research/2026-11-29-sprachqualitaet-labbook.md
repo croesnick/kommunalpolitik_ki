@@ -231,7 +231,7 @@ Die Versuche in der Reihenfolge, in der sie liefen:
   - Satz und Überschrift zu A.3 versprachen, einen verbotenen Empfänger erreiche nichts; bewiesen ist nur, dass keine solche Verarbeitung erlaubt ist (README, Runde 4).
   - Ein neuer Hauptsatz brauche zwei Einträge, um in die Axiom-Prüfung zu kommen; einer genügt, der zweite verhindert nur, dass er unbemerkt herausfällt (README, Runde 4).
   - Dass Modell und `verify.ex` keinen nicht ableitbaren Baum gemeinsam annehmen, gilt nur, wenn `Bridge.lean` richtig einliest (README, Runde 5).
-  - Den Baum prüft `validate_proof/1` in `verify.ex`, nicht `validations.ex`. Der falsche Satz stand seit Runde 2 in der README; die Überarbeitung nach Runde 5 trug ihn auf Anregung der Bewerter an eine zweite Stelle (README, Runde 6).
+  - Den Baum prüft `validate_proof/1` in `verify.ex`, nicht `validations.ex`. Der falsche Satz kam mit der Überarbeitung nach Runde 2 (`f0f3f578`) in die README und stand in den Fassungen der Runden 3 bis 5; die Überarbeitung nach Runde 5 trug ihn auf Anregung der Bewerter an eine zweite Stelle (README, Runde 6).
   - Dass `model: "haiku"` aus einer anderen Modellfamilie stammt, war nicht belegt (Prozessdokument, Runde 5).
   - Die Überarbeitung nach Runde 5 führte „Wurzel des Repos“ ein, obwohl die Sprachinventur „Wurzel“ durch „Root“ ersetzt hat. Das Skript meldete es nicht, weil es die Ersetzungen aus den Sweeps nicht liest (Prozessdokument, Runde 6).
 
