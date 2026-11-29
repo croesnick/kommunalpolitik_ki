@@ -137,6 +137,9 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["observers"], "o-a"},
     {["observers"], []},
     {["observers"], [7]},
+    # Duplicate and non-string at once: the string check comes first.
+    {["observers"], ["o-a", "o-a", 7]},
+    {["observers"], ["o-a-"]},
     {["observers"], ["o-a", "o-a"]},
     {["observers"], ["O"]},
     {["observers"], ["O", "O"]},
@@ -2765,6 +2768,7 @@ defmodule KomkiPolicy.LeanSpecTest do
       ),
       # Same number, other JSON type: CONTRACT § 5 step 8 demands structural equality (#626).
       StreamData.constant(:floatify),
+      StreamData.constant(:reverse_checked),
       StreamData.tuple({StreamData.constant(:drop), index}),
       StreamData.tuple({StreamData.constant(:duplicate), index}),
       StreamData.tuple(
@@ -2853,6 +2857,14 @@ defmodule KomkiPolicy.LeanSpecTest do
   defp mutate(:floatify, proof) do
     Map.update!(proof, "premises", fn premises -> Enum.map(premises, &floatify_expression/1) end)
   end
+
+  # The same set, unsorted: verify compares checked_label as a set.
+  defp mutate(:reverse_checked, proof),
+    do:
+      Map.update(proof, "checked_label", [], fn
+        l when is_list(l) -> Enum.reverse(l)
+        x -> x
+      end)
 
   defp mutate({:drop, i}, proof), do: Map.update!(proof, "premises", &List.delete_at(&1, i))
 
