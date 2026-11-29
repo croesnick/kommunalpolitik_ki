@@ -1,10 +1,10 @@
 # Formales Modell von `verify` in Lean
 
-Ein Audit fand drei Arten manipulierter Beweisbäume, die `verify` als gültig angenommen hatte (#477, #479, #480). `verify` ist der Teil von `komki_policy`, der Beweisbäume nachrechnet. Folgt ein `permit` allein aus den Regeln, liegt ihm ein Beweisbaum bei: die Prämissen, auf die es sich stützt, etwa dass das Recht zur Operation besteht. `verify` prüft jede dieser Prämissen nach. Tests mit Beispielbäumen finden nur Fälle, an die jemand gedacht hat. Deshalb definieren wir in diesem Verzeichnis ein formales Modell von `verify` in Lean 4, einer Programmiersprache, in der man Sätze über die eigenen Funktionen beweist und maschinell prüfen lässt. Das Modell gehört nicht zur Anwendung: Wir verwenden es nur in der Entwicklung und in der CI; wer komki benutzt, braucht kein Lean.
+Ein Audit fand drei Arten manipulierter Beweisbäume, die `verify` als gültig angenommen hatte (#477, #479, #480). `verify` ist der Teil von `komki_policy`, der Beweisbäume nachrechnet. Erlaubt `komki_policy` eine Operation allein nach den Regeln (Entscheidung `permit`), liegt der Entscheidung ein Beweisbaum bei: die Prämissen, auf die es sich stützt, etwa dass das Recht zur Operation besteht. `verify` prüft jede dieser Prämissen nach. Tests mit Beispielbäumen finden nur Fälle, an die jemand gedacht hat. Deshalb definieren wir in diesem Verzeichnis ein formales Modell von `verify` in Lean 4, einer Programmiersprache, in der man Sätze über die eigenen Funktionen beweist und maschinell prüfen lässt. Das Modell gehört nicht zur Anwendung: Wir verwenden es nur in der Entwicklung und in der CI; wer komki benutzt, braucht kein Lean.
 
 Die Registry enthält die geltenden Regeln, der Snapshot die Fakten der Situation. Für das Modell beweisen wir: Nimmt es einen Beweisbaum an, dann folgt die behauptete Entscheidung tatsächlich aus Registry und Snapshot. Ein manipulierter Beweisbaum kann also kein `permit` durchsetzen, das die Regeln nicht hergeben. Der Beweis gilt für das Modell, nicht für den Elixir-Code, und bisher nur für den Regelzweig `admit`, also die Entscheidung, ob ein Objekt in einen Arbeitsraum aufgenommen werden darf; die Zweige `emit`, `store` und `transfer` folgen in #625.
 
-Ob `verify.ex` genauso urteilt wie das Modell, prüft ein Differenztest (differential testing): Er legt Modell und `verify.ex` dieselben Fälle vor und vergleicht die Urteile. Mit dem festen Seed sind das rund 12 000 Fälle, viele, aber nicht alle möglichen Eingaben.
+Ob `verify.ex` genauso urteilt wie das Modell, prüft ein Differenztest (differential testing): Er legt Modell und `verify.ex` dieselben Fälle vor und vergleicht die Urteile. Mit dem festen Seed sind das neben den Beispieldaten rund 12 000 erzeugte Fälle, viele, aber nicht alle möglichen Eingaben.
 
 ## Wie `derive` und `verify` sich die Arbeit teilen
 
@@ -32,9 +32,9 @@ Die Dateien und was sie enthalten:
 | `KomkiSpec/JVal.lean` | JSON-Werte, wie `verify.ex` sie vergleicht |
 | `KomkiSpec/Model.lean` | Registry, Snapshot, Intent und Beweisbaum nach der Eingabeprüfung |
 | `KomkiSpec/Evaluator.lean` | der dreiwertige Auswerter für Bedingungen (CONTRACT.md § 3) |
-| `KomkiSpec/Calculus.lean` | Empfängerkreise und „Erlaubt“ aus RFC 0003 R.5.1 und R.5.2, dazu die Sätze zu A.2 und A.3 |
+| `KomkiSpec/Calculus.lean` | Empfängerkreise und „Erlaubt“ aus RFC 0003 R.5.1 und R.5.2, dazu die Sätze zu A.2 und A.3 und ein Hilfssatz zu A.5 |
 | `KomkiSpec/Verify.lean` | `verify` für `admit` |
-| `KomkiSpec/Soundness.lean` | der Beweis, dass `verify` nur ableitbare Entscheidungen annimmt |
+| `KomkiSpec/Soundness.lean` | der Beweis, dass `verify` nur Bäume annimmt, zu denen `admit` ableitbar ist |
 | `KomkiSpec/Bridge.lean` | liest die JSON-Eingaben ins Modell ein (unbewiesen) |
 | `Main.lean` | das Programm `komki-spec`, das der Differenztest aufruft |
 | `Axioms.lean`, `check-axioms.sh` | Axiom-Prüfung der Hauptsätze |
@@ -50,7 +50,7 @@ Sätze und Kommentare verwenden die Schreibweise aus [RFC 0003](../../../docs/rf
 | R_Γ(L) | der Empfängerkreis des Labels L: wer Daten erhalten darf, die unter allen Bindungen in L stehen, also die Schnittmenge der zulässigen Empfänger dieser Bindungen |
 | 𝒪 | alle Beobachter, die die Registry kennt; zugleich der Empfängerkreis des leeren Labels |
 | ρ_Γ(c) | die Beobachter einer Verarbeitung c, also wer sie mitbekommen kann; bei `admit` die Beobachter der [Umgebung](../../../GLOSSARY.md#betreiber--und-laufzeitumgebung), in der der Raum läuft, etwa Betreiber, Logs und Backups |
-| Erlaubt_Γ(c, L) | die Verarbeitung c ist unter allen Bindungen in L erlaubt: Die Basis stimmt (bei `admit`: Objekt nicht in [Quarantäne](../../../GLOSSARY.md#quarantäne), Raum gültig, Basisfakten wie das Recht zur Operation wahr, Umgebung bekannt), ρ_Γ(c) ⊆ R_Γ(L), und die Bedingung jeder Bindung ist erfüllt (R.5.2) |
+| Erlaubt_Γ(c, L) | die Verarbeitung c ist unter allen Bindungen in L erlaubt: Die Basis stimmt (bei `admit`: Objekt nicht in [Quarantäne](../../../GLOSSARY.md#quarantäne), Raum gültig, die [Basisfakten](../CONTRACT.md#42-basisfakten-durch-den-vertrag-festgelegt) wie das Recht zur Operation wahr, Umgebung bekannt), ρ_Γ(c) ⊆ R_Γ(L), und die Bedingung jeder Bindung ist erfüllt (R.5.2) |
 
 ## Was bewiesen ist
 
@@ -80,7 +80,7 @@ Daraus folgt `permitted_antitone`: Ist eine Verarbeitung unter einem Label erlau
 
 Gehört ein Beobachter nicht zum Empfängerkreis von λ(x), erlauben die Regeln keine Verarbeitung, die er mitbekommt, weder von x noch von Daten, die aus x hervorgehen. Das gilt, solange keine Lockerung Bindungen entfernt (Kern von A.3). Ein Beispiel: Steht x unter einer Bindung, die nur Alice als Empfängerin nennt, ist keine Verarbeitung erlaubt, die Bob mitbekommt, auch nicht die einer Zusammenfassung von x. Eine Lockerung ist der einzige vorgesehene Weg, Bindungen zu entfernen: Sie erzeugt aus einer Ausgabe eine neue mit weniger Bindungen und braucht eine Offenlegungsfreigabe, eine Freigabe, die Ausgabeart und Ziellabel der Lockerung nennt ([Glossar](../../../GLOSSARY.md#lockerung-und-lockerungsbefugnis)).
 
-Die Verarbeitungsschritte modellieren wir dabei nur über ihre Wirkung auf Labels. Wird x in einen Raum W aufgenommen und erzeugt W eine Ausgabe y, trägt y mindestens die Bindungen des Raums (λ(x) ⊆ B_W ⊆ λ(y)); Speichern und Übergabe entfernen keine Bindung. Eine Lockerung kommt im Modell bewusst nicht vor. Der Satz zeigt also, dass die Regeln des RFC keinen verbotenen Empfänger zulassen, nicht aber, dass komkis Operationen diese Regeln einhalten. Einen Teil davon deckt `verify_sound_rfc` ab: `verify` nimmt nur Bäume an, die die Aufnahmeregel erfüllen.
+Die Verarbeitungsschritte modellieren wir dabei nur über ihre Wirkung auf Labels. Wird x in einen Raum W aufgenommen und erzeugt W eine Ausgabe y, trägt y mindestens die Bindungen des Raums (λ(x) ⊆ B_W ⊆ λ(y)); Speichern und Übergabe entfernen keine Bindung. Eine Lockerung kommt im Modell bewusst nicht vor. Der Satz zeigt also, dass die Regeln des RFC keinen verbotenen Empfänger zulassen, nicht aber, dass komkis Operationen diese Regeln einhalten. Für das Modell von `verify` deckt `verify_sound_rfc` einen Teil davon ab: Es nimmt nur Bäume an, die die Aufnahmeregel erfüllen. Ob `verify.ex` ebenso urteilt, prüft der Differenztest.
 
 ## Was nicht bewiesen ist
 
@@ -88,7 +88,7 @@ Was das Modell nicht abdeckt:
 
 - **Nur `admit`.** Die übrigen Zweige folgen in #625.
 - **Nur eine Richtung.** Bewiesen ist: Sagt `verify` `valid`, ist `admit` ableitbar. Dass `verify` umgekehrt jeden Baum annimmt, den `derive` ableitet, ist nicht bewiesen. Welche Befunde `verify.ex` meldet (Codes wie `expression_mismatch`) und in welcher Reihenfolge, bildet das Modell nicht ab.
-- **Nur geprüfte Eingaben.** Das Modell setzt voraus, was die Eingabeprüfung in Elixir durchsetzt, `Registry.compile/1` für die Registry, das Modul `Context` für Snapshot und Intent und `validations.ex` für den Baum: sortierte, eindeutige Mengen, Fakten vom richtigen Typ, zulässige Empfänger ⊆ 𝒪. Die Eingabeprüfung selbst ist nicht modelliert.
+- **Nur geprüfte Eingaben.** Das Modell setzt voraus, was die Eingabeprüfung in Elixir durchsetzt, `Registry.compile/1` für die Registry, das Modul `Context` für Snapshot und Intent und `validate_proof/1` in `verify.ex` für den Baum: sortierte, eindeutige Mengen, Fakten vom richtigen Typ, zulässige Empfänger ⊆ 𝒪. Die Eingabeprüfung selbst ist nicht modelliert.
 - **Intent und Snapshot gehören zusammen.** Dass Objekt, Version und Raum des Intents zum Snapshot passen, prüft `Verify.check/4` mit `Context.ensure_coherence/2`, bevor die nachgebildeten Schritte beginnen. Das Modell nimmt es an.
 - **Das Einlesen ist unbewiesen.** `KomkiSpec/Bridge.lean` liest JSON ins Modell ein und gehört nicht zu den Beweisen. Gleitkommazahlen hält es von Ganzzahlen getrennt (`3.0` ist nicht `3`).
 
@@ -109,15 +109,15 @@ flowchart LR
 ```
 
 1. Ob das Modell RFC 0003 und CONTRACT.md richtig wiedergibt, lässt sich nicht beweisen. Das prüft das Review.
-2. Der Lean-Kernel prüft die Beweise; die CI stellt sicher, dass kein Beweis offen ist und kein Hauptsatz auf eigenen Axiomen beruht.
-3. Ob `verify.ex` so urteilt wie das Modell, prüft der [Differenztest](#differenztest) an vielen, aber nicht allen Eingaben.
-4. Die Prüfsummen in `SYNC.sha256` melden, dass sich ein nachgebildetes Elixir-Modul geändert hat (siehe [Wenn sich der Elixir-Code ändert](#wenn-sich-der-elixir-code-ändert)).
+2. Die Beweise prüft der Lean-Kernel; was die CI dazu verlangt, steht unter [CI](#ci).
+3. Den Vergleich mit `verify.ex` leistet der [Differenztest](#differenztest).
+4. Änderungen am Elixir-Code meldet `SYNC.sha256` (siehe [Wenn sich der Elixir-Code ändert](#wenn-sich-der-elixir-code-ändert)).
 
 ### Differenztest
 
-Der Differenztest scheitert, sobald `verify.ex` und das Modell, das als Programm `komki-spec` läuft, auch nur einen Fall verschieden beurteilen. Am schwersten wiegt die Abweichung „Elixir `valid`, Lean `invalid`“: Dann nimmt `verify.ex` einen Baum an, den das Modell verwirft. Weil das Modell beweisbar nur ableitbare Bäume annimmt, lässt `verify.ex` hier womöglich einen Baum durch, der nicht aus den Regeln folgt, wie bei den Bäumen aus dem Audit.
+Der Differenztest scheitert, sobald `verify.ex` und das Modell, das als Programm `komki-spec` läuft, auch nur einen Fall verschieden beurteilen. Am schwersten wiegt die Abweichung „Elixir `valid`, Lean `invalid`“: Dann nimmt `verify.ex` einen Baum an, den das Modell verwirft. Das Modell nimmt nachweislich nur Bäume an, zu denen `admit` ableitbar ist. Verwirft es einen Baum, den `verify.ex` annimmt, lässt `verify.ex` womöglich einen Baum durch, der nicht aus den Regeln folgt, wie bei den Bäumen aus dem Audit.
 
-Weil das Modell `verify.ex` Schritt für Schritt nachbildet, können beide denselben Fehler haben, und den findet ein Differenztest nie. Einen gemeinsamen Fehler, durch den beide einen nicht ableitbaren Baum annehmen, schließt der Beweis aus, solange das Modell RFC 0003 und CONTRACT.md treu wiedergibt und `Bridge.lean` die Eingaben richtig einliest. Ein gemeinsamer Fehler, durch den beide einen ableitbaren Baum verwerfen, bleibt dagegen unentdeckt; ihn finden weder Test noch Beweis (siehe „Nur eine Richtung“ unter [Was nicht bewiesen ist](#was-nicht-bewiesen-ist)).
+Weil das Modell `verify.ex` Schritt für Schritt nachbildet, können beide denselben Fehler haben, und den findet ein Differenztest nie. Dass beide einen Baum annehmen, zu dem `admit` nicht ableitbar ist, schließt der Beweis aus, solange das Modell RFC 0003 und CONTRACT.md treu wiedergibt und `Bridge.lean` die Eingaben richtig einliest. Verwerfen dagegen beide einen Baum, den `derive` korrekt abgeleitet hat, bleibt der gemeinsame Fehler unentdeckt; ihn finden weder Test noch Beweis (siehe „Nur eine Richtung“ unter [Was nicht bewiesen ist](#was-nicht-bewiesen-ist)).
 
 Die Fälle stammen aus zwei Quellen. Die erste sind die Beispieldaten unter `priv/fixtures` und die manipulierten Bäume aus dem Audit, fünf Bäume dreier Arten. Die zweite sind 8 000 zufällig erzeugte Szenarien aus je einer Registry und zwei Snapshots. Zu jedem Szenario leitet `derive` bis zu drei Bäume ab:
 
@@ -132,7 +132,7 @@ Ohne die Abwandlungen gäbe es zu wenige `permit`-Bäume. Jeden Baum prüfen wir
 - zufällig verändert gegen den ersten,
 - mit Gleitkomma- statt Ganzzahl-Literalen gegen den ersten (`3.0` statt `3`, #626), sofern der Baum Ganzzahl-Literale enthält.
 
-Gegen den ersten Snapshot und die ursprüngliche Registry geprüft, stützt sich ein Baum aus den Abwandlungen auf Fakten oder `admit`-Regeln, die diese nicht hergeben, wie die manipulierten Bäume aus dem Audit.
+Prüfen wir einen Baum aus den Abwandlungen gegen den ersten Snapshot und die ursprüngliche Registry, stützt er sich auf Fakten oder `admit`-Regeln, die es dort nicht gibt. Er gleicht dann den manipulierten Bäumen aus dem Audit.
 
 Verglichen werden nur Fälle, in denen Elixir ein Urteil fällt. Lehnt Elixir die Eingabe als fehlerhaft ab, lassen wir den Fall weg, weil das Modell geprüfte Eingaben voraussetzt. Mit dem festen Seed entstehen aus den erzeugten Szenarien rund 13 700 Fälle, weniger als 8 000 × 3 × 4, weil `derive` nicht in jedem Szenario drei Bäume liefert und nicht jeder Baum alle vier Fälle hat. Rund 1 700 davon lehnt Elixir ab, rund 12 000 werden verglichen. Der Test verlangt darunter mindestens 600 `valid` und 7 000 `invalid`, damit beide Urteile oft genug verglichen werden; für Beispieldaten und Audit-Bäume gelten eigene Mindestzahlen (2 `valid`, 100 `invalid`).
 
@@ -165,7 +165,7 @@ Lokal laufen dieselben Prüfungen wie in der CI. Einmalig elan installieren, die
    .lake/build/bin/komki-spec verify-batch <datei>
    ```
 
-   Das Programm gibt je Fall eine Zeile aus: `<id> valid`, `<id> invalid` oder `<id> out_of_scope`, bei einer Eingabe, die das Modell nicht einlesen kann, `<id> error <grund>`. `<id>` ist die Fallnummer aus der Fehlermeldung.
+   Das Programm gibt je Fall eine Zeile aus: `<id> valid`, `<id> invalid` oder `<id> out_of_scope`, bei einer Eingabe, die das Modell nicht einlesen kann, `<id> error <grund>`; eine Zeile, die kein JSON ist, als `? error <grund>`. `<id>` ist die Fallnummer aus der Fehlermeldung. Die Datei enthält alle abweichenden Fälle, aber nur ihre Eingaben. Das Urteil von `verify.ex` zu einem Fall liefert das Escript `komki-policy verify` (siehe [README von komki_policy](../README.md)), dem man die Felder `registry`, `snapshot`, `intent` und `proof` der Zeile als Dateien übergibt. Eine Abweichung „Elixir `valid`, Lean `invalid`“ ist ein möglicher Sicherheitsbefund und gehört mit ihrer Zeile in ein Ticket.
 
 ## CI
 
@@ -204,7 +204,7 @@ Wer eines dieser Module ändert:
 
 Ohne lokales Lean laufen die Schritte 2 und 3 im Workflow `Lean` des PR (siehe [docs/prerequisites.md](../../../docs/prerequisites.md#lean-4-und-elan)). Scheitert dort ein Beweis, nennt das Log Datei und Zeile. Wer ihn nicht selbst anpassen kann, erneuert die Prüfsummen nicht, damit `lean_sync_test.exs` rot bleibt, und hält im Ticket fest, welcher Beweis nach welcher Änderung scheitert.
 
-Zwei Module fehlen in der Liste. `derive.ex` braucht keine Prüfsumme: Seine festen Tabellen (Prämissen von `admit`, Regelzweige) gleicht ein Test in `lean_spec_test.exs` direkt mit `komki-spec constants` ab. Derselbe Test prüft, dass `Derive.checked_label/3` für `admit` die Bindungen des Raums (B_W) liefert, wie das Modell es annimmt. `validations.ex`, mit dem `verify.ex` den Beweisbaum vorab prüft, hat in diesem Stand dagegen keine Prüfsumme; Änderungen dort meldet der reguläre `mix test` nicht. Soll es dazukommen, gehört es nach einem Abgleich mit dem Modell in die Tabelle oben und in den `shasum`-Befehl, hier und in der Fehlermeldung von `lean_sync_test.exs`.
+Zwei Module fehlen in der Liste. `derive.ex` braucht keine Prüfsumme: Seine festen Tabellen (Prämissen von `admit`, Regelzweige) gleicht ein Test in `lean_spec_test.exs` direkt mit `komki-spec constants` ab. Derselbe Test prüft, dass `Derive.checked_label/3` für `admit` die Bindungen des Raums (B_W) liefert, wie das Modell es annimmt. `validations.ex` enthält die Hilfsfunktionen, mit denen `registry.ex`, `context.ex` und `verify.ex` ihre Eingaben prüfen; es hat in diesem Stand keine Prüfsumme, und Änderungen dort meldet der reguläre `mix test` nicht. Soll es dazukommen, gehört es nach einem Abgleich mit dem Modell in die Tabelle oben und in den `shasum`-Befehl, hier und in der Fehlermeldung von `lean_sync_test.exs`.
 
 ## Wenn ein Hauptsatz dazukommt
 
