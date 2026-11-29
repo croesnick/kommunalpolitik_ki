@@ -81,7 +81,7 @@ Ein Erklärtext entsteht in sieben Schritten; die Schritte 3 bis 6 wiederholen s
 3. **Stil.** Deutsche Prosa geht durch den Skill `humanizer-de`, der in der Claude-Code-Umgebung der nutzenden Person installiert ist, nicht im Repo. Er findet Schreibmuster, die Sprachmodelle typischerweise erzeugen, etwa Floskeln, Werbeton und gleichförmige Satzanfänge, und schreibt die betroffenen Stellen um.
 4. **Skript.** `elixir scripts/prose_check.exs <datei>` laufen lassen, bis es keine Fehler mehr meldet, und jeden Hinweis ansehen. Das Skript kommt nach dem Stil, damit es die Fassung prüft, die eingecheckt wird.
 5. **Prüfen lassen.** Testleser und zwei Bewerter parallel starten, jeden in einer frischen Session, mit den Vorlagen aus dem Bewertungsbogen; bei Bedarf einen dritten Bewerter. Die Antworten des Testlesers wertet eine weitere frische Session aus.
-6. **Überarbeiten.** Stolperstellen beheben und die wirksamsten Änderungen der Bewerter einarbeiten, dann ab Schritt 3 wiederholen. Fertig, wenn die Zielstufe erreicht ist, spätestens nach drei Runden; was dann noch fehlt, steht im Prüfbericht.
+6. **Überarbeiten.** Stolperstellen beheben und die wirksamsten Änderungen der Bewerter einarbeiten, dann ab Schritt 3 wiederholen. Fertig, wenn die Zielstufe erreicht ist, spätestens nach drei Runden, außer die nutzende Person gibt weitere frei; was dann noch fehlt, steht im Prüfbericht.
 7. **Nachweisen.** Der [Prüfbericht](lane-protocol.md#prüfbericht-the-verification-report) nennt die erreichte Stufe, die Werte beider Bewerter je Dimension, die Punkte und Stolperstellen des Testlesers und die Ausgabe des Skripts.
 
 ## Was die Prüfungen nicht leisten
