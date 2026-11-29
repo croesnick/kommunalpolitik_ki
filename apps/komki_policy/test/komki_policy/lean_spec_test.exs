@@ -68,6 +68,21 @@ defmodule KomkiPolicy.LeanSpecTest do
                      remedies)
   # Release variants: one wrong field each, or a window on its edge. Both
   # ends belong to the window (§ 4.6 step 3: valid_from ≤ as_of ≤ valid_until).
+  # Breaks of the proof's own shape (validate_proof/1), each error code once.
+  @proof_shape_breaks [
+    {:top, "schema", "komki-proof/0"},
+    {:top, "zusatz", true},
+    {:top, "rule", 7},
+    {:top, "conclusion", 7},
+    {:top, "registry_ref", 7},
+    {:top, "snapshot_ref", 7},
+    {:top, "intent_ref", 7},
+    {:top, "checked_label", ["b-eins@1", 7]},
+    {:top, "checked_label", "b-eins@1"},
+    {:top, "premises", %{}},
+    {:drop_top, "schema"},
+    {:drop_top, "intent_ref"}
+  ]
   @release_changes %{
     base: %{},
     wrong_hash: %{"call_hash" => String.duplicate("ab", 32)},
@@ -137,6 +152,10 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["observers"], "o-a"},
     {["observers"], []},
     {["observers"], [7]},
+    # Duplicate and non-string at once: the string check comes first.
+    {["observers"], ["o-a", "o-a", 7]},
+    {["observers"], ["o-a-"]},
+    {["observers"], ["o-a", "O"]},
     {["observers"], ["o-a", "o-a"]},
     {["observers"], ["O"]},
     {["observers"], ["O", "O"]},
@@ -152,6 +171,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["environments", "env-neu@1"], %{"observers" => ["O"]}},
     {["environments", "env-neu@1"], %{"observers" => 7}},
     {["bindings"], 7},
+    {["bindings"], %{}},
     {["bindings", "kein-ref"], @binding_spec},
     {["bindings", "b-neu@1"], 7},
     {["bindings", "b-neu@1"], Map.put(@binding_spec, "zusatz", 1)},
@@ -207,11 +227,15 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["transformations", "t-neu@1"], %{"input_labels" => [7], "output_labels" => []}},
     {["transformations", "t-neu@1"], %{"input_labels" => [], "output_labels" => []}},
     {["transformations", "t-neu@1"], %{"input_labels" => ["z@1", "a@1"], "output_labels" => []}},
+    {["transformations", "t-neu@1"],
+     %{"input_labels" => [:binding, :binding], "output_labels" => []}},
     {["transformations", "t-neu@1"], %{"input_labels" => ["x@1"], "output_labels" => []}},
     {["transformations", "t-neu@1"], %{"input_labels" => [:binding], "output_labels" => 7}},
     {["transformations", "t-neu@1"],
      %{"input_labels" => [:binding], "output_labels" => ["z@1", "a@1"]}},
     {["transformations", "t-neu@1"], %{"input_labels" => [:binding], "output_labels" => ["x@1"]}},
+    {["transformations", "t-neu@1"],
+     %{"input_labels" => [:binding], "output_labels" => [:binding, 7]}},
     {["transformations", "t-neu@1"],
      %{"input_labels" => ["x@1"], "output_labels" => [], "zusatz" => 1}},
     # Two defects in one entry, so the order within it shows.
@@ -352,6 +376,8 @@ defmodule KomkiPolicy.LeanSpecTest do
     {:break, ["facts", "audit_path_ready", "value"], "ja"},
     {:break, ["facts", "count", "value"], 2.0},
     {:break, ["facts", "fremd"], %{"value" => true, "source" => "s", "source_kind" => "test"}},
+    # Unknown and with a broken source: the name is checked first.
+    {:break, ["facts", "fremd"], %{"value" => true, "source" => 7, "source_kind" => "test"}},
     {:break, ["facts", "audit_path_ready", "source_kind"], "erfunden"},
     {:break, ["facts", "audit_path_ready", "value"], nil}
   ]
@@ -435,6 +461,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["workspace"], 7},
     {["content_digest"], "abc"},
     {["call_hash"], String.upcase(@hex)},
+    {["call_hash"], String.duplicate("a", 63) <> "g"},
     {["call_hash"], String.duplicate("g", 64)},
     {["scope"], "Scope"},
     {["authority"], nil},
@@ -457,6 +484,8 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["ziellabel"], ["ratsprojekte@1", "ratsprojekte@1"]},
     {["ziellabel"], nil},
     {["ziellabel"], ["kein-ref"]},
+    {["ziellabel"], ["b-eins@1", "kein-ref"]},
+    {["ziellabel"], ["b-eins@1a"]},
     {["ziellabel"], "ratsprojekte@1"},
     {["schema"], "komki-release/1"}
   ]
@@ -486,6 +515,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     {:merge, %{"ausgabeart" => "ratsprojekte-essenz", "ziellabel" => []}},
     {:merge, %{"ausgabeart" => nil, "ziellabel" => nil}},
     {:merge, %{"ausgabeart" => "ratsprojekte-essenz", "ziellabel" => ["a@1", "a@1"]}},
+    {:merge, %{"ausgabeart" => "ratsprojekte-essenz", "ziellabel" => ["b-eins@1", "kein-ref"]}},
     {["release_id"], nil},
     {["release_id"], :delete},
     {["release_id"], "Go"},
@@ -594,6 +624,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     "{\"a\":\"\\udc00\"}",
     "\"\\ud800\"",
     "\"\\ud800\\u0041\"",
+    "\"\\ud800\\",
     "\"\\ud800\\udc00\"",
     "\"\\ud800\\ud800\"",
     "\"\\udbff\\udfff\"",
@@ -688,7 +719,8 @@ defmodule KomkiPolicy.LeanSpecTest do
       for {snapshot, intent, proof} <-
             audit_attacks() ++
               unknown_conditions() ++
-              shape_proofs() ++ for({s, i} <- worlds, p <- proofs, do: {s, i, p}) do
+              shape_proofs() ++
+              stage_pairs() ++ for({s, i} <- worlds, p <- proofs, do: {s, i, p}) do
         {raw, registry, snapshot, intent, proof}
       end
 
@@ -806,6 +838,11 @@ defmodule KomkiPolicy.LeanSpecTest do
     decide =
       for(r <- break_variants(release, @release_breaks), do: put_elem(aktion, 4, r)) ++
         for(r <- break_variants(elem(offen, 4), @offenlegung_breaks), do: put_elem(offen, 4, r)) ++
+        for(
+          a <- @release_breaks,
+          b <- @offenlegung_breaks,
+          do: put_elem(offen, 4, schema_break(schema_break(elem(offen, 4), a), b))
+        ) ++
         for(s <- break_variants(stand, @stand_breaks), do: put_elem(aktion, 5, s)) ++
         for(
           a <- @release_breaks,
@@ -1399,33 +1436,68 @@ defmodule KomkiPolicy.LeanSpecTest do
     end
   end
 
-  # validate_proof/1 on a proof that is no object.
-  # validate_proof/1 on a proof that is no object, and two defects at once,
-  # so the order of its checks shows. Then a quarantined object whose tree
+  # validate_proof/1 on a proof that is no object, each shape break alone
+  # and every pair of them, and two defects of one condition premise at once
+  # for each neighbouring pair of its key checks, so the order of the checks
+  # shows independent of the seed. Then a quarantined object whose tree
   # claims not_quarantine false: object_quarantine comes first.
   defp shape_proofs do
     snapshot = fixture("case_permit/snapshot.json")
     intent = fixture("case_permit/intent.json")
     permit = fixture("case_permit/proof_valid.json")
     index = Enum.find_index(permit["premises"], &(&1["kind"] == "condition"))
+    premise = &update_premise(permit, index, &1)
+
+    shapes =
+      for a <- @proof_shape_breaks,
+          b <- @proof_shape_breaks,
+          a <= b,
+          do: mutate({:both, a, b}, permit)
 
     broken = [
       [],
       "komki-proof/1",
-      permit |> Map.put("zusatz", true) |> Map.delete("intent_ref"),
-      %{permit | "conclusion" => 7, "rule" => 7},
-      update_in(
-        permit,
-        ["premises", Access.at(index)],
-        &%{&1 | "expression" => nil, "value" => 7}
-      ),
-      put_in(permit, ["premises", Access.at(index), "expression"], "x")
+      premise.(&%{&1 | "kind" => 7, "name" => 7}),
+      # With a name that is not a string the generic shape applies, so
+      # fact_refs is the second defect: an unknown key.
+      premise.(&%{&1 | "name" => 7}),
+      premise.(&(&1 |> Map.delete("value") |> Map.put("fact", "x"))),
+      premise.(&(&1 |> Map.delete("value") |> Map.put("expression", 7))),
+      premise.(&(&1 |> Map.delete("binding") |> Map.put("expression", "x"))),
+      premise.(&%{&1 | "expression" => nil, "value" => 7}),
+      premise.(&%{&1 | "value" => 7, "binding" => 7}),
+      premise.(&%{&1 | "value" => "x", "binding" => 7}),
+      premise.(&%{&1 | "expression" => "x"})
     ]
 
     quarantined = put_in(snapshot, ["object", "classification"], "quarantine")
 
-    for(proof <- broken, do: {snapshot, intent, proof}) ++
+    for(proof <- broken ++ shapes, do: {snapshot, intent, proof}) ++
       [{quarantined, intent, put_named(permit, "not_quarantine", "value", false)}]
+  end
+
+  # Two defects in neighbouring stages of Verify.check/4, so the order of
+  # its stages shows: intent and snapshot, coherence and output input,
+  # output input and the proof's shape.
+  defp stage_pairs do
+    snapshot = fixture("case_permit/snapshot.json")
+    intent = fixture("case_permit/intent.json")
+    permit = fixture("case_permit/proof_valid.json")
+    emit_intent = fixture("case_emit_permit/intent.json")
+
+    no_digest =
+      update_in(
+        fixture("case_emit_permit/snapshot.json"),
+        ["facts"],
+        &Map.delete(&1, "output_content_digest")
+      )
+
+    [
+      {Map.put(snapshot, "snapshot_id", "Snap 1"), Map.put(intent, "intent_id", "Intent 1"),
+       permit},
+      {no_digest, Map.put(emit_intent, "workspace", "ws-fremd"), permit},
+      {no_digest, emit_intent, []}
+    ]
   end
 
   defp refute_condition(%{"kind" => "condition"} = premise), do: %{premise | "value" => false}
@@ -1999,11 +2071,16 @@ defmodule KomkiPolicy.LeanSpecTest do
   # The JSON layer (CONTRACT.md § 6)
   # ---------------------------------------------------------------------
 
-  # Arrays and objects nested around the encoder's depth limit (#473).
+  # Arrays and objects nested around the encoder's depth limit (#473), with
+  # each kind of scalar as the leaf: the depth check comes before every
+  # scalar clause of encode_value/3. A float arrives masked, as a string,
+  # so the float clause itself is not reached here.
   defp nested_documents do
-    for depth <- [127, 128, 129, 130], open <- ["[", "{\"k\":"] do
+    for depth <- [127, 128, 129, 130],
+        open <- ["[", "{\"k\":"],
+        leaf <- ["0", "1.5", "null", "true", "false", "\"s\""] do
       close = if open == "[", do: "]", else: "}"
-      String.duplicate(open, depth) <> "0" <> String.duplicate(close, depth)
+      String.duplicate(open, depth) <> leaf <> String.duplicate(close, depth)
     end
   end
 
@@ -2374,6 +2451,8 @@ defmodule KomkiPolicy.LeanSpecTest do
 
   # One or two wrong fields at once, so the fixed order of the release
   # checks shows (§ 4.6 step 3); an Offenlegungsfreigabe with or without one.
+  # One Ziellabel holds a known and an unknown binding: there a check over
+  # any label and one over all labels differ.
   defp release_variant_gen do
     # Sorted: since OTP 26 a small map orders atom keys by when the atom was
     # created, so the generated cases would depend on which atoms existed
@@ -2391,7 +2470,8 @@ defmodule KomkiPolicy.LeanSpecTest do
          StreamData.frequency([
            {4, StreamData.constant(["ratsprojekte@1"])},
            {1, StreamData.constant(["b-eins@1"])},
-           {1, StreamData.constant(["b-unbekannt@1"])}
+           {1, StreamData.constant(["b-unbekannt@1"])},
+           {1, StreamData.constant(["b-unbekannt@1", "ratsprojekte@1"])}
          ]), StreamData.integer(0..4), StreamData.list_of(simple, max_length: 1)}
       )
     ])
@@ -2748,6 +2828,8 @@ defmodule KomkiPolicy.LeanSpecTest do
 
   defp mutation_gen(raw) do
     index = StreamData.integer(0..12)
+    premise_key = StreamData.member_of(~w(kind name value binding fact expression))
+    premise_value = StreamData.member_of([7, nil, "x"])
     binding_ids = Map.keys(raw["bindings"])
     names = Derive.proof_rules() |> Enum.flat_map(&Derive.required_premises/1) |> Enum.uniq()
 
@@ -2759,6 +2841,7 @@ defmodule KomkiPolicy.LeanSpecTest do
       ),
       # Same number, other JSON type: CONTRACT § 5 step 8 demands structural equality (#626).
       StreamData.constant(:floatify),
+      StreamData.constant(:reverse_checked),
       StreamData.tuple({StreamData.constant(:drop), index}),
       StreamData.tuple({StreamData.constant(:duplicate), index}),
       StreamData.tuple(
@@ -2791,25 +2874,23 @@ defmodule KomkiPolicy.LeanSpecTest do
          StreamData.member_of(["snapshot_ref", "registry_ref", "intent_ref"]),
          StreamData.constant("fremd")}
       ),
-      # The proof's own shape (validate_proof/1): each error code once.
-      StreamData.member_of([
-        {:top, "schema", "komki-proof/0"},
-        {:top, "zusatz", true},
-        {:top, "rule", 7},
-        {:top, "conclusion", 7},
-        {:top, "registry_ref", 7},
-        {:top, "snapshot_ref", 7},
-        {:top, "intent_ref", 7},
-        {:top, "checked_label", ["b-eins@1", 7]},
-        {:top, "checked_label", "b-eins@1"},
-        {:top, "premises", %{}},
-        {:drop_top, "schema"},
-        {:drop_top, "intent_ref"}
-      ]),
+      # The proof's own shape (validate_proof/1): each error code once. Their
+      # pairs run as fixed cases in shape_proofs/0.
+      StreamData.member_of(@proof_shape_breaks),
       StreamData.tuple(
         {StreamData.constant(:put), index,
          StreamData.member_of(~w(kind name value binding fact expression)),
          StreamData.member_of([7, nil, "x"])}
+      ),
+      # Two keys of one premise broken at once, so the order of the key checks shows.
+      StreamData.map(
+        StreamData.tuple({index, premise_key, premise_value, premise_key, premise_value}),
+        fn {i, k1, v1, k2, v2} -> {:both, {:put, i, k1, v1}, {:put, i, k2, v2}} end
+      ),
+      # A key missing and another one broken: the key checks have a fixed order.
+      StreamData.tuple(
+        {StreamData.constant(:drop_put), index, StreamData.member_of(~w(kind name value)),
+         StreamData.member_of(~w(binding fact expression)), StreamData.member_of([7, nil, "x"])}
       ),
       StreamData.tuple(
         {StreamData.constant(:drop_key), index, StreamData.member_of(~w(kind name value))}
@@ -2833,13 +2914,24 @@ defmodule KomkiPolicy.LeanSpecTest do
     ])
   end
 
+  defp mutate({:top, key, value}, proof), do: Map.put(proof, key, value)
+  defp mutate({:drop_top, key}, proof), do: Map.delete(proof, key)
+  defp mutate({:both, a, b}, proof), do: mutate(b, mutate(a, proof))
+
   # Once `premises` is no list, the premise mutations have nothing to act on.
   defp mutate(_mutation, proof)
        when not (is_map_key(proof, "premises") and is_list(:erlang.map_get("premises", proof))),
        do: proof
 
+  # Only a boolean flips; a value an earlier mutation broke stays broken.
   defp mutate({:flip_value, i}, proof),
-    do: update_premise(proof, i, &Map.put(&1, "value", not Map.get(&1, "value", true)))
+    do:
+      update_premise(proof, i, fn premise ->
+        case Map.get(premise, "value", true) do
+          value when is_boolean(value) -> Map.put(premise, "value", not value)
+          _ -> premise
+        end
+      end)
 
   defp mutate({:scramble, i, key}, proof),
     do: update_premise(proof, i, &Map.replace_lazy(&1, key, fn value -> scramble(value) end))
@@ -2847,6 +2939,14 @@ defmodule KomkiPolicy.LeanSpecTest do
   defp mutate(:floatify, proof) do
     Map.update!(proof, "premises", fn premises -> Enum.map(premises, &floatify_expression/1) end)
   end
+
+  # The same set, unsorted: verify compares checked_label as a set.
+  defp mutate(:reverse_checked, proof),
+    do:
+      Map.update(proof, "checked_label", [], fn
+        l when is_list(l) -> Enum.reverse(l)
+        x -> x
+      end)
 
   defp mutate({:drop, i}, proof), do: Map.update!(proof, "premises", &List.delete_at(&1, i))
 
@@ -2860,9 +2960,11 @@ defmodule KomkiPolicy.LeanSpecTest do
   defp mutate({:put, i, key, value}, proof),
     do: update_premise(proof, i, &Map.put(&1, key, value))
 
-  defp mutate({:top, key, value}, proof), do: Map.put(proof, key, value)
-  defp mutate({:drop_top, key}, proof), do: Map.delete(proof, key)
   defp mutate({:drop_key, i, key}, proof), do: update_premise(proof, i, &Map.delete(&1, key))
+
+  defp mutate({:drop_put, i, drop, key, value}, proof),
+    do: mutate({:put, i, key, value}, mutate({:drop_key, i, drop}, proof))
+
   defp mutate({:replace, i, value}, proof), do: update_premise(proof, i, fn _ -> value end)
 
   defp floatify_expression(%{"expression" => expression} = premise),

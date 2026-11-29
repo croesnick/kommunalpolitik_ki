@@ -371,7 +371,35 @@ Ausgabe- und Übergaberegeln) prüft der Differenztest direkt gegen
   abgewiesene Eingaben denselben Fehler wie Elixir melden, die Reihenfolge
   der Prüfungen (bewiesen ist nur: Ausgabe-Voraussetzung vor Beweisbaum,
   `verifyCase_outputError`) und dass die JSON-Ausgabe der Elixir-Ausgabe
-  gleicht; das hält der Differenztest.
+  gleicht; das hält der Differenztest. Für die Engine samt `cli.ex` ist
+  das gemessen, an allen Paaren benachbarter Klauseln: 133 Paare in
+  `with`-Ketten, 22 Paare von `cond`-Zweigen, 188 Paare von Klauseln
+  derselben Funktion, 128 Paare von Armen in `case` und `with … else`
+  und ein Paar von `fn`-Armen. Der Differenztest fängt jede
+  Vertauschung, die das Verhalten ändert, manche über eine Annahme des
+  Tests, etwa dass eine Fixture-Registry kompiliert (#686). Ausgenommen sind die Usage-Fehler
+  der CLI, die er nicht erzeugt; die eine Vertauschung dort (`unknown
+  option` gegen `unexpected argument`) fangen die Beispieltests in
+  `cli_test.exs`. Die übrigen kompilieren nicht oder sind äquivalent:
+  - Ihre Muster oder Bedingungen schließen einander aus, durch Literale
+    oder durch eine vorher geprüfte Invariante. Ein Ausdrucksobjekt hat
+    genau einen Schlüssel, ein Freigabefenster `valid_from <= valid_until`,
+    und jede Bindung des Prüflabels steht in der Registry.
+  - Beide Zweige liefern dasselbe.
+  - Ein Zweig ist im Aufrufkontext unerreichbar, oder sein Ergebnis liest
+    niemand.
+  - Sie unterscheiden sich nur im Detailtext eines Fehlers, den der
+    Differenztest nicht vergleicht.
+
+  Auf der Lean-Seite brechen von 127 Vertauschungen in den
+  `if … else if`-Ketten des Modells 54 einen Beweis, 9 fängt der
+  Differenztest, die übrigen sind ebenso äquivalent. Es gibt 263 Paare
+  benachbarter `match`-Arme außerhalb von Beweisen. 162 davon
+  unterscheiden sich an einer Stelle in Konstruktor oder Literal. Bei den
+  übrigen deckt der zweite Arm den ersten ab; vertauscht weist Lean den
+  Build ab (`redundant alternative`). Ebenso bei den 12 Paaren in
+  `Main.lean` und den 8 in einzeiligen Armen wie
+  `fun | .str _ => true | _ => false`.
   `KomkiSpec/Bridge.lean` liest die Fälle
   mit dem strengen Parser aus `Json.lean` ins Modell ein, `cli-batch` und
   `json-batch` auch die Dateibytes. Gleitkommazahlen hält er von
