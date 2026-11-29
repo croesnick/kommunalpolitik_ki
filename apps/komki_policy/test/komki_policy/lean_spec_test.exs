@@ -1446,7 +1446,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     intent = fixture("case_permit/intent.json")
     permit = fixture("case_permit/proof_valid.json")
     index = Enum.find_index(permit["premises"], &(&1["kind"] == "condition"))
-    premise = &update_in(permit, ["premises", Access.at(index)], &1)
+    premise = &update_premise(permit, index, &1)
 
     shapes =
       for a <- @proof_shape_breaks,
@@ -1458,7 +1458,7 @@ defmodule KomkiPolicy.LeanSpecTest do
       [],
       "komki-proof/1",
       premise.(&%{&1 | "kind" => 7, "name" => 7}),
-      premise.(&(&1 |> Map.put("name", 7) |> Map.put("zusatz", 1))),
+      premise.(&%{&1 | "name" => 7}),
       premise.(&(&1 |> Map.delete("value") |> Map.put("fact", "x"))),
       premise.(&(&1 |> Map.delete("value") |> Map.put("expression", 7))),
       premise.(&(&1 |> Map.delete("binding") |> Map.put("expression", "x"))),
@@ -2069,11 +2069,15 @@ defmodule KomkiPolicy.LeanSpecTest do
   # The JSON layer (CONTRACT.md § 6)
   # ---------------------------------------------------------------------
 
-  # Arrays and objects nested around the encoder's depth limit (#473).
+  # Arrays and objects nested around the encoder's depth limit (#473), with
+  # each kind of scalar as the leaf: the depth check comes before every
+  # scalar clause of encode_value/3.
   defp nested_documents do
-    for depth <- [127, 128, 129, 130], open <- ["[", "{\"k\":"] do
+    for depth <- [127, 128, 129, 130],
+        open <- ["[", "{\"k\":"],
+        leaf <- ["0", "null", "true", "false", "\"s\""] do
       close = if open == "[", do: "]", else: "}"
-      String.duplicate(open, depth) <> "0" <> String.duplicate(close, depth)
+      String.duplicate(open, depth) <> leaf <> String.duplicate(close, depth)
     end
   end
 
