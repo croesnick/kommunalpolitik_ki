@@ -104,8 +104,8 @@ defmodule ProseCheck do
 
   # Every line of a file Git does not track (new, or outside the repo)
   # counts as changed; an unchanged tracked file has no changed lines. Git
-  # runs in the working directory: inside a hook, Git's own environment
-  # (GIT_INDEX_FILE and the like) may hold paths relative to it.
+  # runs in the working directory: run from the file's directory inside the
+  # pre-commit hook, it took tracked files for untracked ones.
   defp changed(file, base) do
     case System.cmd("git", ["ls-files", "--error-unmatch", file], stderr_to_stdout: true) do
       {_, 0} ->
