@@ -1435,21 +1435,26 @@ defmodule KomkiPolicy.LeanSpecTest do
     end
   end
 
-  # validate_proof/1 on a proof that is no object.
-  # validate_proof/1 on a proof that is no object, and two defects at once,
-  # so the order of its checks shows. Then a quarantined object whose tree
-  # claims not_quarantine false: object_quarantine comes first.
+  # validate_proof/1 on a proof that is no object, each shape break alone
+  # and every pair of them, and two defects of one premise at once, so the
+  # order of its checks shows independent of the seed. Then a quarantined
+  # object whose tree claims not_quarantine false: object_quarantine comes first.
   defp shape_proofs do
     snapshot = fixture("case_permit/snapshot.json")
     intent = fixture("case_permit/intent.json")
     permit = fixture("case_permit/proof_valid.json")
     index = Enum.find_index(permit["premises"], &(&1["kind"] == "condition"))
 
+    shapes =
+      for a <- @proof_shape_breaks,
+          b <- @proof_shape_breaks,
+          a <= b,
+          do: mutate({:both, a, b}, permit)
+
     broken = [
       [],
       "komki-proof/1",
-      permit |> Map.put("zusatz", true) |> Map.delete("intent_ref"),
-      %{permit | "conclusion" => 7, "rule" => 7},
+      update_in(permit, ["premises", Access.at(index)], &%{&1 | "kind" => 7, "name" => 7}),
       update_in(
         permit,
         ["premises", Access.at(index)],
@@ -1460,7 +1465,7 @@ defmodule KomkiPolicy.LeanSpecTest do
 
     quarantined = put_in(snapshot, ["object", "classification"], "quarantine")
 
-    for(proof <- broken, do: {snapshot, intent, proof}) ++
+    for(proof <- broken ++ shapes, do: {snapshot, intent, proof}) ++
       [{quarantined, intent, put_named(permit, "not_quarantine", "value", false)}]
   end
 
@@ -2833,12 +2838,9 @@ defmodule KomkiPolicy.LeanSpecTest do
          StreamData.member_of(["snapshot_ref", "registry_ref", "intent_ref"]),
          StreamData.constant("fremd")}
       ),
-      # The proof's own shape (validate_proof/1): each error code once.
+      # The proof's own shape (validate_proof/1): each error code once. Their
+      # pairs run as fixed cases in shape_proofs/0.
       StreamData.member_of(@proof_shape_breaks),
-      # Two shape errors at once, so the order of the shape checks shows.
-      StreamData.member_of(
-        for a <- @proof_shape_breaks, b <- @proof_shape_breaks, a < b, do: {:both, a, b}
-      ),
       StreamData.tuple(
         {StreamData.constant(:put), index,
          StreamData.member_of(~w(kind name value binding fact expression)),
