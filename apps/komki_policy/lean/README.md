@@ -372,9 +372,10 @@ Ausgabe- und Übergaberegeln) prüft der Differenztest direkt gegen
   der Prüfungen (bewiesen ist nur: Ausgabe-Voraussetzung vor Beweisbaum,
   `verifyCase_outputError`) und dass die JSON-Ausgabe der Elixir-Ausgabe
   gleicht; das hält der Differenztest. Für die Engine samt `cli.ex` ist
-  das gemessen, je an allen Paaren benachbarter Klauseln: 131 in
-  `with`-Ketten, 22 `cond`-Zweige, 192 Funktionsköpfe und 127 Arme von
-  `case` und `with … else`. Der Differenztest fängt jede Vertauschung, die
+  das gemessen, an allen Paaren benachbarter Klauseln: 133 Paare in
+  `with`-Ketten, 22 Paare von `cond`-Zweigen, 190 Paare von Köpfen
+  derselben Funktion und 128 Paare von Armen in `case` und `with … else`.
+  Der Differenztest fängt jede Vertauschung, die
   das Verhalten ändert, manche über eine Annahme des Tests, etwa dass eine
   Fixture-Registry kompiliert (#686). Ausgenommen sind die Usage-Fehler
   der CLI, die er nicht erzeugt; die eine Vertauschung dort (`unknown
@@ -385,6 +386,8 @@ Ausgabe- und Übergaberegeln) prüft der Differenztest direkt gegen
     genau einen Schlüssel, ein Freigabefenster `valid_from <= valid_until`,
     und jede Bindung des Prüflabels steht in der Registry.
   - Beide Zweige liefern dasselbe.
+  - Ein Zweig ist im Aufrufkontext unerreichbar, oder sein Ergebnis liest
+    niemand.
   - Sie unterscheiden sich nur im Detailtext eines Fehlers, den der
     Differenztest nicht vergleicht.
 
