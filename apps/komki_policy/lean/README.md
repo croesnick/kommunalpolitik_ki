@@ -1,10 +1,16 @@
 # Formales Modell von `verify` in Lean
 
-In diesem Verzeichnis bilden wir `verify` aus `komki_policy` in Lean 4 nach und beweisen für dieses Modell, dass es nur Entscheidungen annimmt, die aus den Regeln folgen. Für den Elixir-Code gilt der Beweis nicht; was das Modell für ihn bringt, steht am Ende dieser Einleitung. Lean 4 ist eine Programmiersprache, in der man Sätze über die eigenen Funktionen beweist und maschinell prüfen lässt. Wir verwenden es nur in der Entwicklung und in der CI; wer komki benutzt, braucht kein Lean.
+In diesem Verzeichnis bilden wir `verify` aus `komki_policy` in Lean 4 nach und beweisen für dieses Modell, dass es nur Entscheidungen annimmt, die aus den Regeln folgen. Für den Elixir-Code gilt der Beweis nicht. Was das Modell für ihn bringt, steht am Ende dieser Einleitung. Lean 4 ist eine Programmiersprache, in der man Sätze über die eigenen Funktionen beweist und maschinell prüfen lässt. Wir verwenden es nur in der Entwicklung und in der CI. Wer komki benutzt, braucht kein Lean.
 
-`komki_policy` entscheidet, ob eine Operation erlaubt ist, etwa ob ein Dokument in einen Arbeitsraum aufgenommen werden darf. Die Entscheidung trifft `derive`; ihr Ergebnis ist `permit` („erlaubt“), `deny` („verboten“) oder `indeterminate` („Fakten fehlen“). Bei `permit` legt `derive` einen Beweisbaum bei, also die Begründung. `verify` prüft diese Begründung unabhängig nach; wie die beiden zusammenarbeiten, zeigt der Abschnitt [Wie `derive` und `verify` zusammenarbeiten](#wie-derive-und-verify-zusammenarbeiten) an einem Beispiel. Ein manipulierter Baum soll so kein `permit` durchsetzen können, das die Regeln nicht hergeben. Das gilt aber nur, wenn `verify` selbst richtig prüft.
+`komki_policy` entscheidet, ob eine Operation erlaubt ist, etwa ob ein Dokument in einen Arbeitsraum aufgenommen werden darf. Die Entscheidung trifft `derive`. Ihr Ergebnis ist `permit` („erlaubt“), `deny` („verboten“) oder `indeterminate` („Fakten fehlen“). Bei `permit` legt `derive` einen Beweisbaum bei, also die Begründung. `verify` prüft diese Begründung unabhängig nach (ein Beispiel steht unter [Wie `derive` und `verify` zusammenarbeiten](#wie-derive-und-verify-zusammenarbeiten)). Ein manipulierter Baum soll so kein `permit` durchsetzen können, das die Regeln nicht hergeben. Das gilt aber nur, wenn `verify` selbst richtig prüft.
 
-Um das zu beweisen, bilden wir in Lean dreierlei nach: die Eingaben, `verify` selbst Schritt für Schritt und die Regeln, die festlegen, wann eine Entscheidung ableitbar ist. Eingaben sind die Registry mit den Regeln, der Snapshot mit den Fakten, der Intent mit der Anfrage und der Beweisbaum; die Regeln stehen in RFC 0003 und CONTRACT.md. Für dieses Modell beweisen wir: Nimmt `verify` einen Beweisbaum an, dann folgt die behauptete Entscheidung tatsächlich aus Registry und Snapshot. Bisher gilt das nur für den Regelzweig `admit`, die Aufnahme in einen Arbeitsraum; die Zweige `emit`, `store` und `transfer` folgen in #625. `derive` bilden wir nicht nach.
+Um das zu beweisen, bilden wir in Lean dreierlei nach:
+
+1. die Eingaben: die Registry mit den Regeln, den Snapshot mit den Fakten, den Intent mit der Anfrage und den Beweisbaum,
+2. `verify` selbst, Schritt für Schritt,
+3. die Regeln aus RFC 0003 und CONTRACT.md, die festlegen, wann eine Entscheidung ableitbar ist.
+
+Für dieses Modell beweisen wir: Nimmt `verify` einen Beweisbaum an, dann folgt die behauptete Entscheidung tatsächlich aus Registry und Snapshot. Bisher gilt das nur für den Regelzweig `admit`, die Aufnahme in einen Arbeitsraum. Die Zweige `emit`, `store` und `transfer` folgen in #625. `derive` bilden wir nicht nach.
 
 Der Gewinn gegenüber Tests: Ein Test mit Beispielbäumen findet nur Fälle, an die jemand gedacht hat. So nahm `verify` drei Arten manipulierter Bäume an, bis ein Audit sie fand (#477, #479, #480). Der Beweis gilt dagegen für jeden Baum, solange die Voraussetzungen des Modells erfüllt sind.
 
@@ -20,7 +26,7 @@ Ein Beispiel: Der Agent pi ruft ein Werkzeug auf, das Dokument X liest. Damit de
 
 ### `derive` entscheidet
 
-`derive` arbeitet eine feste Liste von Prämissen ab (CONTRACT.md § 4.3), unter anderem: X ist nicht in Quarantäne, W ist gültig, die Rechte bestehen, die Labels von X passen zu W, und wer W beobachten kann, darf die Daten sehen. Sind alle Prämissen erfüllt, lautet das Ergebnis `permit`. Ist eine verletzt, lautet es `deny`; fehlt ein Fakt, `indeterminate`. Bei `permit` legt `derive` einen **Beweisbaum** bei, also die Begründung: jede Prämisse mit ihrem Wert, etwa „Recht zur Operation: wahr“. Nur ein `permit` durch eine [Aktions- oder Offenlegungsfreigabe](../../../GLOSSARY.md#aktionsfreigabe-und-offenlegungsfreigabe), eine ausdrückliche Freigabe für genau diesen Aufruf, trägt keinen Baum ([CONTRACT.md](../CONTRACT.md) § 2.4, § 4.9).
+`derive` arbeitet eine feste Liste von Prämissen ab (CONTRACT.md § 4.3), unter anderem: X ist nicht in Quarantäne, W ist gültig, die Rechte bestehen, die Labels von X passen zu W, und wer W beobachten kann, darf die Daten sehen. Sind alle Prämissen erfüllt, lautet das Ergebnis `permit`. Ist eine verletzt, lautet es `deny`. Fehlt ein Fakt, lautet es `indeterminate`. Bei `permit` legt `derive` einen **Beweisbaum** bei, also die Begründung: jede Prämisse mit ihrem Wert, etwa „Recht zur Operation: wahr“. Nur ein `permit` durch eine [Aktions- oder Offenlegungsfreigabe](../../../GLOSSARY.md#aktionsfreigabe-und-offenlegungsfreigabe), eine ausdrückliche Freigabe für genau diesen Aufruf, trägt keinen Baum ([CONTRACT.md](../CONTRACT.md) § 2.4, § 4.9).
 
 ### `verify` prüft die Begründung nach
 
@@ -30,7 +36,7 @@ Als Blackboxes betrachtet, haben beide diese Ein- und Ausgaben:
 
 | Funktion | Eingabe | Ausgabe |
 |---|---|---|
-| `derive` | Registry, Snapshot, Intent | `permit` mit Beweisbaum, `deny` oder `indeterminate`; die beiden letzten mit einem [Remedy-Plan](../../../GLOSSARY.md#remedy-plan), der sagt, wie man zu einem `permit` kommt |
+| `derive` | Registry, Snapshot, Intent | `permit` mit Beweisbaum, `deny` oder `indeterminate`. Die beiden letzten bringen einen [Remedy-Plan](../../../GLOSSARY.md#remedy-plan) mit, der sagt, wie man zu einem `permit` kommt |
 | `verify` | Registry, Snapshot, Intent und Beweisbaum | `valid` oder `invalid` mit Befunden |
 
 ### Wer die beiden aufruft
@@ -48,17 +54,17 @@ flowchart TD
   V -->|"invalid, oder das Ergebnis ist nicht X"| R["Inhalt zurückgehalten;<br/>pi sieht ihn nie"]
 ```
 
-Den Beweisbaum reicht der Vermittler also selbst von `derive` an `verify` weiter. Jeden Ablauf hält er im [Audit-Journal](../../../GLOSSARY.md#audit-journal) fest, bei `permit` zusätzlich schon bevor der Connector X holt. Ruft pi einen [Connector](../../../GLOSSARY.md#connector) auf, etwa für eine RIS-Abfrage oder eine Websuche, läuft es ebenso (Modul `ConnectorGate`), nur mit bis zu drei Entscheidungen hintereinander; `verify` prüft dort die Aufnahme des Ergebnisses. Von Hand lässt sich `verify` über die Kommandozeile `komki-policy verify` aufrufen (siehe [README von komki_policy](../README.md)).
+Den Beweisbaum reicht der Vermittler also selbst von `derive` an `verify` weiter. Jeden Ablauf hält er im [Audit-Journal](../../../GLOSSARY.md#audit-journal) fest, bei `permit` zusätzlich schon bevor der Connector X holt. Ruft pi einen [Connector](../../../GLOSSARY.md#connector) auf, etwa für eine RIS-Abfrage oder eine Websuche, läuft es ebenso (Modul `ConnectorGate`), nur mit bis zu drei Entscheidungen hintereinander. Dort prüft `verify` die Aufnahme des Ergebnisses. Von Hand lässt sich `verify` über die Kommandozeile `komki-policy verify` aufrufen (siehe [README von komki_policy](../README.md)).
 
 ### Warum zwei Schritte
 
-Eine Begründung kann falsch sein: durch einen Fehler in `derive` oder weil jemand einen Baum eigens baut, um `verify` zu täuschen. Genau das hat das Audit getan. In einem seiner Bäume verwies die Prämisse `has_operation_right` auf den Fakt `has_object_access_right`, der wahr war; dass das Recht zur Operation fehlte, fiel `verify` damals nicht auf (#479). Deshalb ist `verify` unabhängig von `derive` gebaut: „Der Prüfer ruft `derive` niemals auf und glaubt kein `permit`“ (CONTRACT.md § 5). Das erinnert an redundante Rechner im Flugzeug, unterscheidet sich aber in einem Punkt: `verify` rechnet die Entscheidung nicht ein zweites Mal aus. Es prüft nur die vorgelegte Begründung, Schritt für Schritt, so wie man in einer Klassenarbeit den Rechenweg nachprüft, statt die Aufgabe neu zu lösen. Prüfen ist einfacher als Lösen, deshalb kann `verify` klein und überschaubar bleiben. Lean arbeitet nach demselben Prinzip: Ein kleiner Kern prüft jeden Beweis (siehe [Was Lean ist](#was-lean-ist)). Diesen Prüfer bilden wir in Lean nach; das Modell verwirft auch den Baum aus #479.
+Eine Begründung kann falsch sein: durch einen Fehler in `derive` oder weil jemand einen Baum eigens baut, um `verify` zu täuschen. Genau das hat das Audit getan. In einem seiner Bäume verwies die Prämisse `has_operation_right` auf den Fakt `has_object_access_right`, der wahr war. Dass das Recht zur Operation fehlte, fiel `verify` damals nicht auf (#479). Deshalb ist `verify` unabhängig von `derive` gebaut: „Der Prüfer ruft `derive` niemals auf und glaubt kein `permit`“ (CONTRACT.md § 5). Das erinnert an redundante Rechner im Flugzeug, unterscheidet sich aber in einem Punkt: `verify` rechnet die Entscheidung nicht ein zweites Mal aus. Es prüft nur die vorgelegte Begründung, Schritt für Schritt, so wie man in einer Klassenarbeit den Rechenweg nachprüft, statt die Aufgabe neu zu lösen. Prüfen ist einfacher als Lösen, deshalb kann `verify` klein und überschaubar bleiben. Lean arbeitet nach demselben Prinzip: Ein kleiner Kern prüft jeden Beweis (siehe [Was Lean ist](#was-lean-ist)). Diesen Prüfer bilden wir in Lean nach. Das Modell verwirft auch den Baum aus #479.
 
 ## Was Lean ist
 
 Lean ist eine funktionale Programmiersprache und zugleich ein Beweisassistent. Wir schreiben darin Funktionen und Sätze über diese Funktionen, etwa „liefert `verify` `valid`, dann ist `admit` ableitbar“. Aus dem Beweis, den wir schreiben, erzeugt Lean einen formalen Beweisterm, eine maschinell prüfbare Fassung des Beweises, und den prüft der Lean-Kernel. Vertrauen müssen wir nur diesem kleinen, bewusst einfach gehaltenen Programmteil, nicht dem Beweistext.
 
-Zwei Wege, einen Satz ohne Beweis durchzubringen, schließen wir aus. Das Schlüsselwort `sorry` steht anstelle eines Beweises, ähnlich einem TODO; Lean nimmt den Satz dann hin und warnt nur. Unser Build behandelt jede Warnung als Fehler, lokal wie in der CI, ein `sorry` lässt ihn also scheitern. Mit `axiom` lässt sich eine beliebige Aussage als wahr annehmen, und der Build warnt dabei nicht. Dagegen prüft `check-axioms.sh`, dass die Hauptsätze, also die Sätze unter [Was bewiesen ist](#was-bewiesen-ist), nur auf Leans Standardaxiomen beruhen; was das genau abdeckt, steht unter [CI](#ci).
+Zwei Wege, einen Satz ohne Beweis durchzubringen, schließen wir aus. Das Schlüsselwort `sorry` steht anstelle eines Beweises, ähnlich einem TODO. Lean nimmt den Satz dann hin und warnt nur. Unser Build behandelt jede Warnung als Fehler, lokal wie in der CI, ein `sorry` lässt ihn also scheitern. Mit `axiom` lässt sich eine beliebige Aussage als wahr annehmen, und der Build warnt dabei nicht. Dagegen prüft `check-axioms.sh`, dass die Hauptsätze, also die Sätze unter [Was bewiesen ist](#was-bewiesen-ist), nur auf Leans Standardaxiomen beruhen. Was das genau abdeckt, steht unter [CI](#ci).
 
 ## Was modelliert ist
 
@@ -84,11 +90,11 @@ Sätze und Kommentare verwenden die Schreibweise aus [RFC 0003](../../../docs/rf
 | Zeichen | Bedeutung |
 |---|---|
 | Γ | der geltende Regelstand: Bindungen, Beobachter und Umgebungen, wie die Registry sie enthält |
-| λ(x) | das Label des Objekts x, also die Bindungen, unter denen x steht; eine Bindung ist eine Regel, die zulässige Empfänger (`readers`) und Bedingungen nennt |
-| B_W | die Bindungen des Arbeitsraums W; ein Objekt darf nur hinein, wenn sein Label darin liegt |
+| λ(x) | das Label des Objekts x, also die Bindungen, unter denen x steht. Eine Bindung ist eine Regel, die zulässige Empfänger (`readers`) und Bedingungen nennt |
+| B_W | die Bindungen des Arbeitsraums W. Ein Objekt darf nur hinein, wenn sein Label darin liegt |
 | R_Γ(L) | der Empfängerkreis des Labels L: wer Daten erhalten darf, die unter allen Bindungen in L stehen, also die Schnittmenge der zulässigen Empfänger dieser Bindungen |
-| 𝒪 | alle Beobachter, die die Registry kennt; zugleich der Empfängerkreis des leeren Labels |
-| ρ_Γ(c) | die Beobachter einer Verarbeitung c, also wer sie mitbekommen kann; bei `admit` die Beobachter der [Umgebung](../../../GLOSSARY.md#betreiber--und-laufzeitumgebung), in der der Raum läuft, etwa Betreiber, Logs und Backups |
+| 𝒪 | alle Beobachter, die die Registry kennt, zugleich der Empfängerkreis des leeren Labels |
+| ρ_Γ(c) | die Beobachter einer Verarbeitung c, also wer sie mitbekommen kann. Bei `admit` sind das die Beobachter der [Umgebung](../../../GLOSSARY.md#betreiber--und-laufzeitumgebung), in der der Raum läuft, etwa Betreiber, Logs und Backups |
 | Erlaubt_Γ(c, L) | die Verarbeitung c ist unter allen Bindungen in L erlaubt: Die Basis stimmt (bei `admit`: Objekt nicht in [Quarantäne](../../../GLOSSARY.md#quarantäne), Raum gültig, die [Basisfakten](../CONTRACT.md#42-basisfakten-durch-den-vertrag-festgelegt) wie das Recht zur Operation wahr, Umgebung bekannt), ρ_Γ(c) ⊆ R_Γ(L), und die Bedingung jeder Bindung ist erfüllt (R.5.2) |
 
 ## Was bewiesen ist
@@ -99,15 +105,15 @@ Die ersten beiden Sätze betreffen `verify`, gemeint ist hier das Modell in `Kom
 
 Liefert `verify` für einen Baum `valid`, dann ist `admit` allein aus Registry und Snapshot ableitbar, im Sinne von CONTRACT.md § 4.3. Was der Baum behauptet, spielt dafür keine Rolle.
 
-Der Satz setzt eine Registry voraus, wie `Registry.compile/1` sie liefert; im Modell heißt diese Voraussetzung `Registry.WellFormed`: Alle zulässigen Empfänger einer Bindung stehen auch in 𝒪. `Registry.compile/1` setzt das durch und lehnt eine Registry mit unbekanntem Empfänger ab (`unknown_observer`).
+Der Satz setzt eine Registry voraus, wie `Registry.compile/1` sie liefert. Im Modell heißt diese Voraussetzung `Registry.WellFormed`: Alle zulässigen Empfänger einer Bindung stehen auch in 𝒪. `Registry.compile/1` setzt das durch und lehnt eine Registry mit unbekanntem Empfänger ab (`unknown_observer`).
 
 ### Daraus folgt die Aufnahmeregel des RFC (`verify_sound_rfc`)
 
-Aus `verify_sound` folgt die Aufnahmeregel aus RFC 0003 R.5.4: Das Label des Objekts liegt in den Bindungen des Raums (λ(x) ⊆ B_W), und die Aufnahme ist unter allen Raumbindungen erlaubt. Damit verbinden wir CONTRACT.md § 4.3 mit der Formel des RFC; den Zwischenschritt leistet `admitDerivable_permitted`.
+Aus `verify_sound` folgt die Aufnahmeregel aus RFC 0003 R.5.4: Das Label des Objekts liegt in den Bindungen des Raums (λ(x) ⊆ B_W), und die Aufnahme ist unter allen Raumbindungen erlaubt. Damit verbinden wir CONTRACT.md § 4.3 mit der Formel des RFC. Den Zwischenschritt leistet `admitDerivable_permitted`.
 
 ### Neue Fakten ändern kein bekanntes Ergebnis (`eval_mono`)
 
-Der Auswerter für Bedingungen kennt drei Ergebnisse: wahr, falsch und unbekannt. Unbekannt heißt, dass ein benötigter Fakt im Snapshot fehlt. Kommen Fakten hinzu, kann aus „unbekannt“ noch wahr oder falsch werden; ein bekanntes Ergebnis bleibt, wie es ist (R.5.2, CONTRACT.md § 3). Für ein `permit` heißt das: Eine Bedingung, die schon mit unvollständigen Fakten wahr ist, bleibt wahr, welche Fakten auch hinzukommen.
+Der Auswerter für Bedingungen kennt drei Ergebnisse: wahr, falsch und unbekannt. Unbekannt heißt, dass ein benötigter Fakt im Snapshot fehlt. Kommen Fakten hinzu, kann aus „unbekannt“ noch wahr oder falsch werden. Ein bekanntes Ergebnis bleibt, wie es ist (R.5.2, CONTRACT.md § 3). Für ein `permit` heißt das: Eine Bedingung, die schon mit unvollständigen Fakten wahr ist, bleibt wahr, welche Fakten auch hinzukommen.
 
 ### Mehr Bindungen, kein größerer Empfängerkreis (`recipients_antitone`, `permitted_antitone`)
 
@@ -119,7 +125,7 @@ Daraus folgt `permitted_antitone`: Ist eine Verarbeitung unter einem Label erlau
 
 Gehört ein Beobachter nicht zum Empfängerkreis von λ(x), erlauben die Regeln keine Verarbeitung, die er mitbekommt, weder von x noch von Daten, die aus x hervorgehen. Das gilt, solange keine Lockerung Bindungen entfernt (Kern von A.3). Ein Beispiel: Steht x unter einer Bindung, die nur Alice als Empfängerin nennt, ist keine Verarbeitung erlaubt, die Bob mitbekommt, auch nicht die einer Zusammenfassung von x. Eine Lockerung ist der einzige vorgesehene Weg, Bindungen zu entfernen: Sie erzeugt aus einer Ausgabe eine neue mit weniger Bindungen und braucht eine Offenlegungsfreigabe, eine Freigabe, die Ausgabeart und Ziellabel der Lockerung nennt ([Glossar](../../../GLOSSARY.md#lockerung-und-lockerungsbefugnis)).
 
-Die Verarbeitungsschritte modellieren wir dabei nur über ihre Wirkung auf Labels. Wird x in einen Raum W aufgenommen und erzeugt W eine Ausgabe y, trägt y mindestens die Bindungen des Raums (λ(x) ⊆ B_W ⊆ λ(y)); Speichern und Übergabe entfernen keine Bindung. Eine Lockerung kommt im Modell bewusst nicht vor. Der Satz zeigt also, dass die Regeln des RFC keinen verbotenen Empfänger zulassen, nicht aber, dass komkis Operationen diese Regeln einhalten. Für das Modell von `verify` deckt `verify_sound_rfc` einen Teil davon ab: Es nimmt nur Bäume an, die die Aufnahmeregel erfüllen. Ob `verify.ex` ebenso urteilt, prüft der Differenztest.
+Die Verarbeitungsschritte modellieren wir dabei nur über ihre Wirkung auf Labels. Wird x in einen Raum W aufgenommen und erzeugt W eine Ausgabe y, trägt y mindestens die Bindungen des Raums (λ(x) ⊆ B_W ⊆ λ(y)). Speichern und Übergabe entfernen keine Bindung. Eine Lockerung kommt im Modell bewusst nicht vor. Der Satz zeigt also, dass die Regeln des RFC keinen verbotenen Empfänger zulassen, nicht aber, dass komkis Operationen diese Regeln einhalten. Für das Modell von `verify` deckt `verify_sound_rfc` einen Teil davon ab: Es nimmt nur Bäume an, die die Aufnahmeregel erfüllen. Ob `verify.ex` ebenso urteilt, prüft der Differenztest.
 
 ## Was nicht bewiesen ist
 
@@ -148,7 +154,7 @@ flowchart LR
 ```
 
 1. Ob das Modell RFC 0003 und CONTRACT.md richtig wiedergibt, lässt sich nicht beweisen. Das prüft das Review.
-2. Die Beweise prüft der Lean-Kernel; was die CI dazu verlangt, steht unter [CI](#ci).
+2. Die Beweise prüft der Lean-Kernel. Was die CI dazu verlangt, steht unter [CI](#ci).
 3. Den Vergleich mit `verify.ex` leistet der [Differenztest](#differenztest).
 4. Änderungen am Elixir-Code meldet `SYNC.sha256` (siehe [Wenn sich der Elixir-Code ändert](#wenn-sich-der-elixir-code-ändert)).
 
@@ -156,7 +162,7 @@ flowchart LR
 
 Der Differenztest scheitert, sobald `verify.ex` und das Modell, das als Programm `komki-spec` läuft, auch nur einen Fall verschieden beurteilen. Am schwersten wiegt die Abweichung „Elixir `valid`, Lean `invalid`“: Dann nimmt `verify.ex` einen Baum an, den das Modell verwirft. Das Modell nimmt nachweislich nur Bäume an, zu denen `admit` ableitbar ist. Verwirft es einen Baum, den `verify.ex` annimmt, lässt `verify.ex` womöglich einen Baum durch, der nicht aus den Regeln folgt, wie bei den Bäumen aus dem Audit.
 
-Weil das Modell `verify.ex` Schritt für Schritt nachbildet, können beide denselben Fehler haben, und den findet ein Differenztest nie. Dass beide einen Baum annehmen, zu dem `admit` nicht ableitbar ist, schließt der Beweis aus, solange das Modell RFC 0003 und CONTRACT.md treu wiedergibt und `Bridge.lean` die Eingaben richtig einliest. Verwerfen dagegen beide einen Baum, den `derive` korrekt abgeleitet hat, bleibt der gemeinsame Fehler unentdeckt; ihn finden weder Test noch Beweis (siehe „Nur eine Richtung“ unter [Was nicht bewiesen ist](#was-nicht-bewiesen-ist)).
+Weil das Modell `verify.ex` Schritt für Schritt nachbildet, können beide denselben Fehler haben, und den findet ein Differenztest nie. Dass beide einen Baum annehmen, zu dem `admit` nicht ableitbar ist, schließt der Beweis aus, solange das Modell RFC 0003 und CONTRACT.md treu wiedergibt und `Bridge.lean` die Eingaben richtig einliest. Verwerfen dagegen beide einen Baum, den `derive` korrekt abgeleitet hat, bleibt der gemeinsame Fehler unentdeckt. Ihn finden weder Test noch Beweis (siehe „Nur eine Richtung“ unter [Was nicht bewiesen ist](#was-nicht-bewiesen-ist)).
 
 Die Fälle stammen aus zwei Quellen. Die erste sind die Beispieldaten unter `priv/fixtures` und die manipulierten Bäume aus dem Audit, fünf Bäume dreier Arten. Die zweite sind 8 000 zufällig erzeugte Szenarien aus je einer Registry und zwei Snapshots. Zu jedem Szenario leitet `derive` bis zu drei Bäume ab:
 
@@ -173,13 +179,13 @@ Ohne die Abwandlungen gäbe es zu wenige `permit`-Bäume. Jeden Baum prüfen wir
 
 Prüfen wir einen Baum aus den Abwandlungen gegen den ersten Snapshot und die ursprüngliche Registry, stützt er sich auf Fakten oder `admit`-Regeln, die es dort nicht gibt. Er gleicht dann den manipulierten Bäumen aus dem Audit.
 
-Verglichen werden nur Fälle, in denen Elixir ein Urteil fällt. Lehnt Elixir die Eingabe als fehlerhaft ab, lassen wir den Fall weg, weil das Modell geprüfte Eingaben voraussetzt. Mit dem festen Seed entstehen aus den erzeugten Szenarien rund 13 700 Fälle, weniger als 8 000 × 3 × 4, weil `derive` nicht in jedem Szenario drei Bäume liefert und nicht jeder Baum alle vier Fälle hat. Rund 1 700 davon lehnt Elixir ab, rund 12 000 werden verglichen. Der Test verlangt darunter mindestens 600 `valid` und 7 000 `invalid`, damit beide Urteile oft genug verglichen werden; für Beispieldaten und Audit-Bäume gelten eigene Mindestzahlen (2 `valid`, 100 `invalid`).
+Verglichen werden nur Fälle, in denen Elixir ein Urteil fällt. Lehnt Elixir die Eingabe als fehlerhaft ab, lassen wir den Fall weg, weil das Modell geprüfte Eingaben voraussetzt. Mit dem festen Seed entstehen aus den erzeugten Szenarien rund 13 700 Fälle, weniger als 8 000 × 3 × 4, weil `derive` nicht in jedem Szenario drei Bäume liefert und nicht jeder Baum alle vier Fälle hat. Rund 1 700 davon lehnt Elixir ab, rund 12 000 werden verglichen. Der Test verlangt darunter mindestens 600 `valid` und 7 000 `invalid`, damit beide Urteile oft genug verglichen werden. Für Beispieldaten und Audit-Bäume gelten eigene Mindestzahlen (2 `valid`, 100 `invalid`).
 
 Dass der Test Fehler findet, haben wir an älteren Ständen nachgewiesen. Gegen `verify.ex` vor den Audit-Fixes (Commit `ed7c4574^`) findet er unter den Beispieldaten und Audit-Bäumen alle drei Arten manipulierter Bäume wieder. Unter den erzeugten Bäumen findet er mit dem festen Seed manipulierte Bäume wie in #479 und #480, aber keinen wie in #477. Vor #626 fand er außerdem eine bis dahin unbekannte Abweichung: `verify.ex` hatte im Baum `3.0` akzeptiert, wo die Registry `3` enthält. Seitdem verwirft `verify.ex` einen solchen Baum mit `expression_mismatch`, weil CONTRACT.md § 5 verlangt, dass der Ausdruck im Baum exakt dem aus der Registry entspricht.
 
 ## Ausführen
 
-Lokal laufen dieselben Prüfungen wie in der CI. Einmalig elan installieren, die Versionsverwaltung von Lean; mit Lean kommt `lake`, das Build-Werkzeug von Lean, vergleichbar mit `mix`. Wie die Installation geht und welche Umgebung jede neue Shell vor `lake` braucht, steht in [docs/prerequisites.md](../../../docs/prerequisites.md#lean-4-und-elan). Danach:
+Lokal laufen dieselben Prüfungen wie in der CI. Einmalig elan installieren, die Versionsverwaltung von Lean. Mit Lean kommt `lake`, das Build-Werkzeug von Lean, vergleichbar mit `mix`. Wie die Installation geht und welche Umgebung jede neue Shell vor `lake` braucht, steht in [docs/prerequisites.md](../../../docs/prerequisites.md#lean-4-und-elan). Danach:
 
 1. Im Verzeichnis `apps/komki_policy/lean` das Modell bauen und die Beweise prüfen:
 
@@ -198,23 +204,23 @@ Lokal laufen dieselben Prüfungen wie in der CI. Einmalig elan installieren, die
 
    Die Mindestzahlen von 600 `valid` und 7 000 `invalid` gelten unabhängig von `KOMKI_SPEC_RUNS`. Mit 500 Szenarien etwa entstehen nur 59 `valid`, und der Test scheitert.
 
-3. Meldet der Differenztest Abweichungen, die Fälle einzeln prüfen. Der Test schreibt sie als JSONL-Datei ins Temp-Verzeichnis; die Fehlermeldung nennt den Pfad und für die ersten fünf Fälle beide Urteile. Die Datei im Verzeichnis `apps/komki_policy/lean` an `komki-spec` übergeben:
+3. Meldet der Differenztest Abweichungen, die Fälle einzeln prüfen. Der Test schreibt sie als JSONL-Datei ins Temp-Verzeichnis. Die Fehlermeldung nennt den Pfad und für die ersten fünf Fälle beide Urteile. Die Datei im Verzeichnis `apps/komki_policy/lean` an `komki-spec` übergeben:
 
    ```bash
    .lake/build/bin/komki-spec verify-batch <datei>
    ```
 
-   Das Programm gibt je Fall eine Zeile aus: `<id> valid`, `<id> invalid` oder `<id> out_of_scope`, bei einer Eingabe, die das Modell nicht einlesen kann, `<id> error <grund>`; eine Zeile, die kein JSON ist, als `? error <grund>`. `<id>` ist die Fallnummer aus der Fehlermeldung. Die Datei enthält alle abweichenden Fälle, aber nur ihre Eingaben. Das Urteil von `verify.ex` zu einem Fall liefert das Escript `komki-policy verify` (siehe [README von komki_policy](../README.md)), dem man die Felder `registry`, `snapshot`, `intent` und `proof` der Zeile als Dateien übergibt. Eine Abweichung „Elixir `valid`, Lean `invalid`“ ist ein möglicher Sicherheitsbefund und gehört mit ihrer Zeile in ein Ticket.
+   Das Programm gibt je Fall eine Zeile aus: `<id> valid`, `<id> invalid` oder `<id> out_of_scope`, bei einer Eingabe, die das Modell nicht einlesen kann, `<id> error <grund>`. Eine Zeile, die kein JSON ist, erscheint als `? error <grund>`. `<id>` ist die Fallnummer aus der Fehlermeldung. Die Datei enthält alle abweichenden Fälle, aber nur ihre Eingaben. Das Urteil von `verify.ex` zu einem Fall liefert das Escript `komki-policy verify` (siehe [README von komki_policy](../README.md)), dem man die Felder `registry`, `snapshot`, `intent` und `proof` der Zeile als Dateien übergibt. Eine Abweichung „Elixir `valid`, Lean `invalid`“ ist ein möglicher Sicherheitsbefund und gehört mit ihrer Zeile in ein Ticket.
 
 ## CI
 
 Der Workflow `Lean` (`.github/workflows/lean.yml`) läuft bei Änderungen unter `apps/komki_policy/`, an `apps/workspace.lock` und `.tool-versions` sowie am Workflow selbst:
 
 1. `lake build` prüft alle Beweise, mit denselben Einstellungen wie lokal.
-2. `./check-axioms.sh` zeigt für jeden Hauptsatz aus [Was bewiesen ist](#was-bewiesen-ist), auf welchen Axiomen er beruht. Zugelassen sind nur Leans drei Standardaxiome, auf denen auch die Standardbibliothek aufbaut: `propext`, `Quot.sound` und `Classical.choice`. Ein `sorry` erscheint dort als `sorryAx`, ein eigenes `axiom` unter seinem Namen. Beides macht den Schritt rot, ebenso ein Hauptsatz, der in der Ausgabe fehlt. Ein eigenes `axiom`, auf dem kein Hauptsatz beruht, fällt hier nicht auf; es stützt dann aber auch keinen der Sätze. Wie ein neuer Hauptsatz in diese Prüfung kommt, steht unter [Wenn ein Hauptsatz dazukommt](#wenn-ein-hauptsatz-dazukommt).
+2. `./check-axioms.sh` zeigt für jeden Hauptsatz aus [Was bewiesen ist](#was-bewiesen-ist), auf welchen Axiomen er beruht. Zugelassen sind nur Leans drei Standardaxiome, auf denen auch die Standardbibliothek aufbaut: `propext`, `Quot.sound` und `Classical.choice`. Ein `sorry` erscheint dort als `sorryAx`, ein eigenes `axiom` unter seinem Namen. Beides macht den Schritt rot, ebenso ein Hauptsatz, der in der Ausgabe fehlt. Ein eigenes `axiom`, auf dem kein Hauptsatz beruht, fällt hier nicht auf. Es stützt dann aber auch keinen der Sätze. Wie ein neuer Hauptsatz in diese Prüfung kommt, steht unter [Wenn ein Hauptsatz dazukommt](#wenn-ein-hauptsatz-dazukommt).
 3. `mix test --only lean_spec` führt den Differenztest aus.
 
-Die Prüfsummen in `SYNC.sha256` prüft der reguläre `mix test` im Workflow `CI`; dafür braucht es kein Lean.
+Die Prüfsummen in `SYNC.sha256` prüft der reguläre `mix test` im Workflow `CI`. Dafür braucht es kein Lean.
 
 ## Wenn sich der Elixir-Code ändert
 
@@ -243,13 +249,13 @@ Wer eines dieser Module ändert:
 
 Ohne lokales Lean laufen die Schritte 2 und 3 im Workflow `Lean` des PR (siehe [docs/prerequisites.md](../../../docs/prerequisites.md#lean-4-und-elan)). Scheitert dort ein Beweis, nennt das Log Datei und Zeile. Wer ihn nicht selbst anpassen kann, erneuert die Prüfsummen nicht, damit `lean_sync_test.exs` rot bleibt, und hält im Ticket fest, welcher Beweis nach welcher Änderung scheitert.
 
-Zwei Module fehlen in der Liste. `derive.ex` braucht keine Prüfsumme: Seine festen Tabellen (Prämissen von `admit`, Regelzweige) gleicht ein Test in `lean_spec_test.exs` direkt mit `komki-spec constants` ab. Derselbe Test prüft, dass `Derive.checked_label/3` für `admit` die Bindungen des Raums (B_W) liefert, wie das Modell es annimmt. `validations.ex` enthält die Hilfsfunktionen, mit denen `registry.ex`, `context.ex` und `verify.ex` ihre Eingaben prüfen; es hat in diesem Stand keine Prüfsumme, und Änderungen dort meldet der reguläre `mix test` nicht. Soll es dazukommen, gehört es nach einem Abgleich mit dem Modell in die Tabelle oben und in den `shasum`-Befehl, hier und in der Fehlermeldung von `lean_sync_test.exs`.
+Zwei Module fehlen in der Liste. `derive.ex` braucht keine Prüfsumme: Seine festen Tabellen (Prämissen von `admit`, Regelzweige) gleicht ein Test in `lean_spec_test.exs` direkt mit `komki-spec constants` ab. Derselbe Test prüft, dass `Derive.checked_label/3` für `admit` die Bindungen des Raums (B_W) liefert, wie das Modell es annimmt. `validations.ex` enthält die Hilfsfunktionen, mit denen `registry.ex`, `context.ex` und `verify.ex` ihre Eingaben prüfen. Es hat in diesem Stand keine Prüfsumme, und Änderungen dort meldet der reguläre `mix test` nicht. Soll es dazukommen, gehört es nach einem Abgleich mit dem Modell in die Tabelle oben und in den `shasum`-Befehl, hier und in der Fehlermeldung von `lean_sync_test.exs`.
 
 ## Wenn ein Hauptsatz dazukommt
 
-Ein neuer Hauptsatz kommt erst in die Axiom-Prüfung, wenn `Axioms.lean` ihn ausgibt; vorher prüft die CI seine Axiome nicht, und nichts wird rot. Steht sein Name außerdem in `check-axioms.sh`, fällt er später nicht unbemerkt heraus:
+Ein neuer Hauptsatz kommt erst in die Axiom-Prüfung, wenn `Axioms.lean` ihn ausgibt. Vorher prüft die CI seine Axiome nicht, und nichts wird rot. Steht sein Name außerdem in `check-axioms.sh`, fällt er später nicht unbemerkt heraus:
 
-1. den Satz in `KomkiSpec/` beweisen und unter [Was bewiesen ist](#was-bewiesen-ist) in Worten beschreiben; liegt er in einer neuen Datei, diese in `KomkiSpec.lean` importieren,
+1. den Satz in `KomkiSpec/` beweisen und unter [Was bewiesen ist](#was-bewiesen-ist) in Worten beschreiben, bei einer neuen Datei diese in `KomkiSpec.lean` importieren,
 2. in `Axioms.lean` die Zeile `#print axioms <name>` ergänzen,
 3. den Namen in die Liste in `check-axioms.sh` eintragen,
 4. in `apps/komki_policy/lean` `lake build` und `./check-axioms.sh` laufen lassen.
