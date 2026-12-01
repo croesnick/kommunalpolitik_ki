@@ -32,6 +32,7 @@ Die Versuche in der Reihenfolge, in der sie liefen:
 | L-011 | Benchmark an der Lean-README aus PR #627 | 5,5, 4,5, 4,5; Testleser ab Runde 2 bei „Ziel erreicht“ | Endfassung ohne Bewertung; Schwelle und Blindheit der Bewerter offen |
 | L-012 | Unabhängige Prüfung des Verfahrens | 4 mittlere, 15 kleine Befunde; Rangfolge mit dem heutigen Bogen nur grob bestätigt | Skript prüft nur geänderte Zeilen und MDX, Vorlagen wie erprobt |
 | L-013 | Weitere Runden nach Freigabe | Prozessdokument 4 und 4,5; README 3,5, 3,5 und 4; Testleser der README dreimal bei „Ziel erreicht“ | Befunde eingearbeitet, nicht mehr bewertet; Lücke im Skript als #692 |
+| L-014 | Bewerter gegen ein Urteil der nutzenden Person | zwei README-Fassungen umgekehrt geordnet: 3,5 für die schwächere, 5 für die bessere | Anker für Gliederung und Kürze geschärft, Einordnungsfrage für den Testleser, Hinweise im Skript als #694 |
 
 ## L-001 Grundlage aus der Verständlichkeitsforschung
 
@@ -239,9 +240,47 @@ Die Versuche in der Reihenfolge, in der sie liefen:
 - **Erkenntnis:** Weitere Runden verbessern den Text, senken den Abstand aber nicht verlässlich. Jede Runde behebt die gefundenen Mängel, neue Bewerter finden neue, und jede Überarbeitung kann selbst Fehler einführen. Auch Bewerter übersehen Fehler über mehrere Runden und schreiben sie fort. Der Abstand schwankt um einen halben bis einen Punkt, also innerhalb der Streuung zweier Bewerter (L-011). Den größten Ertrag der späten Runden bringen die sachlichen Befunde der Bewerter, die Code und Tests lesen. Der Testleser trennt bei beiden Texten nicht mehr. Dass das Skript die Ersetzungen aus den Sweeps nicht prüft, fangen nur Bewerter auf; bei Kurztexten und Kommentaren fängt es niemand auf.
 - **Folge:** Die Befunde der jeweils letzten Runde sind eingearbeitet, aber nicht mehr bewertet: im Prozessdokument nach `0d465e03`, in der README in `dc557579`. Das Prozessdokument beschreibt jetzt genau, was das Skript aus der Sprachinventur liest. Für die Kontrollrunde gilt: Eine Frage, die der Testleser schon ohne Text richtig beantwortet, fällt aus der Wertung. Dass eine Subagent-Session Commit-Titel sieht, steht unter „Was die Prüfungen nicht leisten“. Die Lücke im Skript ist #692. Ob GLOSSARY.md „Fakt“ um die Bedeutung aus CONTRACT.md erweitert, entscheidet die nutzende Person.
 
+## L-014 Bewerter gegen ein Urteil der nutzenden Person
+
+- **Frage:** Ordnen die Bewerter zwei Fassungen so wie die nutzende Person? Das ist die Frage aus #691.
+- **Aufbau:** Zwei Fassungen der Lean-README aus PR #627.
+  - Fassung A (`dc557579`, 3 134 Wörter) beginnt beim Audit: „Ein Audit fand drei Arten manipulierter Beweisbäume, die `verify` als gültig angenommen hatte (#477, #479, #480).“ Die nutzende Person fragte dazu: „Warum startet die README mit einer Art Historie?“ Aus der Fassung verstand sie nicht, wie `derive`, `verify` und `permit` zusammenhängen.
+  - Fassung B (`c6f292a0`, 4 139 Wörter) beginnt beim Gegenstand und erklärt danach an einem Beispiel mit Blackbox-Tabelle und Ablaufdiagramm, wie `derive` und `verify` zusammenarbeiten. Sie entstand aus den Fragen der nutzenden Person. Deren Einleitung nannte sie in der Fassung `67fcaf38` „richtig gut vom Stil“. `c6f292a0` teilt darin nur einen Satz.
+
+  Je Fassung bewerteten zwei neue Bewerter (`opus`), jeder in einer frischen Session mit einer Kopie des Bewertungsbogens im Stand `42273149` und Leserecht auf Code und Belege. Keiner sah die andere Fassung oder das Urteil der nutzenden Person. Die Dateien hießen „fassung-a“ und „fassung-b“, ohne Hinweis auf die Reihenfolge.
+- **Ergebnis:**
+
+  Werte je Dimension (erster / zweiter Bewerter) und Abstand zum Soll:
+
+  | Fassung | Einfachheit | Gliederung | Kürze | Anregung | Präzision | Gebrauch | Abstand | Mittel |
+  |---|---|---|---|---|---|---|---|---|
+  | A, Einstieg beim Audit | +1 / +1 | +2 / +1 | +1 / +1 | +1 / +1 | +1 / +1 | +1 / +1 | 3 / 4 | 3,5 |
+  | B, Einstieg beim Gegenstand | +1 / +1 | +1 / +1 | 0 / 0 | +1 / +1 | +1 / +1 | +1 / +1 | 5 / 5 | 5 |
+
+  Die Bewerter ordneten die Fassungen umgekehrt zur nutzenden Person. Der Unterschied liegt in zwei Dimensionen:
+  - **Kürze:** Beide Bewerter von B werteten den Überblick in der Einleitung, den spätere Abschnitte ausführen, als Wiederholung. Beispiele sind „Bei `permit` legt `derive` einen Beweisbaum bei, also die Begründung“ in Einleitung und Abschnitt und die eine Beweisrichtung an drei Stellen. A bekam beide Male das Soll.
+  - **Gliederung:** Für B bemängelten beide, dass der erste Satz `verify` vor seiner Erklärung benutzt und die Einleitung schon Einzelheiten bringt. Für A gab einer +2 („Der erste Absatz nennt Anlass, Gegenstand und Zweck“), der andere +1, weil der Einstieg bei der Vorgeschichte beginnt.
+
+  Was B für die nutzende Person besser machte, kommt in keiner Dimension als Plus vor: das durchgehende Beispiel, die Blackbox-Sicht, das Diagramm und wer `verify` aufruft.
+
+  Wie in L-013 fanden die Bewerter auch sachliche Fehler:
+  - „Ihn finden weder Test noch Beweis“ war in beiden Fassungen zu pauschal. Beispieltests wie „Kopplung A.7“ in `cli_test.exs` schicken Bäume von `derive` durch `verify` (drei der vier Bewerter).
+  - Was bei einer Abweichung „Elixir `invalid`, Lean `valid`“ zu tun ist, sagte keine Fassung (drei der vier).
+  - B schrieb „Das Audit“, GLOSSARY.md legt „der Audit“ fest. Das Skript prüft die Genus-Regeln des Glossars nicht.
+  - B begründete, dass `verify` klein bleibt, mit „Prüfen ist einfacher als Lösen“. Dabei rechnet `verify` jede Prämisse selbst nach, und `verify.ex` ist mit 812 Zeilen nicht viel kürzer als `derive.ex` mit 1 096 (beide Bewerter von B).
+  - B schrieb, eine verletzte Prämisse ergebe `deny`. Sind die Beobachter des Raums unklar, ergibt sich nach CONTRACT.md § 4.3 Nr. 6 aber `indeterminate`.
+- **Erkenntnis:** Ein Paar mit zwei Bewertern je Fassung, alle aus derselben Modellfamilie wie der Autor: Das ist ein Datenpunkt für #691, kein Beweis. Er zeigt aber, dass ein kleinerer Abstand nicht heißt, dass ein Text besser verstanden wird. Die Anker belohnten Knappheit und einen Einstieg, der den Gegenstand irgendwo in den ersten Sätzen nennt. Die nutzende Person wollte den Gegenstand im ersten Satz und die Einordnung ins System vor den Einzelheiten, auch auf Kosten der Länge. Wer nur nach dem Abstand überarbeitet, hätte B wieder in Richtung A gekürzt. Auch der Testleser hatte in L-011 und L-013 keine Frage zur Einordnung bekommen. Deshalb fiel dort nicht auf, was die nutzende Person nicht verstand.
+- **Folge:**
+  - Für Gliederung +2 nennt der erste Satz jetzt den Gegenstand, nicht den Anlass, und die Einordnung kommt vor den Einzelheiten. Ein Überblick, den ein späterer Abschnitt ausführt, zählt bei der Kürze nicht als Wiederholung.
+  - Der Testleser bekommt eine Frage zur Einordnung und nennt die Frage, die ihm nach dem Lesen offen bleibt.
+  - In Schritt 6 arbeiten wir sachliche Befunde immer ein, sprachliche Kürzungen nur, wenn sie keinen Überblick und kein Beispiel streichen.
+  - Die sachlichen Befunde sind in der README eingearbeitet (`617f55eb`).
+  - Ob die geschärften Anker die Ordnung treffen, ist nicht gemessen. Mit A und B geht das nicht mehr, weil ihre ersten Sätze jetzt als Beispiel im Bogen stehen. Dafür braucht #691 neue Paare.
+  - Drei Stilmuster, die die nutzende Person an der README von Hand korrigiert hat, soll das Skript als Hinweis melden (#694).
+
 ## Offene Fragen
 
-- **Menschliche Kalibrierung.** Die bekannte Rangfolge stammt von der nutzenden Person und einem Review-Agenten. Ob die Bewerter auch feinere Unterschiede so sehen wie ein Mensch, ist nicht geprüft; dafür braucht es Fassungspaare, die ein Mensch geordnet hat.
+- **Menschliche Kalibrierung.** Die bekannte Rangfolge stammt von der nutzenden Person und einem Review-Agenten. Das erste Fassungspaar, das die nutzende Person selbst geordnet hat, ordneten die Bewerter umgekehrt (L-014). Ob die geschärften Anker solche Paare richtig ordnen, braucht neue Paare (#691).
 - **Nähe der Modelle.** Bewerter und Autor waren dasselbe Modell. Ob Bewerter Texte des eigenen Modells zu gut bewerten, ist nicht gemessen; ein Bewerter aus einer anderen Modellfamilie würde das zeigen.
 - **Aufwand.** Für Erklärtexte ist eine Runde vertretbar, für jeden PR-Text nicht; deshalb prüfen Kurztexte nur das Skript.
 - **Gate.** Die nutzende Person hat am 2026-11-29 entschieden: Das Skript läuft als Pre-Commit-Hook über die gestagten Zeilen, seine Unit-Tests ebenfalls, wenn sich das Skript ändert; einen CI-Schritt gibt es nicht. Probe: Eine gestagte Datei mit Tabelle ohne Einleitung und geraden Anführungszeichen ergab 2 Fehler, nach der Korrektur „Passed“.

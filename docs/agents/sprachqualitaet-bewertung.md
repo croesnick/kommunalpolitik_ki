@@ -30,15 +30,17 @@ Maßstab ist die Zielgruppe: Ein Begriff muss erklärt werden, wenn sie ihn nich
 
 ### Gliederung
 
-- **+2:** Die ersten Sätze sagen, was der Gegenstand ist und wozu er da ist. Danach folgt eine erkennbare Ordnung, etwa vom Warum über das Was zum Wie. Überschriften sagen den Inhalt ihres Abschnitts, Wesentliches steht vor Details, und jeder Abschnitt knüpft an den vorigen an.
+- **+2:** Der erste Satz nennt den Gegenstand, nicht den Anlass. Die ersten Sätze sagen, wozu er da ist und wer oder was ihn benutzt. Vorgeschichte, etwa ein Audit, steht erst als Beleg. Danach folgt eine erkennbare Ordnung, etwa vom Warum über das Was zum Wie. Überschriften sagen den Inhalt ihres Abschnitts, Wesentliches steht vor Details, und jeder Abschnitt knüpft an den vorigen an.
 - **0:** Der Einstieg nennt den Gegenstand, aber nicht, wozu er da ist; oder einzelne Abschnitte stehen ohne Zusammenhang nebeneinander.
 - **−2:** Der Leser muss sich den Zusammenhang selbst bauen. Kein Einstieg, der sagt, worum es geht; Wichtiges steckt zwischen Nebensachen.
+
+Beispiel aus der Lean-README in PR #627 ([Labbook L-014](../research/2026-11-29-sprachqualitaet-labbook.md#l-014-bewerter-gegen-ein-urteil-der-nutzenden-person)): „In diesem Verzeichnis bilden wir `verify` aus `komki_policy` in Lean 4 nach und beweisen für dieses Modell, dass es nur Entscheidungen annimmt, die aus den Regeln folgen.“ beginnt beim Gegenstand. „Ein Audit fand drei Arten manipulierter Beweisbäume, die `verify` als gültig angenommen hatte (#477, #479, #480).“ beginnt beim Anlass und erreicht höchstens +1.
 
 ### Kürze
 
 - **+2 (zu knapp):** Telegrammstil. Jedes Wort trägt, aber Begründungen und Übergänge fehlen, sodass man Lücken selbst füllen muss.
-- **+1:** Knapp, mit der Redundanz, die das Verstehen braucht: ein Beispiel, eine Begründung, eine Rückbindung an das Ziel. Höchstens zwei Sätze ließen sich ohne Verlust streichen.
-- **0:** Ausgewogen bis etwas breit; mehrere Sätze wiederholen, was schon gesagt ist.
+- **+1:** Knapp, mit der Redundanz, die das Verstehen braucht: ein Beispiel, eine Begründung, eine Rückbindung an das Ziel, ein Überblick in der Einleitung, den ein späterer Abschnitt ausführt. Höchstens zwei Sätze ließen sich ohne Verlust streichen.
+- **0:** Ausgewogen bis etwas breit. Mehrere Sätze wiederholen, was schon gesagt ist, ohne etwas hinzuzufügen.
 - **−2:** Weitschweifig. Wiederholungen, Abschweifungen, Zusammenfassungen ohne neuen Inhalt, Füllwörter.
 
 ### Anregung
@@ -121,7 +123,8 @@ dich stützt:
 <ANWENDUNGSFRAGEN>
 
 Teil 3. Nenne die Stelle, an der du am längsten gebraucht oder etwas nicht
-verstanden hast (mit Zitat), und einen Begriff, der dir unerklärt vorkam.
+verstanden hast (mit Zitat), einen Begriff, der dir unerklärt vorkam, und
+die Frage, die dir nach dem Lesen als erste offen bleibt.
 ```
 
 Die auswertende Session bekommt den Schlüssel, die Fehlvorstellungen und die Antworten, nicht den Text, und vergibt je Frage 1, 0,5 oder 0 Punkte. Sie nennt auch falsche Annahmen, die nicht vorab festgelegt waren; sie zählen als Fehlvorstellung. Die Antworten aus Teil 0 bekommt sie mit: Eine Frage, die der Testleser schon dort richtig beantwortet, fällt aus der Wertung.
