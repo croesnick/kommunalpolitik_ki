@@ -2,19 +2,57 @@
 
 In diesem Verzeichnis bilden wir `verify` aus `komki_policy` in Lean 4 nach und beweisen für dieses Modell, dass es nur Entscheidungen annimmt, die aus den Regeln folgen. Für den Elixir-Code gilt der Beweis nicht; was das Modell für ihn bringt, steht am Ende dieser Einleitung. Lean 4 ist eine Programmiersprache, in der man Sätze über die eigenen Funktionen beweist und maschinell prüfen lässt. Wir verwenden es nur in der Entwicklung und in der CI; wer komki benutzt, braucht kein Lean.
 
-`komki_policy` entscheidet, ob eine Operation erlaubt ist, etwa ob ein Objekt in einen Arbeitsraum aufgenommen werden darf. Die Entscheidung trifft `derive` anhand der Registry, die die geltenden Regeln enthält, und des Snapshots, der die Fakten der Situation enthält. Folgt ein `permit` (die Entscheidung „erlaubt“) allein aus den Regeln, liefert `derive` einen Beweisbaum dazu: die Prämissen, auf die es sich stützt, etwa dass das Recht zur Operation besteht. `verify` prüft so einen Baum unabhängig von `derive` und rechnet jede Prämisse aus Registry und Snapshot nach, statt sie aus dem Baum zu übernehmen. Ein manipulierter Baum soll so kein `permit` durchsetzen können, das die Regeln nicht hergeben. Das gilt aber nur, wenn `verify` selbst richtig prüft.
+`komki_policy` entscheidet, ob eine Operation erlaubt ist, etwa ob ein Dokument in einen Arbeitsraum aufgenommen werden darf. Die Entscheidung trifft `derive`; ihr Ergebnis ist `permit` („erlaubt“), `deny` („verboten“) oder `indeterminate` („Fakten fehlen“). Bei `permit` legt `derive` einen Beweisbaum bei, also die Begründung. `verify` prüft diese Begründung unabhängig nach; wie die beiden zusammenarbeiten, zeigt der Abschnitt [Wie `derive` und `verify` zusammenarbeiten](#wie-derive-und-verify-zusammenarbeiten) an einem Beispiel. Ein manipulierter Baum soll so kein `permit` durchsetzen können, das die Regeln nicht hergeben. Das gilt aber nur, wenn `verify` selbst richtig prüft.
 
-Um das zu beweisen, bilden wir in Lean dreierlei nach: die Eingaben, `verify` selbst Schritt für Schritt und die Regeln, die festlegen, wann eine Entscheidung ableitbar ist. Eingaben sind Registry, Snapshot, der Intent mit der beantragten Operation und der Beweisbaum; die Regeln stehen in RFC 0003 und CONTRACT.md. Für dieses Modell beweisen wir: Nimmt `verify` einen Beweisbaum an, dann folgt die behauptete Entscheidung tatsächlich aus Registry und Snapshot. Bisher gilt das nur für den Regelzweig `admit`, die Aufnahme in einen Arbeitsraum; die Zweige `emit`, `store` und `transfer` folgen in #625. `derive` bilden wir nicht nach.
+Um das zu beweisen, bilden wir in Lean dreierlei nach: die Eingaben, `verify` selbst Schritt für Schritt und die Regeln, die festlegen, wann eine Entscheidung ableitbar ist. Eingaben sind die Registry mit den Regeln, der Snapshot mit den Fakten, der Intent mit der Anfrage und der Beweisbaum; die Regeln stehen in RFC 0003 und CONTRACT.md. Für dieses Modell beweisen wir: Nimmt `verify` einen Beweisbaum an, dann folgt die behauptete Entscheidung tatsächlich aus Registry und Snapshot. Bisher gilt das nur für den Regelzweig `admit`, die Aufnahme in einen Arbeitsraum; die Zweige `emit`, `store` und `transfer` folgen in #625. `derive` bilden wir nicht nach.
 
 Der Gewinn gegenüber Tests: Ein Test mit Beispielbäumen findet nur Fälle, an die jemand gedacht hat. So nahm `verify` drei Arten manipulierter Bäume an, bis ein Audit sie fand (#477, #479, #480). Der Beweis gilt dagegen für jeden Baum, solange die Voraussetzungen des Modells erfüllt sind.
 
 Bewiesen ist damit das Modell, nicht der Elixir-Code in `verify.ex`. Für ihn bringt das Modell eine Referenz mit bewiesener Eigenschaft: Was das Modell annimmt, ist ableitbar. Gegen diese Referenz prüft ein Differenztest (differential testing) `verify.ex`. Er legt beiden dieselben Fälle vor, mit festem Seed neben den Beispieldaten rund 12 000 Fälle aus Bäumen, die `derive` zu zufälligen Szenarien ableitet, und scheitert, sobald ein Urteil abweicht. So fand er eine Abweichung, die vorher niemand kannte (#626). Damit Modell und Code nicht auseinanderlaufen, halten Prüfsummen in `SYNC.sha256` den Stand der nachgebildeten Elixir-Module fest. Ändert sich eines, scheitert der reguläre `mix test`, bis jemand das Modell gegen die Änderung geprüft und die Prüfsummen erneuert hat. Wie die Teile zusammenspielen, steht unter [Wie Modell und Elixir-Code zusammenhängen](#wie-modell-und-elixir-code-zusammenhängen).
 
-## Wie `derive` und `verify` sich die Arbeit teilen
+## Wie `derive` und `verify` zusammenarbeiten
 
-Nicht jedes `permit` trägt einen Beweisbaum: Ein `permit` durch eine [Aktions- oder Offenlegungsfreigabe](../../../GLOSSARY.md#aktionsfreigabe-und-offenlegungsfreigabe) trägt keinen ([CONTRACT.md](../CONTRACT.md) § 2.4, § 4.9). `verify` rechnet jede Prämisse aus Registry, Snapshot und Intent nach (CONTRACT.md § 5).
+Ein Beispiel: Der Agent pi ruft ein Werkzeug auf, das Dokument X liest. Damit der Inhalt in den Arbeitsraum W gelangt, in dem pi arbeitet, muss X dort aufgenommen werden. Vorher fragt der [Vermittler](../../../GLOSSARY.md#vermittler-und-inferenz-engine), die Komponente zwischen Agent und Daten, bei `komki_policy` an. Er übergibt drei Dinge:
 
-Wie ein manipulierter Baum vor den Audit-Fixes durchkam, zeigt #479: Darin verwies die Prämisse `has_operation_right` auf den Fakt `has_object_access_right`, der wahr war; dass das Recht zur Operation fehlte, fiel `verify` so nicht auf. Das Modell verwirft einen solchen Baum, und der Beweis deckt solche Fälle für jeden Baum ab.
+- die **Registry** mit den geltenden Regeln, etwa „Daten unter Bindung B darf nur Alice sehen“,
+- den **Snapshot** mit den Fakten der Situation, etwa welche Labels X trägt, ob W gültig ist und ob das Recht zur Operation besteht,
+- den **Intent**, also die Anfrage „X in W aufnehmen“.
+
+### `derive` entscheidet
+
+`derive` arbeitet eine feste Liste von Prämissen ab (CONTRACT.md § 4.3), unter anderem: X ist nicht in Quarantäne, W ist gültig, die Rechte bestehen, die Labels von X passen zu W, und wer W beobachten kann, darf die Daten sehen. Sind alle Prämissen erfüllt, lautet das Ergebnis `permit`. Ist eine verletzt, lautet es `deny`; fehlt ein Fakt, `indeterminate`. Bei `permit` legt `derive` einen **Beweisbaum** bei, also die Begründung: jede Prämisse mit ihrem Wert, etwa „Recht zur Operation: wahr“. Nur ein `permit` durch eine [Aktions- oder Offenlegungsfreigabe](../../../GLOSSARY.md#aktionsfreigabe-und-offenlegungsfreigabe), eine ausdrückliche Freigabe für genau diesen Aufruf, trägt keinen Baum ([CONTRACT.md](../CONTRACT.md) § 2.4, § 4.9).
+
+### `verify` prüft die Begründung nach
+
+`verify` bekommt dieselben drei Eingaben und den Beweisbaum. Dem Baum glaubt es nichts, und `derive` ruft es nicht auf. Stattdessen rechnet es jede Prämisse selbst aus Registry, Snapshot und Intent nach. Das Ergebnis ist `valid` oder `invalid`, im zweiten Fall mit Befunden (CONTRACT.md § 5).
+
+Als Blackboxes betrachtet, haben beide diese Ein- und Ausgaben:
+
+| Funktion | Eingabe | Ausgabe |
+|---|---|---|
+| `derive` | Registry, Snapshot, Intent | `permit` mit Beweisbaum, `deny` oder `indeterminate`; die beiden letzten mit einem [Remedy-Plan](../../../GLOSSARY.md#remedy-plan), der sagt, wie man zu einem `permit` kommt |
+| `verify` | Registry, Snapshot, Intent und Beweisbaum | `valid` oder `invalid` mit Befunden |
+
+### Wer die beiden aufruft
+
+Zusammengesteckt werden `derive` und `verify` im Vermittler (`apps/komki_mediator`, Modul `Gate`). Für das Beispiel läuft es so:
+
+```mermaid
+flowchart TD
+  A["pi: Werkzeug liest Dokument X"] --> B["Vermittler baut Intent und Snapshot"]
+  B --> D["derive"]
+  D -->|"deny oder indeterminate"| N["Antwort an pi mit Remedy-Plan;<br/>X wird nicht geholt"]
+  D -->|"permit mit Beweisbaum"| E["Connector holt X"]
+  E --> V["verify prüft den Beweisbaum"]
+  V -->|"valid, und das Ergebnis ist X"| OK["Inhalt mit Labels an pi"]
+  V -->|"invalid, oder das Ergebnis ist nicht X"| R["Inhalt zurückgehalten;<br/>pi sieht ihn nie"]
+```
+
+Den Beweisbaum reicht der Vermittler also selbst von `derive` an `verify` weiter. Jeden Ablauf hält er im [Audit-Journal](../../../GLOSSARY.md#audit-journal) fest, bei `permit` zusätzlich schon bevor der Connector X holt. Ruft pi einen [Connector](../../../GLOSSARY.md#connector) auf, etwa für eine RIS-Abfrage oder eine Websuche, läuft es ebenso (Modul `ConnectorGate`), nur mit bis zu drei Entscheidungen hintereinander; `verify` prüft dort die Aufnahme des Ergebnisses. Von Hand lässt sich `verify` über die Kommandozeile `komki-policy verify` aufrufen (siehe [README von komki_policy](../README.md)).
+
+### Warum zwei Schritte
+
+Eine Begründung kann falsch sein: durch einen Fehler in `derive` oder weil jemand einen Baum eigens baut, um `verify` zu täuschen. Genau das hat das Audit getan. In einem seiner Bäume verwies die Prämisse `has_operation_right` auf den Fakt `has_object_access_right`, der wahr war; dass das Recht zur Operation fehlte, fiel `verify` damals nicht auf (#479). Deshalb ist `verify` unabhängig von `derive` gebaut: „Der Prüfer ruft `derive` niemals auf und glaubt kein `permit`“ (CONTRACT.md § 5). Das erinnert an redundante Rechner im Flugzeug, unterscheidet sich aber in einem Punkt: `verify` rechnet die Entscheidung nicht ein zweites Mal aus. Es prüft nur die vorgelegte Begründung, Schritt für Schritt, so wie man in einer Klassenarbeit den Rechenweg nachprüft, statt die Aufgabe neu zu lösen. Prüfen ist einfacher als Lösen, deshalb kann `verify` klein und überschaubar bleiben. Lean arbeitet nach demselben Prinzip: Ein kleiner Kern prüft jeden Beweis (siehe [Was Lean ist](#was-lean-ist)). Diesen Prüfer bilden wir in Lean nach; das Modell verwirft auch den Baum aus #479.
 
 ## Was Lean ist
 
