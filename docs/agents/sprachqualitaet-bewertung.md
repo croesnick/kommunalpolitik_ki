@@ -39,7 +39,7 @@ Beispiel aus der Lean-README in PR #627 ([Labbook L-014](../research/2026-11-29-
 ### Kürze
 
 - **+2 (zu knapp):** Telegrammstil. Jedes Wort trägt, aber Begründungen und Übergänge fehlen, sodass man Lücken selbst füllen muss.
-- **+1:** Knapp, mit der Redundanz, die das Verstehen braucht: ein Beispiel, eine Begründung, eine Rückbindung an das Ziel, ein Überblick in der Einleitung, den ein späterer Abschnitt ausführt. Höchstens zwei Sätze ließen sich ohne Verlust streichen.
+- **+1:** Knapp, mit der Redundanz, die das Verstehen braucht: ein Beispiel, eine Begründung, eine Rückbindung an das Ziel, ein Überblick in der Einleitung, den ein späterer Abschnitt ausführt, Nebentext im Sinne Jänichs ([Vorbilder](sprachqualitaet.md#vorbilder)). Höchstens zwei Sätze ließen sich ohne Verlust streichen.
 - **0:** Ausgewogen bis etwas breit. Mehrere Sätze wiederholen, was schon gesagt ist, ohne etwas hinzuzufügen.
 - **−2:** Weitschweifig. Wiederholungen, Abschweifungen, Zusammenfassungen ohne neuen Inhalt, Füllwörter.
 
@@ -52,7 +52,7 @@ Beispiel aus der Lean-README in PR #627 ([Labbook L-014](../research/2026-11-29-
 
 ### Präzision
 
-- **+2:** Jede Aussage ist so groß, wie ihr Beleg reicht: Voraussetzungen und Grenzen stehen dabei, Zahlen und Verweise stimmen. Begriffe folgen GLOSSARY.md und docs/sprachinventur.md und bleiben im ganzen Text dieselben.
+- **+2:** Jede Aussage ist so groß, wie ihr Beleg reicht: Voraussetzungen und Grenzen stehen dabei, Zahlen und Verweise stimmen. Bei einer zentralen Aussage steht, in welche Richtung sie gilt, bei einer Lücke, ob sie grundsätzlich offen oder nur noch nicht versucht ist. Begriffe folgen GLOSSARY.md und docs/sprachinventur.md und bleiben im ganzen Text dieselben.
 - **0:** Im Kern richtig, aber einzelne Aussagen sind zu pauschal oder zu vorsichtig, oder ein Begriff wechselt.
 - **−2:** Der Text verspricht mehr, als belegt ist, widerspricht sich, benutzt Begriffe, die das Glossar anders belegt, oder ein Wort in einer Bedeutung, die nur sein englisches Gegenstück hat (falscher Freund, etwa „geschmiedet“ für forged).
 
@@ -133,4 +133,6 @@ Die auswertende Session bekommt den Schlüssel, die Fehlvorstellungen und die An
 
 - Langer, Inghard; Schulz von Thun, Friedemann; Tausch, Reinhard (2011): *Sich verständlich ausdrücken.* München: Ernst Reinhardt, S. 21–28 (vier Merkmale). Zitiert nach Julia Brandt: *Wie wird mein Text leicht verständlich? Anregungen des Hamburger Verständlichkeitsmodells*, Universität Wien, <https://wishare.univie.ac.at/fileadmin/user_upload/p_wishare/Verstaendlichkeit_von_Texten.pdf>, abgerufen am 29.11.2026.
 - Optimum je Merkmal, sinngemäß wiedergegeben: Einfachheit und Gliederung-Ordnung ++, Kürze-Prägnanz und anregende Zusätze +/0, bei den anregenden Zusätzen wörtlich „auch ++ wenn gut gegliedert“; dazu die Kritik an der Bewertung durch Versuchspersonen: Manfred Krifka, Vorlesung *Texte*, Kapitel Verständlichkeit, Folien 257–258, Humboldt-Universität zu Berlin, <https://amor.cms.hu-berlin.de/~h2816i3x/Lehre/2006_VL_Text/VL_Text_12_Verstaendlichkeit.pdf>, abgerufen am 29.11.2026.
+- Albrecht Beutelspacher (2009): *„Das ist o. B. d. A. trivial!“ Tipps und Tricks zur Formulierung mathematischer Gedanken.* 9. Auflage. Wiesbaden: Vieweg+Teubner, S. 1–3. Leseprobe mit Inhaltsverzeichnis und den ersten zwei Kapiteln: <https://www.lehmanns.ch/media/121990979>, abgerufen am 01.12.2026.
+- Klaus Jänich (1998): *Lineare Algebra.* 7. Auflage. Berlin: Springer. Rezension aus den Mathematisch-Physikalischen Semesterberichten, zitiert nach <https://www.schweitzer-online.de/en/buch/Jaenich/Lineare-Algebra/9783540645351/A26397643/>, abgerufen am 01.12.2026. Die Originalrezension haben wir nicht eingesehen.
 - Benedikt Lutz (2017): Modelle für die verständliche Fachkommunikation. *trans-kom* 10 [3], S. 284–314, <https://www.trans-kom.eu/bd10nr03/trans-kom_10_03_02_Lutz_Verstaendlichkeit.20171221.pdf>, abgerufen am 29.11.2026. Daraus: acht Dimensionen (u. a. Deutlichkeit, Motivation, Usability, Korrektheit), fünfstufiges Expertenrating für Ist- und Soll-Profil, „zunächst Einzelbewertung und dann Konsolidierung der Einschätzungen in Gruppen“ (S. 309).
