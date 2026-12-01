@@ -10,7 +10,7 @@ Um das zu beweisen, bilden wir in Lean dreierlei nach:
 2. `verify` selbst, Schritt für Schritt,
 3. die Regeln aus RFC 0003 und CONTRACT.md, die festlegen, wann eine Entscheidung ableitbar ist.
 
-Für dieses Modell beweisen wir: **Nimmt `verify` einen Beweisbaum an, dann folgt die behauptete Entscheidung tatsächlich aus Registry und Snapshot.**
+Für dieses Modell beweisen wir: **Nimmt `verify` einen Beweisbaum an, dann folgt die behauptete Entscheidung tatsächlich aus Registry und Snapshot.** Der Satz gilt nur in eine Richtung. Die Umkehrung, dass `verify` auch jeden korrekten Baum von `derive` annimmt, haben wir nicht bewiesen. Lehnt `verify` einen solchen Baum zu Unrecht ab, blockiert es eine erlaubte Operation. Etwas Verbotenes lässt es dadurch aber nicht durch (mehr unter [Was nicht bewiesen ist](#was-nicht-bewiesen-ist)).
 
 Für jede Art von Operation legt CONTRACT.md eine eigene Regel mit eigenen Prämissen fest, einen Regelzweig. Die vier Zweige für Operationen sind:
 
