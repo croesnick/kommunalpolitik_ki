@@ -10,7 +10,16 @@ Um das zu beweisen, bilden wir in Lean dreierlei nach:
 2. `verify` selbst, Schritt für Schritt,
 3. die Regeln aus RFC 0003 und CONTRACT.md, die festlegen, wann eine Entscheidung ableitbar ist.
 
-Für dieses Modell beweisen wir: Nimmt `verify` einen Beweisbaum an, dann folgt die behauptete Entscheidung tatsächlich aus Registry und Snapshot. Bisher gilt das nur für den Regelzweig `admit`, die Aufnahme in einen Arbeitsraum. Die Zweige `emit`, `store` und `transfer` folgen in #625. `derive` bilden wir nicht nach.
+Für dieses Modell beweisen wir: **Nimmt `verify` einen Beweisbaum an, dann folgt die behauptete Entscheidung tatsächlich aus Registry und Snapshot.**
+
+Für jede Art von Operation legt CONTRACT.md eine eigene Regel mit eigenen Prämissen fest, einen Regelzweig. Die vier Zweige für Operationen sind:
+
+- `admit` nimmt ein Objekt in einen Arbeitsraum auf,
+- `emit` erzeugt im Raum eine Ausgabe,
+- `store` legt eine Ausgabe in einen dauerhaften Speicher,
+- `transfer` übergibt eine Ausgabe an ein Ziel außerhalb des Raums, etwa als Anfrage an einen externen Dienst.
+
+Modell und Beweis decken bisher nur `admit` ab. Die übrigen drei Zweige folgen in #625. Bis dahin antwortet das Modell für ihre Bäume mit `out_of_scope`. `derive` bilden wir nicht nach.
 
 Der Gewinn gegenüber Tests: Ein Test mit Beispielbäumen findet nur Fälle, an die jemand gedacht hat. So nahm `verify` drei Arten manipulierter Bäume an, bis ein Audit sie fand (#477, #479, #480). Der Beweis gilt dagegen für jeden Baum, solange die Voraussetzungen des Modells erfüllt sind.
 
@@ -68,7 +77,7 @@ Zwei Wege, einen Satz ohne Beweis durchzubringen, schließen wir aus. Das Schlü
 
 ## Was modelliert ist
 
-`KomkiSpec/Verify.lean` bildet `Verify.check/4` aus `lib/komki_policy/verify.ex` Schritt für Schritt nach, für Bäume des Regelzweigs `admit`. Für Bäume der übrigen Zweige antwortet das Modell vorerst mit `out_of_scope`.
+`KomkiSpec/Verify.lean` bildet `Verify.check/4` aus `lib/komki_policy/verify.ex` Schritt für Schritt nach, für Bäume des Regelzweigs `admit`.
 
 Die Dateien und was sie enthalten:
 
