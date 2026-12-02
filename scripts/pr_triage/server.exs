@@ -127,7 +127,8 @@ defmodule PrTriage.State do
   # -- reads -----------------------------------------------------------------
 
   @impl true
-  def handle_call(:board, _from, %{snapshot: nil} = s), do: {:reply, meta(%{cards: []}, s), s}
+  def handle_call(:board, _from, %{snapshot: nil} = s),
+    do: {:reply, meta(Core.empty_board(), s), s}
 
   def handle_call(:board, _from, s) do
     board = Core.board(s.snapshot, s.assessments, s.jobs, s.changed, s.done)

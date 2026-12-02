@@ -786,14 +786,25 @@ defmodule PrTriage.Core do
       required: snapshot.required,
       errors: Map.get(snapshot, :errors, []),
       pr_count: length(snapshot.prs),
-      verdicts:
-        for(
-          {key, label, sub} <- @verdicts,
-          do: %{key: key, label: label, sub: sub, step: step(key)}
-        ),
+      verdicts: verdict_list(),
       cards: cards
     }
   end
+
+  @doc """
+  The board before the first fetch: no cards yet, but the same shape, so
+  the page renders its frame and says that facts are on their way.
+  """
+  def empty_board do
+    %{errors: [], pr_count: 0, verdicts: verdict_list(), cards: []}
+  end
+
+  defp verdict_list,
+    do:
+      for(
+        {key, label, sub} <- @verdicts,
+        do: %{key: key, label: label, sub: sub, step: step(key)}
+      )
 
   defp card(g, ctx, overlaps, assessment, job, done?) do
     root = Map.fetch!(ctx.by_number, g.root)

@@ -76,15 +76,30 @@ async function act(key, path, body, okText) {
 
 // -- data -----------------------------------------------------------------------
 
+// A failed request and a failed rendering are different problems; the
+// banner says which one it is.
 async function load() {
+  let next;
   try {
     const res = await fetch("/api/board");
-    board = await res.json();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    next = await res.json();
+  } catch (e) {
+    showProblem(`Server nicht erreichbar (${e.message}). Läuft scripts/pr_triage.exs noch?`);
+    return;
+  }
+  board = next;
+  try {
     render();
   } catch (e) {
-    $("error").hidden = false;
-    $("error").textContent = "Server nicht erreichbar. Läuft scripts/pr_triage.exs noch?";
+    showProblem("Die Seite konnte den Stand nicht darstellen: " + e.message);
+    console.error(e);
   }
+}
+
+function showProblem(text) {
+  $("error").hidden = false;
+  $("error").textContent = text;
 }
 
 function listen() {

@@ -109,6 +109,14 @@ defmodule PrTriage.CoreTest do
       assert %{verdict: :pull, hard?: true} = verdict.(390)
     end
 
+    test "the board before the first fetch has the shape the page renders", %{s: s} do
+      empty = Core.empty_board()
+      full = Core.board(s, %{}, %{}, %{s.main_sha => []}, MapSet.new())
+      assert empty.verdicts == full.verdicts
+      assert empty.cards == []
+      assert Map.keys(empty) -- Map.keys(full) == []
+    end
+
     test "the board has a card per group, sorted by step", %{s: s} do
       board = Core.board(s, %{}, %{}, %{s.main_sha => []}, MapSet.new())
       assert length(board.cards) == 27
