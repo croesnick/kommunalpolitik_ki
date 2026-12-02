@@ -92,6 +92,7 @@ defmodule PrTriage.Assess do
          group_a: group_a.id,
          group_b: group_b.id,
          heads: Core.subject(members).heads,
+         main_sha: snapshot.main_sha,
          at: now(),
          model: @model,
          cost_usd: result["total_cost_usd"]

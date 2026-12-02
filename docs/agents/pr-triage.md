@@ -104,7 +104,7 @@ Die Seite ist aufgebaut wie ein Mail-Programm auf dem Weg zum leeren Posteingang
   - was aus dem anderen übernommen werden sollte,
   - ob einer geschlossen werden soll, mit fertigem Kommentar „Überholt durch #…“.
 
-  Starten lässt sich der Vergleich in der Liste „Gleiche Dateien wie …“ je Eintrag oder über „Mehr → Mit anderem Vorgang vergleichen …“ für beliebige Paare. Das Ergebnis steht auf beiden Karten: ein Satz, darunter das zu Übernehmende als Liste zum Abhaken wie die Leseliste. Die Begründung ist eingeklappt. Der Vorschlag kommt als Knopf. Sobald ein PR eines der beiden Vorgänge einen neuen Commit bekommt, gilt der Vergleich als veraltet. Abgelegt wird er unter `comparisons/`.
+  Starten lässt sich der Vergleich in der Liste „Gleiche Dateien wie …“ je Eintrag oder über „Mehr → Mit anderem Vorgang vergleichen …“ für beliebige Paare. Das Ergebnis steht auf beiden Karten: ein Satz, darunter das zu Übernehmende als Liste zum Abhaken wie die Leseliste. Die Begründung ist eingeklappt. Der Vorschlag kommt als Knopf. Der Vergleich veraltet wie eine Bewertung: Ein PR eines der beiden Vorgänge bekommt einen neuen Commit, oder `main` ändert eine ihrer Dateien. Abgelegt wird er unter `comparisons/`.
 - **Tasten:**
   - `j`/`k`: nächster, voriger Vorgang
   - `↩`: führt den hervorgehobenen Schritt aus

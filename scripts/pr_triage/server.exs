@@ -264,9 +264,9 @@ defmodule PrTriage.State do
     Store.save_snapshot(s.ctx.home, snapshot)
 
     changed =
-      s.assessments
-      |> Map.values()
+      (Map.values(s.assessments) ++ Map.values(s.comparisons))
       |> Enum.map(& &1.main_sha)
+      |> Enum.reject(&is_nil/1)
       |> Enum.uniq()
       |> Map.new(&{&1, Facts.changed_files(s.ctx, &1, snapshot.main_sha)})
 
@@ -311,7 +311,15 @@ defmodule PrTriage.State do
   def handle_info({:job_done, {:compare, id, _other}, {:ok, cmp}}, s) do
     key = Core.comparison_key(cmp.group_a, cmp.group_b)
     Store.save_comparison(s.ctx.home, key, cmp)
-    s = %{s | comparisons: Map.put(s.comparisons, key, cmp)}
+
+    changed =
+      Map.put(
+        s.changed,
+        cmp.main_sha,
+        Facts.changed_files(s.ctx, cmp.main_sha, s.snapshot.main_sha)
+      )
+
+    s = %{s | comparisons: Map.put(s.comparisons, key, cmp), changed: changed}
     {:noreply, s |> finish(id) |> start_jobs() |> notify()}
   end
 

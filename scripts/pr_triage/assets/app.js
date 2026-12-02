@@ -156,7 +156,7 @@ function primaryStep(c) {
   if (c.done) return { kind: "done", label: "Wieder öffnen" };
   if (c.verdict === "drop") return { kind: "close", label: c.stack ? `#${c.root} schließen` : "Schließen" };
   if (mergeable && ["go", "read", "ask"].includes(c.verdict)) return { kind: "merge", label: c.stack ? `#${c.root} mergen` : "Mergen" };
-  if (!fresh && !c.job && !isBot(c)) return { kind: "assess", label: c.assessment ? "Neu bewerten" : "Bewerten lassen" };
+  if (!fresh && !c.job && !c.automation) return { kind: "assess", label: c.assessment ? "Neu bewerten" : "Bewerten lassen" };
   if (a.update) return { kind: "update", label: "Auf main aktualisieren" };
   if (a.rerun) return { kind: "rerun", label: "CI neu starten" };
   return { kind: "open", label: "Auf GitHub öffnen" };
@@ -230,7 +230,7 @@ function render() {
   $("assess-all").textContent = `${plural(todo, "unbewerteten Vorgang", "unbewertete Vorgänge")} bewerten …`;
 }
 
-const needsAssessment = (c) => (!c.assessment || c.assessment.stale) && !c.job && !["go", "drop"].includes(c.verdict) && !c.done && !isBot(c);
+const needsAssessment = (c) => (!c.assessment || c.assessment.stale) && !c.job && !["go", "drop"].includes(c.verdict) && !c.done && !c.automation;
 
 function renderList(cards) {
   if (!cards.length) {
@@ -368,12 +368,10 @@ function jobHtml(c) {
   return `<p class="job"><span class="spinner"></span>${kind} wartet auf einen freien Platz.</p>`;
 }
 
-const isBot = (c) => c.chips.some((ch) => ch.label === "Bot");
-
-// Bot bumps need no assessment (the rules read them); everything else is
-// told what an assessment would give.
+// The repo's automation (bot bumps, the version PR) merges without an
+// assessment; everything else is told what an assessment would give.
 function noAssessmentHtml(c) {
-  if (["go", "drop"].includes(c.verdict) || isBot(c)) return "";
+  if (["go", "drop"].includes(c.verdict) || c.automation) return "";
   return `<p class="hint">Eine Bewertung liest Diff und Prüfbericht und nennt die Stellen, die du selbst ansehen solltest. Etwa vier Minuten, meist 1 bis 2 USD.</p>`;
 }
 

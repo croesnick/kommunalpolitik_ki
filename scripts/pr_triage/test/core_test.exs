@@ -267,6 +267,18 @@ defmodule PrTriage.CoreTest do
       live = %{head_sha: "sha1", mergeable: "MERGEABLE", checks: versionen.checks}
       gate = %{rule: %{verdict: :ask, reasons: [], hard?: true}, assessment: :missing}
       assert Core.merge_blockers(versionen, live, gate) == []
+
+      # The card tells the page the same, so it does not ask for an assessment.
+      snapshot = %{
+        repo: "croesnick/r",
+        main_sha: "m",
+        fetched_at: "t",
+        required: [],
+        prs: [versionen, pr(2)]
+      }
+
+      board = Core.board(snapshot, %{}, %{}, %{"m" => []}, MapSet.new())
+      assert [true, false] = board.cards |> Enum.sort_by(& &1.root) |> Enum.map(& &1.automation)
     end
   end
 
@@ -614,7 +626,7 @@ defmodule PrTriage.CoreTest do
       assert Core.comparison_key("pr-690", "pr-627") == Core.comparison_key("pr-627", "pr-690")
     end
 
-    test "both cards show the comparison, stale once a member of either side moves" do
+    test "both cards show the comparison, stale once either side or main moves" do
       a = pr(1, files: ["x.ex"])
       b = pr(2, files: ["x.ex"])
       {:ok, cmp} = Core.parse_comparison(@answer_cmp, 1, 2)
@@ -624,6 +636,7 @@ defmodule PrTriage.CoreTest do
           group_a: "pr-1",
           group_b: "pr-2",
           heads: Core.subject([a, b]).heads,
+          main_sha: "m",
           at: "t",
           model: "m",
           cost_usd: 1.0
@@ -639,6 +652,17 @@ defmodule PrTriage.CoreTest do
 
       moved = %{snapshot | prs: [a, %{b | head_sha: "new"}]}
       board = Core.board(moved, %{}, %{}, %{"m" => []}, MapSet.new(), %{key => stored})
+      assert Enum.all?(board.cards, fn c -> hd(c.comparisons).stale end)
+
+      # main changed a file of one side since; an unrelated file does not count.
+      for {files, stale} <- [{["x.ex"], true}, {["other.ex"], false}] do
+        board = Core.board(snapshot, %{}, %{}, %{"m" => files}, MapSet.new(), %{key => stored})
+        assert Enum.all?(board.cards, fn c -> hd(c.comparisons).stale == stale end)
+      end
+
+      # Stored before main_sha was kept: not trusted.
+      old = %{stored | main_sha: nil}
+      board = Core.board(snapshot, %{}, %{}, %{"m" => []}, MapSet.new(), %{key => old})
       assert Enum.all?(board.cards, fn c -> hd(c.comparisons).stale end)
     end
 

@@ -578,25 +578,26 @@ defmodule PrTriage.Core do
 
   @doc """
   The comparisons a card shows: the ones that involve its group, each
-  marked stale when a member of either group has a new head (the heads
-  of both groups are stored with the comparison).
+  marked stale as an assessment of both groups together would be: a
+  member of either group has a new head, or main changed one of their
+  files since (`outdated?/3`). A group that is gone makes it stale too.
   """
-  def comparisons_for(group_id, comparisons, subjects) do
+  def comparisons_for(group_id, comparisons, subjects, changed) do
     for {key, cmp} <- comparisons, group_id in String.split(key, "+") do
       [x, y] = String.split(key, "+")
-      current = Map.merge(heads_of(subjects[x]), heads_of(subjects[y]))
       other = if cmp.group_a == group_id, do: cmp.b, else: cmp.a
 
-      Map.merge(cmp, %{
-        other: other,
-        stale: subjects[x] == nil or subjects[y] == nil or current != cmp.heads
-      })
+      stale =
+        subjects[x] == nil or subjects[y] == nil or
+          outdated?(cmp, both(subjects[x], subjects[y]), changed)
+
+      Map.merge(cmp, %{other: other, stale: stale})
     end
     |> Enum.sort_by(& &1.at, :desc)
   end
 
-  defp heads_of(nil), do: %{}
-  defp heads_of(subject), do: subject.heads
+  defp both(x, y),
+    do: %{heads: Map.merge(x.heads, y.heads), files: Enum.uniq(x.files ++ y.files)}
 
   @doc "Assigns for prompts/compare.md."
   def compare_assigns(group_a, group_b, by_number, snapshot) do
@@ -635,6 +636,7 @@ defmodule PrTriage.Core do
       close_comment: json["close_comment"] || "",
       confidence: json["confidence"] || "",
       heads: json["heads"] || %{},
+      main_sha: json["main_sha"],
       at: json["at"],
       model: json["model"],
       cost_usd: json["cost_usd"]
@@ -1027,6 +1029,9 @@ defmodule PrTriage.Core do
       source: source,
       step: step(verdict),
       rule: %{verdict: rule.verdict, reasons: reasons, hard: rule.hard?},
+      # As merge_blockers/3 has it for the PR the button merges: the page
+      # offers no assessment where the gate needs none.
+      automation: automation?(root),
       # The root's facts: it is the PR the merge button acts on. The rest of
       # a stack shows in its member table and the reasons.
       chips:
@@ -1038,7 +1043,7 @@ defmodule PrTriage.Core do
           do: %{label: label, tone: tone}
         ),
       overlaps: for({other, files} <- Enum.sort(overlaps), do: %{root: other, files: files}),
-      comparisons: comparisons_for(g.id, ctx.comparisons, ctx.subjects),
+      comparisons: comparisons_for(g.id, ctx.comparisons, ctx.subjects, ctx.changed),
       assessment: assessment && decorate(assessment, state == :stale, members),
       job: job,
       done: done?,
