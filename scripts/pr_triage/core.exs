@@ -811,10 +811,13 @@ defmodule PrTriage.Core do
       source: source,
       step: step(verdict),
       rule: %{verdict: rule.verdict, reasons: reasons, hard: rule.hard?},
+      # The root's facts: it is the PR the merge button acts on. The rest of
+      # a stack shows in its member table and the reasons.
       chips:
         for(
           {label, tone} <-
-            chips(if(single?, do: root, else: tip)) ++
+            chips(root) ++
+              if(single?, do: [], else: [{"Wurzel ##{root.number}", nil}]) ++
               Enum.map(authors, &{"von #{&1}", :warn}),
           do: %{label: label, tone: tone}
         ),
