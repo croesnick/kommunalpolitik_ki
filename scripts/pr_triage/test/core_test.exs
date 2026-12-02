@@ -494,7 +494,7 @@ defmodule PrTriage.CoreTest do
       "next" => "Mergen.",
       "effort" => "keiner",
       "points" => [
-        %{"file" => "a.ex", "line" => 3, "why" => "da"},
+        %{"title" => "Hier", "file" => "a.ex", "line" => 3, "why" => "da"},
         %{"file" => "a.ex", "line" => 99, "why" => "gibt es nicht"},
         %{"file" => "gone.ex", "line" => 1, "why" => "Datei fehlt"},
         %{"file" => "a.ex", "line" => 3, "why" => "doppelt"}
@@ -507,7 +507,7 @@ defmodule PrTriage.CoreTest do
       assert {:ok, parsed} = Core.parse_assessment(@answer)
       assert parsed.verdict == :read
       {kept, dropped} = Core.ground(parsed.points, %{"a.ex" => 10})
-      assert [%{file: "a.ex", line: 3, why: "da"}] = kept
+      assert [%{title: "Hier", file: "a.ex", line: 3, why: "da"}] = kept
       assert length(dropped) == 2
     end
 
@@ -518,6 +518,23 @@ defmodule PrTriage.CoreTest do
 
       assert {:error, "unbekanntes Urteil" <> _} =
                Core.parse_assessment(%{@answer | "verdict" => "merge"})
+    end
+
+    test "a point without title gets the start of its first sentence" do
+      assert Core.title_of("stderr im JSON-Strom", "egal") == "stderr im JSON-Strom"
+      assert Core.title_of(nil, "Kurz und klar. Dann mehr.") == "Kurz und klar"
+      long = String.duplicate("Wort ", 30) <> "Ende."
+      title = Core.title_of("", long)
+      assert String.ends_with?(title, " …")
+      assert String.length(title) <= 82
+
+      cut =
+        Core.title_of(
+          nil,
+          "Die Seite streicht `2>&1 | cat` aus dem Erfolgsnachweis der Doku-Seite, obwohl das Ticket offen ist."
+        )
+
+      assert length(String.split(cut, "`")) |> rem(2) == 1
     end
 
     test "points are capped" do

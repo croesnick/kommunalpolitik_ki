@@ -41,12 +41,12 @@ Lies vorab `docs/agents/ai-tiers.md` (Stufen, geschützte Pfade, Prüfung vor de
 
 Deine Antwort ist die strukturierte Ausgabe nach dem vorgegebenen Schema, alle Texte auf Deutsch und knapp:
 
-- `summary`: was der Vorgang tut, ein Satz.
+- `summary`: was der Vorgang tut, ein Satz mit höchstens 25 Wörtern. Er steht groß über allem anderen.
 - `why`: Begründung des Urteils, ein bis zwei Sätze.
 - `next`: der nächste Schritt, und wer ihn macht.
 - `effort`: Aufwand bis mergebar, ein Satz.
 - `confidence`: hoch, mittel oder niedrig, und was du nicht prüfen konntest.
 - `verdict`: `go` heißt, die nutzende Person kann ohne Lesen mergen. `read`: fertig, sie liest die Stellen unter `points` und mergt. `pull`: inhaltlich fertig, braucht einen Handgriff (aktualisieren, kleiner Konflikt). `fix`: ein Befund muss vor dem Merge weg. `ask`: eine Entscheidung der nutzenden Person fehlt. `drop`: überholt, schließen.
-- `points`: Stellen mit `file`, `line` und `why` (warum die nutzende Person hier selbst hinsehen muss, ein Satz). Höchstens {{max_points}}, die wichtigste zuerst. `line` ist die Zeile im Stand des Head-Commits {{tip_sha}} (bei einem Stapel die Spitze). Jede Stelle muss es in diesem Stand geben, eine Software prüft das und verwirft, was nicht existiert. Lieber eine Stelle, die du gesehen hast, als fünf vermutete. Gibt es nichts, ist die Liste leer.
+- `points`: Stellen mit `title`, `file`, `line` und `why`. `title` ist die Zeile, die die Seite zeigt: höchstens acht Wörter, ohne Punkt, sagt, was dort passiert („stderr landet im JSON-Strom“), nicht wo. `why` öffnet sich erst auf Klick: warum die nutzende Person hier selbst hinsehen muss, höchstens drei Sätze. Höchstens {{max_points}} Stellen, die wichtigste zuerst. `line` ist die Zeile im Stand des Head-Commits {{tip_sha}} (bei einem Stapel die Spitze). Jede Stelle muss es in diesem Stand geben, eine Software prüft das und verwirft, was nicht existiert. Lieber eine Stelle, die du gesehen hast, als fünf vermutete. Gibt es nichts, ist die Liste leer.
 - `elsewhere`: Befunde am Code, den der PR nicht ändert. Sie stehen getrennt, damit sie das Urteil nicht verzerren.
 - Unterscheide in jedem Satz zwischen dem, was du am Diff gesehen hast, und dem, was du aus dem PR-Text übernimmst. Eine Vermutung kennzeichnest du als Vermutung.

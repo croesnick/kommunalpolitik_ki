@@ -25,7 +25,7 @@ flowchart LR
 1. **Fakten.** `facts.exs` holt die offenen PRs über die GraphQL-API und liest den Rest aus dem lokalen Clone: Probe-Merge gegen `main` und gegen die eigene Basis (`git merge-tree --write-tree`, ohne Worktree und Index anzufassen), Rückstand auf `main`, geänderte Dateien, CI am Head, die Pflicht-Checks der Branch Protection, den Commit, für den der Prüfbericht gilt (`Gilt für <sha>`), und die Commits danach. Bei 64 PRs dauert das etwa 15 Sekunden.
 2. **Vorgänge.** Ein PR, dessen Basis der Branch eines anderen offenen PRs ist, gehört zu dessen Stapel. Der Vorgang heißt nach der Wurzel, dem PR auf `main`.
 3. **Regelurteil.** `core.exs` urteilt aus den Fakten allein (`rule_verdict/3`). Ein *hartes* Urteil beruht auf einer Tatsache, die keine Bewertung wegdiskutiert: rote CI, ein Konflikt mit `main`, ein neuerer Bot-PR für dieselbe Zeile, der Version-PR. Bei einem Stapel gelten rote CI, Konflikt und Entwurf der Wurzel genauso, denn ein Stapel geht von der Wurzel aus hinein. Ein *weiches* Urteil ist die beste Schätzung der Regeln, etwa „berührt geschützte Pfade“ oder „kein Prüfbericht“. Ist ein PR-Abruf nicht lesbar, fehlt nur dieser PR, und die Seite nennt ihn oben.
-4. **Bewertung.** Auf Klick liest eine frische Claude-Code-Session den Vorgang (`prompts/assess.md`). Sie antwortet in einem festen JSON-Schema (`claude --json-schema`): Urteil, ein Satz zum Inhalt, Begründung, nächster Schritt, höchstens fünf Stellen mit Datei, Zeile und Grund, getrennt davon Befunde am Altbestand.
+4. **Bewertung.** Auf Klick liest eine frische Claude-Code-Session den Vorgang (`prompts/assess.md`). Sie antwortet in einem festen JSON-Schema (`claude --json-schema`): Urteil, ein Satz zum Inhalt, Begründung, nächster Schritt, höchstens fünf Stellen mit Kurzzeile, Datei, Zeile und Grund, getrennt davon Befunde am Altbestand.
 5. **Stellen geprüft.** Jede Stelle muss es im Head-Commit geben, sonst verwirft `ground/2` sie. Das gilt auch für die Befunde am Altbestand, und beide Listen sind auf fünf begrenzt. Die Karte nennt, wie viele verworfen wurden. Eine Stelle lässt sich auf Klick einer zweiten Session zur Gegenprobe geben (`prompts/verify.md`): Sie soll den Befund widerlegen und meldet `bestätigt`, `widerlegt` oder `unklar`.
 6. **Klick.** Vor jedem Merge fragt der Server GitHub erneut nach Head, Mergebarkeit und CI und mergt nur mit `--match-head-commit`. Jeder Klick landet im Protokoll.
 
@@ -84,9 +84,31 @@ Alles liegt unter `~/.pr-triage/` (anders mit `--home`):
 
 ## Bedienung
 
-- `j` und `k` springen zwischen Vorgängen, `o` öffnet auf GitHub, `a` bewertet, `m` mergt (mit Bestätigung), `u` aktualisiert auf `main`, `x` hakt ab, `r` ruft die Fakten neu ab, `1` bis `6` filtern nach Urteil, `?` zeigt die Liste.
-- Zu jeder Stelle zeigt „Code“ die Umgebung der Zeile im Head-Commit direkt auf der Seite. „im Diff“ und „Datei“ führen auf GitHub.
-- Ändert sich etwas (Abruf fertig, Bewertung fertig, Klick ausgeführt), aktualisiert sich jede offene Seite selbst (server-sent events).
+Die Seite ist aufgebaut wie ein Mail-Programm auf dem Weg zum leeren Posteingang:
+
+- **Links** stehen die Vorgänge, gruppiert nach Urteil, in der Reihenfolge des Durchgangs. Eine Zeile je Vorgang, darunter in einem Halbsatz, was ansteht.
+- **Rechts** steht der gewählte Vorgang:
+  - der Titel,
+  - ein Satz, was er tut (aus der Bewertung, ohne Bewertung der Grund der Regeln),
+  - genau ein hervorgehobener nächster Schritt; Mergen und ein Menü „Mehr“ stehen daneben,
+  - die Stellen zum Selbst-Ansehen als Leseliste,
+  - die Fakten als schmale Kachelreihe.
+
+  Begründung, Einordnung nach Regeln, Stapel und Überschneidungen sind eingeklappt.
+- **Leseliste:** Jede Stelle zeigt eine Kurzzeile (Feld `title` der Bewertung) und `datei:zeile`. Ein Klick klappt Begründung, Code im Head-Commit, Links zu Diff und Datei und die Gegenprobe auf. Das Häkchen „gelesen“ merkt sich der Browser je Bewertung. Der Merge-Dialog sagt, ob noch Stellen ungelesen sind.
+- **Weiter:** Nach Mergen, Schließen oder „Erledigt“ springt die Seite zum nächsten offenen Vorgang.
+- **Tasten:**
+  - `j`/`k`: nächster, voriger Vorgang
+  - `↩`: führt den hervorgehobenen Schritt aus
+  - `1` bis `5`: Stelle als gelesen abhaken
+  - `x`: erledigt
+  - `m`: mergen (mit Bestätigung)
+  - `a`: bewerten
+  - `u`: auf `main` aktualisieren
+  - `o`: auf GitHub öffnen
+  - `r`: neu abrufen
+  - `?`: zeigt die Liste
+- **Live:** Ändert sich etwas (Abruf fertig, Bewertung fertig, Klick ausgeführt), aktualisiert sich jede offene Seite selbst (server-sent events). Der Server liest die Seitendateien bei jedem Aufruf neu, Änderungen an den Elixir-Dateien greifen erst nach einem Neustart.
 
 ## Vorbilder
 

@@ -445,14 +445,16 @@ defmodule PrTriage.Core do
 
   # -- agent output ----------------------------------------------------------
 
+  # `title` is the line the page shows for a point; `why` opens on a click.
   @point_schema %{
     "type" => "object",
     "properties" => %{
+      "title" => %{"type" => "string"},
       "file" => %{"type" => "string"},
       "line" => %{"type" => "integer", "minimum" => 1},
       "why" => %{"type" => "string"}
     },
-    "required" => ~w(file line why),
+    "required" => ~w(title file line why),
     "additionalProperties" => false
   }
 
@@ -536,11 +538,42 @@ defmodule PrTriage.Core do
 
   defp points_of(list) when is_list(list) do
     points =
-      for %{"file" => file, "line" => line, "why" => why} <- list,
+      for %{"file" => file, "line" => line, "why" => why} = p <- list,
           is_binary(file) and is_integer(line) and line > 0 and is_binary(why),
-          do: %{file: file, line: line, why: why, check: :unchecked}
+          do: %{
+            title: title_of(p["title"], why),
+            file: file,
+            line: line,
+            why: why,
+            check: :unchecked
+          }
 
     {:ok, points}
+  end
+
+  @doc """
+  The short line of a point. Assessments from before the `title` field (and
+  an agent that leaves it empty) get the start of the first sentence of
+  `why`, cut at a word.
+  """
+  def title_of(title, why) do
+    case text_of(title) do
+      "" ->
+        first = why |> String.split(~r/(?<=[.!?])\s/, parts: 2) |> hd() |> String.trim()
+
+        title =
+          if String.length(first) <= 80,
+            do: String.trim_trailing(first, "."),
+            else: (first |> String.slice(0, 80) |> String.replace(~r/\s+\S*$/, "")) <> " …"
+
+        # A cut inside a code span leaves one backtick; drop it.
+        if rem(length(String.split(title, "`")) - 1, 2) == 1,
+          do: String.replace(title, ~r/`(?=[^`]*$)/, ""),
+          else: title
+
+      text ->
+        text
+    end
   end
 
   defp points_of(_), do: {:error, "points ist keine Liste"}
@@ -974,6 +1007,7 @@ defmodule PrTriage.Core do
   def decode_assessment(json) do
     point = fn p ->
       %{
+        title: title_of(p["title"], p["why"] || ""),
         file: p["file"],
         line: p["line"],
         why: p["why"],

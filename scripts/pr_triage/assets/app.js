@@ -1,26 +1,50 @@
-// Page of the PR triage (#695). Renders /api/board, re-reads it whenever the
-// server announces a change (server-sent events), and sends clicks to the
-// server with the start token. No framework: the page is one list of cards.
+// Page of the PR triage (#695), in the manner of a mail client working towards
+// an empty inbox: a list of groups on the left, grouped by verdict; the
+// selected group on the right with one sentence, one prominent next step and
+// the places to read as a short checklist. Details open on demand. After a
+// merge, a close or "done" the page moves on to the next open group.
+//
+// Renders /api/board, re-reads it whenever the server announces a change
+// (server-sent events), and sends clicks with the start token. No framework.
 "use strict";
 
 const TOKEN = document.querySelector('meta[name="triage-token"]').content;
 const $ = (id) => document.getElementById(id);
 
 let board = null;
-let filter = null;
-let focusId = null;
+let selected = decodeURIComponent(location.hash.slice(1)) || null;
 const open = new Set(); // keys of expanded <details>
+const expanded = new Set(); // keys of expanded points
 const snippets = new Map(); // point key -> snippet or {error}
 const busy = new Set(); // action keys waiting for the server
 
-// -- helpers ------------------------------------------------------------------
+// Per-viewer conveniences in the browser: which points were read, whether
+// done groups are hidden. Losing them costs nothing.
+const store = {
+  get(key, fallback) {
+    try {
+      const v = localStorage.getItem("pr-triage:" + key);
+      return v == null ? fallback : JSON.parse(v);
+    } catch (_) {
+      return fallback;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem("pr-triage:" + key, JSON.stringify(value));
+    } catch (_) {}
+  },
+};
+const read = new Set(store.get("read", []));
+
+// -- text helpers ---------------------------------------------------------------
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // Backticks become code, #123 a link to the issue or PR (outside code only).
 function md(s) {
-  const repo = board ? `https://github.com/${board.repo}` : "";
+  const repo = board?.repo ? `https://github.com/${board.repo}` : "";
   return esc(s)
     .split(/(`[^`]+`)/)
     .map((part) =>
@@ -32,49 +56,63 @@ function md(s) {
     .join("");
 }
 
-const short = (sha) => (sha || "").slice(0, 8);
-const when = (iso) => (iso ? new Date(iso).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "");
+const short = (sha) => (sha || "").slice(0, 7);
+const time = (iso) => (iso ? new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "");
+const when = (iso) => (iso ? new Date(iso).toLocaleString("de-DE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
 const verdictOf = (key) => board.verdicts.find((v) => v.key === key);
+const cardById = (id) => board?.cards.find((c) => c.id === id);
+const cardByRoot = (n) => board?.cards.find((c) => c.root === n);
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const usd = (x) => (x == null ? "" : x.toLocaleString("de-DE", { style: "currency", currency: "USD" }));
+const titleOf = (c) => (c.stack ? c.stack[0].title : c.title);
+
+// The short line of a point. Assessments from before the `title` field get
+// the start of the first sentence of `why` (as core.exs `title_of/2` does).
+function pointTitle(p) {
+  if (p.title) return p.title;
+  const first = (p.why || "").split(/(?<=[.!?])\s/)[0].trim();
+  let title = first.length <= 80 ? first.replace(/\.$/, "") : first.slice(0, 80).replace(/\s+\S*$/, "") + " …";
+  // A cut inside a code span leaves one backtick; drop it.
+  if ((title.match(/`/g) || []).length % 2) title = title.replace(/`(?=[^`]*$)/, "");
+  return title;
+}
+const fileName = (path) => path.split("/").pop();
+
+// -- server ---------------------------------------------------------------------
 
 function toast(text, bad = false) {
   const el = document.createElement("div");
   el.className = "toast" + (bad ? " bad" : "");
   el.textContent = text;
   $("toasts").append(el);
-  setTimeout(() => el.remove(), bad ? 9000 : 5000);
+  setTimeout(() => el.remove(), bad ? 8000 : 3500);
 }
 
 async function post(path, body = {}) {
-  const res = await fetch(path, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-triage-token": TOKEN },
-    body: JSON.stringify(body),
-  });
-  let data = {};
   try {
-    data = await res.json();
-  } catch (_) {
-    data = { ok: false, error: `HTTP ${res.status}` };
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-triage-token": TOKEN },
+      body: JSON.stringify(body),
+    });
+    return await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+  } catch (e) {
+    return { ok: false, error: "Server nicht erreichbar: " + e.message };
   }
-  return data;
 }
 
-async function act(key, path, body, okText) {
+// `advance`: move on to the next open group once the action went through.
+async function act(key, path, body, okText, advance = false) {
+  const next = advance ? nextOpenId(selected) : null;
   busy.add(key);
   render();
-  try {
-    const data = await post(path, body);
-    if (data.ok === false) toast(data.error || "Abgelehnt", true);
-    else toast(data.message || okText);
-  } catch (e) {
-    toast("Server nicht erreichbar: " + e.message, true);
-  } finally {
-    busy.delete(key);
-    await load();
-  }
+  const data = await post(path, body);
+  busy.delete(key);
+  if (data.ok === false) toast(data.error || "Abgelehnt", true);
+  else toast(data.message || okText);
+  await load();
+  if (data.ok !== false && next) select(next);
 }
-
-// -- data -----------------------------------------------------------------------
 
 // A failed request and a failed rendering are different problems; the
 // banner says which one it is.
@@ -105,201 +143,360 @@ function showProblem(text) {
 function listen() {
   const events = new EventSource("/api/events");
   events.addEventListener("board", () => load());
-  events.onerror = () => {
-    // The browser reconnects by itself; a reload catches what was missed.
-    setTimeout(load, 3000);
-  };
+  events.onerror = () => setTimeout(load, 3000);
 }
 
-// -- rendering ------------------------------------------------------------------
+// -- what a group needs next ----------------------------------------------------
 
-function visible(card) {
-  if (filter && card.verdict !== filter) return false;
-  if ($("hide-done").checked && card.done) return false;
-  return true;
+// The one step the detail puts first. Everything else stays quiet.
+function primaryStep(c) {
+  const a = c.actions;
+  const mergeable = a.merge.blockers.length === 0;
+  const fresh = c.assessment && !c.assessment.stale;
+  if (c.done) return { kind: "done", label: "Wieder öffnen" };
+  if (c.verdict === "drop") return { kind: "close", label: c.stack ? `#${c.root} schließen` : "Schließen" };
+  if (mergeable && ["go", "read", "ask"].includes(c.verdict)) return { kind: "merge", label: c.stack ? `#${c.root} mergen` : "Mergen" };
+  if (!fresh && !c.job && !isBot(c)) return { kind: "assess", label: c.assessment ? "Neu bewerten" : "Bewerten lassen" };
+  if (a.update) return { kind: "update", label: "Auf main aktualisieren" };
+  if (a.rerun) return { kind: "rerun", label: "CI neu starten" };
+  return { kind: "open", label: "Auf GitHub öffnen" };
 }
+
+function run(kind, c) {
+  if (!c) return;
+  if (kind === "merge") return merge(c.root);
+  if (kind === "close") return closePr(c.root);
+  if (kind === "assess" && !(c.job && !c.job.error)) return act("assess:" + c.id, `/api/assess/${encodeURIComponent(c.id)}`, {}, "Bewertung gestartet");
+  if (kind === "update" && c.actions.update) return act("update:" + c.root, `/api/pr/${c.root}/update`, {}, "Auf main aktualisiert");
+  if (kind === "rerun" && c.actions.rerun) return act("rerun:" + c.root, `/api/pr/${c.root}/rerun`, {}, "CI neu gestartet");
+  if (kind === "open") return window.open(c.url, "_blank", "noopener");
+  if (kind === "done") return act("done:" + c.id, `/api/done/${encodeURIComponent(c.id)}`, {}, c.done ? "Wieder offen" : "Erledigt", !c.done);
+}
+
+// Rows in the order the list shows them.
+const orderedIds = () => [...document.querySelectorAll("[data-select]")].map((el) => el.dataset.select);
+
+function nextOpenId(from) {
+  const ids = orderedIds();
+  const i = ids.indexOf(from);
+  const after = [...ids.slice(i + 1), ...ids.slice(0, Math.max(i, 0))];
+  return after.find((id) => !cardById(id)?.done) || null;
+}
+
+// -- read marks -----------------------------------------------------------------
+
+// A mark belongs to one assessment: a new assessment starts unread.
+const readKey = (c, i) => `${c.id}@${c.assessment?.at}:${i}`;
+const readCount = (c) => (c.assessment ? c.assessment.points.filter((_, i) => read.has(readKey(c, i))).length : 0);
+
+function toggleRead(c, i) {
+  const key = readKey(c, i);
+  if (read.has(key)) read.delete(key);
+  else read.add(key);
+  store.set("read", [...read].slice(-2000));
+  render();
+}
+
+// -- rendering --------------------------------------------------------------------
 
 function render() {
   if (!board) return;
   const cards = board.cards || [];
-  const prs = board.pr_count || 0;
 
-  $("meta").textContent = board.repo
-    ? `${board.repo} · main ${short(board.main_sha)} · Fakten vom ${when(board.fetched_at)}`
-    : "Noch keine Fakten";
+  $("repo").textContent = board.repo || "";
+  $("freshness").textContent = board.refreshing ? "Wird abgerufen …" : board.fetched_at ? `Stand ${time(board.fetched_at)} Uhr` : "";
   $("dry-run").hidden = !board.dry_run;
+  $("refresh").classList.toggle("busy", !!board.refreshing);
+  $("refresh").disabled = !!board.refreshing;
+
   const problems = [board.error, ...(board.errors || []).map((e) => "Fakten nicht lesbar: " + e)].filter(Boolean);
   $("error").hidden = problems.length === 0;
   $("error").textContent = problems.join(" · ");
-  $("lead").textContent = cards.length
-    ? `${prs} offene Pull Requests in ${cards.length} Vorgängen. ${cards.filter((c) => c.assessment && !c.assessment.stale).length} davon mit aktueller Bewertung.`
-    : board.refreshing
-      ? "Fakten werden abgerufen …"
-      : "";
-  const refresh = $("refresh");
-  refresh.classList.toggle("busy", !!board.refreshing);
-  refresh.disabled = !!board.refreshing;
 
-  $("tally").innerHTML = board.verdicts
-    .map((v) => {
-      const own = cards.filter((c) => c.verdict === v.key);
-      const n = own.reduce((sum, c) => sum + c.members.length, 0);
-      const sub = n === own.length ? v.sub : `${n} PRs, ${v.sub}`;
-      return `<button type="button" data-filter="${v.key}" aria-pressed="${filter === v.key}" title="Taste ${v.step}">
-        <span class="num u-${v.key}">${own.length}</span><span class="lab u-${v.key}">${esc(v.label)}</span><span class="sub">${esc(sub)}</span></button>`;
-    })
-    .join("");
+  const hide = $("hide-done").checked;
+  const shown = cards.filter((c) => !(hide && c.done && c.id !== selected));
+  if (!cardById(selected)) selected = shown.find((c) => !c.done)?.id || shown[0]?.id || null;
+
+  renderList(shown);
+  renderDetail(cardById(selected));
 
   const done = cards.filter((c) => c.done).length;
-  $("progress").textContent = `${done} von ${cards.length} Vorgängen erledigt`;
+  $("progress-bar").style.setProperty("--done", cards.length ? done / cards.length : 0);
+  $("progress").textContent = cards.length ? (done === cards.length ? "Alles durchgesehen" : `${done} von ${cards.length} erledigt`) : "";
+  const todo = cards.filter(needsAssessment).length;
+  $("assess-all").hidden = todo === 0;
+  $("assess-all").textContent = `${plural(todo, "unbewerteten Vorgang", "unbewertete Vorgänge")} bewerten …`;
+}
 
-  const steps = board.verdicts
+const needsAssessment = (c) => (!c.assessment || c.assessment.stale) && !c.job && !["go", "drop"].includes(c.verdict) && !c.done && !isBot(c);
+
+function renderList(cards) {
+  if (!cards.length) {
+    $("list").innerHTML = `<p class="list-hint">${board.refreshing ? "Die offenen Pull Requests werden abgerufen. Das dauert etwa 15 Sekunden." : "Keine offenen Pull Requests."}</p>`;
+    return;
+  }
+  $("list").innerHTML = board.verdicts
     .map((v) => {
-      const own = cards.filter((c) => c.verdict === v.key && visible(c));
+      const own = cards.filter((c) => c.verdict === v.key);
       if (!own.length) return "";
-      return `<section class="step"><div class="step-head"><span class="eyebrow">Schritt ${v.step} von 6</span>
-        <h2>${esc(v.label)}</h2><p class="muted">${esc(v.sub)}</p></div>
-        <div class="cards">${own.map(cardHtml).join("")}</div></section>`;
+      const left = own.filter((c) => !c.done).length;
+      return `<section class="group" aria-label="${esc(v.label)}">
+        <div class="group-head"><span class="dot ${v.key}"></span><span>${esc(v.label)}</span><span class="count">${left || "✓"}</span></div>
+        ${own.map(rowHtml).join("")}
+      </section>`;
     })
     .join("");
-
-  $("steps").innerHTML =
-    steps || `<p class="empty">${board.refreshing ? "Fakten werden abgerufen …" : "Nichts zu zeigen."}</p>`;
-
-  for (const el of document.querySelectorAll("details[data-key]")) el.open = open.has(el.dataset.key);
-  if (focusId) document.querySelector(`[data-card="${focusId}"]`)?.classList.add("focus");
 }
 
-function cardHtml(c) {
-  const repoUrl = `https://github.com/${board.repo}`;
-  const nr = c.stack
-    ? `<a href="${repoUrl}/pull/${c.root}" target="_blank" rel="noopener">#${c.root}</a> … <a href="${repoUrl}/pull/${c.tip}" target="_blank" rel="noopener">#${c.tip}</a>`
-    : `<a href="${esc(c.url)}" target="_blank" rel="noopener">#${c.root}</a>`;
-  const v = verdictOf(c.verdict);
-  const source = c.source === "agent" ? "Bewertung" : "Regel";
-  const a = c.assessment;
-
-  let h = `<article class="card${c.done ? " done" : ""}" data-card="${esc(c.id)}">
-    <div class="card-head">
-      <div class="ttl"><span class="nr">${nr}</span><h3>${md(c.title)}</h3></div>
-      <div><span class="pill ${c.verdict}">${esc(v.label)}</span><div class="source">${source}</div></div>
-    </div>
-    <div class="chips">${c.chips.map((ch) => `<span class="chip ${ch.tone || ""}">${md(ch.label)}</span>`).join("")}
-      <span class="chip">+${c.additions} / −${c.deletions}, ${c.files} Dateien</span></div>`;
-
-  const ruleNote = c.source === "agent" && c.rule.verdict !== c.verdict ? ` (Regel: ${esc(verdictOf(c.rule.verdict).label)})` : "";
-  if (c.rule.reasons.length)
-    h += `<ul class="reasons">${c.rule.reasons.map((r) => `<li>${md(r)}</li>`).join("")}</ul>`;
-
-  if (a) h += assessmentHtml(c, a, ruleNote);
-  h += jobHtml(c);
-  if (c.stack) h += stackHtml(c);
-  if (c.overlaps.length)
-    h += details(`${c.id}-overlaps`, `Berührt dieselben Dateien wie ${c.overlaps.length} andere Vorgänge`,
-      `<ul>${c.overlaps.map((o) => `<li>${md(`#${o.root}`)}: ${o.files.slice(0, 8).map((f) => `<code>${esc(f)}</code>`).join(", ")}${o.files.length > 8 ? " …" : ""}</li>`).join("")}</ul>`);
-  h += actionsHtml(c);
-  return h + "</article>";
+function rowHtml(c) {
+  const nr = c.stack ? `#${c.root}–${c.tip}` : `#${c.root}`;
+  return `<button type="button" class="row${c.done ? " done" : ""}" data-select="${esc(c.id)}" aria-current="${c.id === selected}">
+    <span class="row-main"><span class="row-title">${esc(titleOf(c))}</span>
+      <span class="row-meta">${rowMeta(c)}</span></span>
+    <span class="row-nr">${nr}</span>
+  </button>`;
 }
 
-function assessmentHtml(c, a, ruleNote) {
-  let h = `<p class="summary">${md(a.summary)}</p>`;
-  if (a.why) h += `<p class="muted">${md(a.why)}${ruleNote}</p>`;
-  if (a.points.length) {
-    h += `<div class="du"><span class="eyebrow">Darauf musst du selbst schauen</span><ol class="points">${a.points
-      .map((p, i) => pointHtml(c, p, i, true))
-      .join("")}</ol></div>`;
+function rowMeta(c) {
+  if (c.job && !c.job.error) return `<span class="spinner"></span>${c.job.kind === "verify" ? "Gegenprobe läuft" : "Wird bewertet"}`;
+  if (c.job?.error) return "Bewertung gescheitert";
+  if (c.done) return "Erledigt";
+  const parts = [];
+  if (c.stack) parts.push(`${c.stack.length} PRs`);
+  if (c.assessment && !c.assessment.stale) {
+    const n = c.assessment.points.length;
+    const r = readCount(c);
+    parts.push(n === 0 ? "nichts zu lesen" : r === n ? "alles gelesen" : r ? `${r} von ${n} gelesen` : plural(n, "Stelle zu lesen", "Stellen zu lesen"));
+  } else if (c.assessment?.stale) parts.push("Bewertung veraltet");
+  else {
+    // The first reason of a stack names the stack again; the list wants the
+    // short form of a reason, up to its colon.
+    const reason = (c.stack ? c.rule.reasons[1] : c.rule.reasons[0]) || "";
+    if (reason) parts.push(esc(reason.split(":")[0].split(". ")[0]));
   }
-  if (a.next) h += `<p class="next"><b>Weiter</b><span>${md(a.next)}</span></p>`;
-  const more = [];
-  if (a.effort) more.push(`<li><b>Aufwand:</b> ${md(a.effort)}</li>`);
-  if (a.confidence) more.push(`<li><b>Sicherheit:</b> ${md(a.confidence)}</li>`);
-  if (a.dropped) more.push(`<li>${a.dropped} Stellen verworfen, weil es die Zeile im Head-Commit nicht gibt.</li>`);
-  for (const [i, p] of a.elsewhere.entries()) more.push(`<li>${pointHtml(c, p, i, false)}</li>`);
-  if (more.length) h += details(`${c.id}-more`, a.elsewhere.length ? `Mehr dazu, mit ${a.elsewhere.length} Befunden am Altbestand` : "Mehr dazu", `<ul>${more.join("")}</ul>`);
-  const cost = a.cost_usd != null ? `, ${a.cost_usd.toFixed(2)} USD` : "";
-  h += `<p class="meta-line">Bewertet ${when(a.at)} für ${short(a.head_sha)} gegen main ${short(a.main_sha)}, ${esc(a.model)}${cost}${
-    a.stale ? ` · <span class="stale">veraltet: neuer Commit oder main hat eine der Dateien geändert</span>` : ""}</p>`;
-  return h;
+  return parts.join(", ");
 }
 
-function pointHtml(c, p, i, verifiable) {
-  const key = `${c.id}:${verifiable ? "p" : "e"}:${i}`;
-  const labels = { unchecked: "ungeprüft", confirmed: "bestätigt", refuted: "widerlegt", unclear: "unklar" };
-  const check = verifiable ? `<span class="check ${p.check}" title="Gegenprobe">${labels[p.check] || p.check}</span>` : "";
-  const verifyKey = `verify:${c.id}:${i}`;
-  const verifyBtn =
-    verifiable && p.check === "unchecked"
-      ? `<button type="button" class="linkbtn" data-verify="${esc(c.id)}" data-index="${i}" ${busy.has(verifyKey) || c.job ? "disabled" : ""}>Gegenprobe</button>`
-      : "";
-  const snip = snippets.get(key);
-  let snippetHtml = "";
-  if (snip && snip.error) snippetHtml = `<p class="check-note">${esc(snip.error)}</p>`;
-  else if (snip)
-    snippetHtml = `<div class="snippet"><pre>${snip.lines
-      .map((l, j) => {
-        const no = snip.from + j;
-        return `<span class="ln${no === snip.line ? " hit" : ""}"><span class="no">${no}</span>${esc(l)}</span>`;
-      })
-      .join("")}</pre></div>`;
+function renderDetail(c) {
+  if (!c) {
+    const cards = board.cards || [];
+    const allDone = cards.length > 0 && cards.every((x) => x.done);
+    $("detail").innerHTML = `<div class="empty">
+      <h2>${board.refreshing ? "Einen Moment" : allDone ? "Alles durchgesehen" : "Nichts ausgewählt"}</h2>
+      <p>${board.refreshing ? "Die offenen Pull Requests werden gerade abgerufen." : allDone ? "Alle offenen Pull Requests sind erledigt. Neue erscheinen beim nächsten Abruf." : "Wähle links einen Vorgang."}</p></div>`;
+    return;
+  }
+  const v = verdictOf(c.verdict);
+  const a = c.assessment;
+  const step = primaryStep(c);
 
-  return `<li class="point"><div class="point-head">${check}<code>${esc(p.file)}:${p.line}</code>
-      <span class="point-links">
-        <button type="button" class="linkbtn" data-snippet="${esc(key)}" data-sha="${esc(p.sha)}" data-file="${esc(p.file)}" data-line="${p.line}">${snip ? "Code zu" : "Code"}</button>
-        ${p.diff ? `<a href="${esc(p.diff)}" target="_blank" rel="noopener">im Diff</a>` : ""}
-        <a href="${esc(p.blob)}" target="_blank" rel="noopener">Datei</a>
-        ${verifyBtn}
-      </span></div>
-    <span>${md(p.why)}</span>
-    ${p.check_note ? `<span class="check-note">${md(p.check_note)}</span>` : ""}
-    ${snippetHtml}</li>`;
+  let h = `<div class="detail-inner">
+    <header class="head">
+      <div class="head-top">
+        <span class="head-nr">${c.stack ? `${c.stack.length} PRs, ${link(c.root)} bis ${link(c.tip)}` : link(c.root)}</span>
+        <button type="button" class="done-toggle" data-run="done" aria-pressed="${c.done}" title="Als erledigt markieren (x)">${c.done ? "Erledigt" : "Erledigt?"}</button>
+      </div>
+      <h2>${md(titleOf(c))}</h2>
+      <div class="status"><span class="verdict ${c.verdict}">${esc(v.label)}</span>
+        <span>${c.source === "agent" ? `bewertet ${when(a.at)}` : a?.stale ? "Bewertung veraltet" : "nach Regeln"}</span></div>
+    </header>`;
+
+  // The one sentence on top: the assessment's, or without one the rules'
+  // reason (a stack's first reason only names the stack again).
+  if (a) h += `<p class="summary${a.stale ? " stale" : ""}">${md(a.summary)}</p>`;
+  else {
+    const reason = (c.stack ? c.rule.reasons.slice(1) : c.rule.reasons)[0];
+    if (reason) h += `<p class="summary">${md(reason.endsWith(".") ? reason : reason + ".")}</p>`;
+  }
+  h += actionsHtml(c, step);
+  h += jobHtml(c);
+  if (a) h += pointsHtml(c, a);
+  else if (!c.job) h += noAssessmentHtml(c);
+  h += factsHtml(c);
+  h += moreHtml(c, a);
+  $("detail").innerHTML = h + "</div>";
+  for (const el of document.querySelectorAll("details[data-key]")) el.open = open.has(el.dataset.key);
+}
+
+const link = (n) => `<a href="https://github.com/${esc(board.repo)}/pull/${n}" target="_blank" rel="noopener">#${n}</a>`;
+
+function actionsHtml(c, step) {
+  const a = c.actions;
+  const isBusy = (kind) => busy.has(kind + ":" + (kind === "assess" || kind === "done" ? c.id : c.root));
+  const btn = (kind, label, cls = "", disabled = false, title = "") =>
+    `<button type="button" class="btn ${cls}${isBusy(kind) ? " busy" : ""}" data-run="${kind}" ${disabled ? "disabled" : ""} ${title ? `title="${esc(title)}"` : ""}>${label}</button>`;
+  const item = (kind, label, key, cls = "", disabled = false) =>
+    `<button type="button" class="menu-item ${cls}" data-run="${kind}" ${disabled ? "disabled" : ""}><span>${esc(label)}</span>${key ? `<kbd>${key}</kbd>` : ""}</button>`;
+
+  const visible = [];
+  const mergeLabel = c.stack ? `#${c.root} mergen` : "Mergen";
+  if (step.kind !== "merge" && c.verdict !== "drop" && !c.done) visible.push(btn("merge", mergeLabel, "", a.merge.blockers.length > 0, a.merge.blockers.join("; ")));
+
+  const more = [];
+  if (step.kind !== "assess") more.push(item("assess", c.assessment ? "Neu bewerten" : "Bewerten lassen", "A", "", !!(c.job && !c.job.error)));
+  if (a.update && step.kind !== "update") more.push(item("update", "Auf main aktualisieren", "U"));
+  if (a.rerun && step.kind !== "rerun") more.push(item("rerun", "Fehlgeschlagene CI neu starten"));
+  if (step.kind !== "open") more.push(item("open", "Auf GitHub öffnen", "O"));
+  if (step.kind !== "close") more.push(`<hr>${item("close", c.stack ? `#${c.root} schließen …` : "Schließen …", "", "danger")}`);
+  const menu = `<details class="menu"><summary class="btn quiet" aria-label="Weitere Aktionen">Mehr</summary><div class="menu-list">${more.join("")}</div></details>`;
+
+  let note = "";
+  if (!c.done && a.merge.blockers.length && c.verdict !== "drop") note = a.merge.blockers.map(esc).join(". ") + ".";
+  else if (c.stack && step.kind === "merge") note = `Danach hängt GitHub #${c.stack[1].number} auf main um.`;
+  else if (step.kind === "merge" && c.assessment) {
+    const n = c.assessment.points.length;
+    const r = readCount(c);
+    if (n && r < n) note = `Noch ${plural(n - r, "Stelle", "Stellen")} ungelesen.`;
+  }
+
+  return `<div class="actions">
+      ${btn(step.kind, `${esc(step.label)}<kbd class="key">↩</kbd>`, "primary", step.kind === "assess" && !!c.job)}
+      ${visible.join("")}${menu}
+      ${note ? `<span class="note">${note}</span>` : ""}
+    </div>`;
 }
 
 function jobHtml(c) {
   if (!c.job) return "";
   const kind = c.job.kind === "verify" ? "Gegenprobe" : "Bewertung";
   if (c.job.error) return `<p class="job err">${kind} gescheitert: ${esc(c.job.error)}</p>`;
-  if (c.job.started) return `<p class="job"><span class="btn ghost busy" aria-hidden="true"></span>${kind} läuft seit ${when(c.job.started)}</p>`;
-  return `<p class="job muted">${kind} wartet auf einen freien Platz</p>`;
+  if (c.job.started) return `<p class="job"><span class="spinner"></span>${kind} läuft seit ${time(c.job.started)} Uhr, meist einige Minuten. Du kannst solange weitermachen.</p>`;
+  return `<p class="job"><span class="spinner"></span>${kind} wartet auf einen freien Platz.</p>`;
+}
+
+const isBot = (c) => c.chips.some((ch) => ch.label === "Bot");
+
+// Bot bumps need no assessment (the rules read them); everything else is
+// told what an assessment would give.
+function noAssessmentHtml(c) {
+  if (["go", "drop"].includes(c.verdict) || isBot(c)) return "";
+  return `<p class="hint">Eine Bewertung liest Diff und Prüfbericht und nennt die Stellen, die du selbst ansehen solltest. Etwa vier Minuten, meist 1 bis 2 USD.</p>`;
+}
+
+function pointsHtml(c, a) {
+  if (!a.points.length) return a.stale ? "" : `<p class="hint">Nichts, das du selbst lesen müsstest.</p>`;
+  const r = readCount(c);
+  return `<section class="section">
+    <div class="section-head"><h3>Selbst ansehen</h3><span class="read-count${r === a.points.length ? " all" : ""}">${r === a.points.length ? "Alles gelesen" : `${r} von ${a.points.length} gelesen`}</span></div>
+    <ol class="points">${a.points.map((p, i) => pointHtml(c, p, i, true)).join("")}</ol>
+  </section>`;
+}
+
+function pointHtml(c, p, i, checkable) {
+  const key = `${c.id}:${checkable ? "p" : "e"}:${i}`;
+  const isOpen = expanded.has(key);
+  const isRead = checkable && read.has(readKey(c, i));
+  const checks = { confirmed: "Gegenprobe: bestätigt", refuted: "Gegenprobe: widerlegt", unclear: "Gegenprobe: unklar" };
+  const snip = snippets.get(key);
+
+  let body = "";
+  if (isOpen) {
+    let snippetHtml = "";
+    if (snip?.error) snippetHtml = `<p class="check-note">${esc(snip.error)}</p>`;
+    else if (snip)
+      snippetHtml = `<div class="snippet"><pre>${snip.lines
+        .map((l, j) => `<span class="ln${snip.from + j === snip.line ? " hit" : ""}"><span class="no">${snip.from + j}</span>${esc(l)}</span>`)
+        .join("")}</pre></div>`;
+    const verifyKey = `verify:${c.id}:${i}`;
+    const tools = [
+      `<button type="button" class="link" data-snippet="${esc(key)}" data-sha="${esc(p.sha)}" data-file="${esc(p.file)}" data-line="${p.line}">${snip ? "Code ausblenden" : "Code zeigen"}</button>`,
+      p.diff ? `<a href="${esc(p.diff)}" target="_blank" rel="noopener">Im Diff</a>` : "",
+      `<a href="${esc(p.blob)}" target="_blank" rel="noopener">Datei</a>`,
+      checkable && !checks[p.check]
+        ? `<button type="button" class="link" data-verify="${esc(c.id)}" data-index="${i}" ${busy.has(verifyKey) || c.job ? "disabled" : ""} title="Eine zweite Session versucht, diese Stelle zu widerlegen">Gegenprobe</button>`
+        : "",
+    ];
+    body = `<div class="point-body">
+      <span class="point-loc">${esc(p.file)}:${p.line}</span>
+      <p class="point-why">${md(p.why)}</p>
+      ${checks[p.check] ? `<p class="check ${p.check}">${checks[p.check]}${p.check_note ? `. ${md(p.check_note)}` : ""}</p>` : ""}
+      <div class="point-tools">${tools.filter(Boolean).join("")}</div>
+      ${snippetHtml}
+    </div>`;
+  }
+
+  return `<li class="point${isOpen ? " open" : ""}${isRead ? " read" : ""}${p.check === "refuted" ? " refuted" : ""}">
+    ${checkable ? `<input type="checkbox" class="read-box" data-read="${i}" ${isRead ? "checked" : ""} aria-label="Gelesen">` : `<span class="read-box-gap"></span>`}
+    <button type="button" class="point-row" data-expand="${esc(key)}" aria-expanded="${isOpen}">
+      <span class="point-title">${md(pointTitle(p))}</span>
+      <span class="point-file">${esc(fileName(p.file))}:${p.line}</span>
+      <span class="chev" aria-hidden="true">›</span>
+    </button>
+    ${body}
+  </li>`;
+}
+
+// The facts of the PR the buttons act on (the root of a stack), as a strip.
+function factsHtml(c) {
+  const find = (pred) => c.chips.find(pred);
+  const tiles = [];
+  const ci = find((ch) => ch.label.startsWith("CI") || ch.label === "keine CI");
+  if (ci) tiles.push(["CI", ci.label.replace(/^CI /, ""), ci.tone]);
+  const conflict = find((ch) => ch.label === "konfliktfrei" || ch.label.includes("Konfliktdatei"));
+  if (conflict) tiles.push(["Mit main", conflict.label === "konfliktfrei" ? "konfliktfrei" : conflict.label.replace("Konfliktdatei", "Konflikt").replace("Konfliktdateien", "Konflikte"), conflict.tone]);
+  const report = find((ch) => ch.label.startsWith("Prüfbericht") || ch.label === "kein Prüfbericht");
+  if (report)
+    tiles.push([
+      "Prüfbericht",
+      report.label === "kein Prüfbericht" ? "fehlt" : report.label === "Prüfbericht aktuell" ? "aktuell" : report.label.replace(/^Prüfbericht \+(\d+) Commits?/, "$1 danach"),
+      report.tone,
+    ]);
+  const behind = find((ch) => ch.label.includes("hinter main"));
+  tiles.push(["Hinter main", behind ? behind.label.replace(" hinter main", "") : "0", behind?.tone]);
+  tiles.push(["Umfang", `+${c.additions} −${c.deletions}`, null]);
+  const prot = find((ch) => ch.label.includes("geschützte"));
+  if (prot) tiles.push(["Geschützt", prot.label.replace(/ geschützte Dateien?$/, " Dateien").replace(/^1 Dateien/, "1 Datei"), "warn"]);
+  const author = find((ch) => ch.label.startsWith("von "));
+  if (author) tiles.push(["Autor", author.label.replace(/^von /, ""), "warn"]);
+
+  return `<dl class="tiles">${tiles.map(([k, val, tone]) => `<div class="tile"><dt>${esc(k)}</dt><dd class="${tone || ""}">${esc(val)}</dd></div>`).join("")}</dl>`;
+}
+
+function moreHtml(c, a) {
+  let h = "";
+  if (a) {
+    const rows = [];
+    if (a.why) rows.push(`<dt>Warum</dt><dd>${md(a.why)}</dd>`);
+    if (a.next) rows.push(`<dt>Weiter</dt><dd>${md(a.next)}</dd>`);
+    if (a.effort) rows.push(`<dt>Aufwand</dt><dd>${md(a.effort)}</dd>`);
+    if (a.confidence) rows.push(`<dt>Sicherheit</dt><dd>${md(a.confidence)}</dd>`);
+    const dropped = a.dropped ? `, ${plural(a.dropped, "Stelle", "Stellen")} verworfen, weil es die Zeile nicht gibt` : "";
+    h += details(`${c.id}-why`, a.stale ? "Alte Bewertung" : "Begründung der Bewertung",
+      `<dl class="next">${rows.join("")}</dl>
+       <p class="meta">Commit ${short(a.head_sha)} gegen main ${short(a.main_sha)}, ${esc(a.model)}${a.cost_usd != null ? `, ${usd(a.cost_usd)}` : ""}${dropped}.</p>`);
+  }
+  if (c.rule.reasons.length) {
+    h += details(`${c.id}-rule`, "Einordnung nach Regeln", `<ul>${c.rule.reasons.map((r) => `<li>${md(r)}</li>`).join("")}</ul>`);
+  }
+  if (c.stack) h += stackHtml(c);
+  if (a?.elsewhere.length) {
+    h += details(`${c.id}-elsewhere`, plural(a.elsewhere.length, "Befund am bestehenden Code", "Befunde am bestehenden Code"),
+      `<ol class="points">${a.elsewhere.map((p, i) => pointHtml(c, p, i, false)).join("")}</ol>`);
+  }
+  if (c.overlaps.length) {
+    h += details(`${c.id}-overlaps`, `Gleiche Dateien wie ${plural(c.overlaps.length, "anderer Vorgang", "andere Vorgänge")}`,
+      `<ul>${c.overlaps.map((o) => `<li>${link(o.root)}: ${o.files.slice(0, 5).map((f) => `<code>${esc(fileName(f))}</code>`).join(", ")}${o.files.length > 5 ? " und weitere" : ""}</li>`).join("")}</ul>`);
+  }
+  return h ? `<div class="more-group">${h}</div>` : "";
 }
 
 function stackHtml(c) {
+  const ci = { green: "grün", red: "rot", pending: "läuft", none: "keine" };
   const rows = c.stack
     .map((m) => {
-      const ci = { green: "grün", red: "rot", pending: "läuft", none: "–" }[m.ci];
-      const report = m.report_after == null ? "–" : m.report_after === 0 ? "aktuell" : `+${m.report_after}`;
-      return `<tr><td class="num"><a href="${esc(m.url)}" target="_blank" rel="noopener">#${m.number}</a></td><td>${md(m.title)}</td>
-        <td class="num">+${m.additions} / −${m.deletions}</td><td>${ci}</td><td>${m.conflicts_base.length ? "Konflikt" : ""}</td><td class="num">${report}</td></tr>`;
+      const report = m.report_after == null ? "fehlt" : m.report_after === 0 ? "aktuell" : `+${m.report_after}`;
+      return `<tr><td class="num">${link(m.number)}</td><td>${md(m.title)}</td><td>${ci[m.ci]}${m.conflicts_base.length ? ", Konflikt" : ""}</td><td class="num">${report}</td></tr>`;
     })
     .join("");
   return details(`${c.id}-stack`, `Alle ${c.stack.length} PRs des Stapels`,
-    `<div class="scroll"><table class="members"><thead><tr><th>PR</th><th>Inhalt</th><th>Umfang</th><th>CI</th><th>Basis</th><th>Prüfbericht</th></tr></thead><tbody>${rows}</tbody></table></div>`);
-}
-
-function actionsHtml(c) {
-  const a = c.actions;
-  const assessing = !!(c.job && !c.job.error);
-  const assessLabel = c.assessment ? (c.assessment.stale ? "Neu bewerten" : "Nochmal bewerten") : "Bewerten lassen";
-  const mergeOk = a.merge.blockers.length === 0;
-  const which = c.stack ? ` #${c.root}` : "";
-  let h = `<div class="actions">
-    <button type="button" class="btn${busy.has("assess:" + c.id) ? " busy" : ""}" data-assess="${esc(c.id)}" ${assessing ? "disabled" : ""}>${assessLabel}</button>
-    <button type="button" class="btn primary${busy.has("merge:" + c.root) ? " busy" : ""}" data-merge="${c.root}" ${mergeOk ? "" : "disabled"} title="${esc(a.merge.blockers.join("; "))}">${c.stack ? `#${c.root} mergen` : "Mergen"}</button>`;
-  if (a.update) h += `<button type="button" class="btn${busy.has("update:" + c.root) ? " busy" : ""}" data-update="${c.root}">${c.stack ? `#${c.root} auf main aktualisieren` : "Auf main aktualisieren"}</button>`;
-  if (a.rerun) h += `<button type="button" class="btn${busy.has("rerun:" + c.root) ? " busy" : ""}" data-rerun="${c.root}">CI neu starten</button>`;
-  h += `<button type="button" class="btn danger" data-close="${c.root}">${c.stack ? `#${c.root} schließen` : "Schließen"}</button>
-    <a class="btn ghost" href="${esc(c.url)}" target="_blank" rel="noopener">Auf GitHub</a>
-    <span class="grow"></span>
-    <label><input type="checkbox" data-done="${esc(c.id)}" ${c.done ? "checked" : ""}> erledigt</label>`;
-  if (a.merge.blockers.length) h += `<p class="blockers">Mergen${which} geht nicht: ${a.merge.blockers.map(esc).join("; ")}</p>`;
-  else if (c.stack) h += `<p class="blockers">Nach dem Merge hängt GitHub #${c.stack[1].number} auf main um, der Stapel geht von unten hinein.</p>`;
-  return h + "</div>";
+    `<div class="table-wrap"><table><thead><tr><th class="num">PR</th><th>Inhalt</th><th>CI</th><th class="num">Prüfbericht</th></tr></thead><tbody>${rows}</tbody></table></div>`);
 }
 
 function details(key, summary, body) {
-  return `<details class="more" data-key="${esc(key)}"><summary>${esc(summary)}</summary>${body}</details>`;
+  return `<details class="more" data-key="${esc(key)}"><summary>${esc(summary)}</summary><div class="more-body">${body}</div></details>`;
 }
 
-// -- dialogs --------------------------------------------------------------------
+// -- dialogs ----------------------------------------------------------------------
 
 function confirmDialog({ title, body, ok, comment }) {
   return new Promise((resolve) => {
@@ -309,38 +506,36 @@ function confirmDialog({ title, body, ok, comment }) {
     $("confirm-ok").textContent = ok;
     $("confirm-comment-wrap").hidden = comment == null;
     $("confirm-comment").value = comment || "";
+    let settled = false;
     const finish = (value) => {
+      if (settled) return;
+      settled = true;
       dlg.close();
-      $("confirm-ok").onclick = $("confirm-cancel").onclick = null;
       resolve(value);
     };
     $("confirm-ok").onclick = () => finish({ comment: $("confirm-comment").value });
     $("confirm-cancel").onclick = () => finish(null);
-    dlg.onclose = () => resolve(null);
+    dlg.onclose = () => finish(null);
     dlg.showModal();
     (comment == null ? $("confirm-ok") : $("confirm-comment")).focus();
   });
 }
 
-const cardById = (id) => board.cards.find((c) => c.id === id);
-const cardByRoot = (n) => board.cards.find((c) => c.root === n);
-
 async function merge(n) {
   const c = cardByRoot(n);
   if (!c || c.actions.merge.blockers.length) return;
-  const points = c.assessment ? c.assessment.points.filter((p) => p.check !== "refuted").length : 0;
   const head = c.stack ? c.root_head_sha : c.head_sha;
+  const total = c.assessment ? c.assessment.points.length : 0;
+  const unread = total - readCount(c);
   const ok = await confirmDialog({
     title: `#${n} mergen?`,
     ok: "Squash-Merge",
-    body: `<p>${md(c.stack ? c.stack[0].title : c.title)}</p><ul>
-      ${c.stack ? `<li>Nur der unterste PR des Stapels. Die übrigen ${c.stack.length - 1} bleiben offen.</li>` : ""}
-      <li>Head <code>${short(head)}</code>. GitHub lehnt ab, falls inzwischen ein neuer Commit kam.</li>
-      <li>Urteil: ${esc(verdictOf(c.verdict).label)}${c.assessment ? "" : ", ohne Bewertung durch einen Agenten"}</li>
-      ${points ? `<li>${points} Stellen zum selbst Ansehen. Gelesen?</li>` : ""}
-      <li>Der Server prüft CI und Mergebarkeit beim Klick noch einmal.</li></ul>`,
+    body: `<p>${md(titleOf(c))}</p>
+      ${total ? `<p class="${unread ? "warn" : "ok"}">${unread ? `Noch ${plural(unread, "Stelle", "Stellen")} ungelesen.` : "Alle Stellen gelesen."}</p>` : ""}
+      ${c.stack ? `<p class="muted">Nur der unterste PR des Stapels. Die übrigen ${c.stack.length - 1} bleiben offen.</p>` : ""}
+      <p class="muted">Gemergt wird Commit ${short(head)}. Kam inzwischen ein neuer dazu, lehnt GitHub ab.</p>`,
   });
-  if (ok) act("merge:" + n, `/api/pr/${n}/merge`, { head_sha: head }, `#${n} gemergt`);
+  if (ok) act("merge:" + n, `/api/pr/${n}/merge`, { head_sha: head }, `#${n} gemergt`, true);
 }
 
 async function closePr(n) {
@@ -350,37 +545,42 @@ async function closePr(n) {
     title: `#${n} schließen?`,
     ok: "Schließen",
     comment: reason,
-    body: `<p>${md(c ? c.title : "")}</p><p class="muted">Der Branch bleibt bestehen. Der Kommentar ist optional.</p>`,
+    body: `<p>${md(c ? titleOf(c) : "")}</p><p class="muted">Der Branch bleibt bestehen. Der Kommentar ist optional.</p>`,
   });
-  if (ok) act("close:" + n, `/api/pr/${n}/close`, { comment: ok.comment }, `#${n} geschlossen`);
+  if (ok) act("close:" + n, `/api/pr/${n}/close`, { comment: ok.comment }, `#${n} geschlossen`, true);
 }
 
-// -- events ---------------------------------------------------------------------
+// -- selection and events ---------------------------------------------------------
+
+function select(id, focusRow = false) {
+  if (!id) return;
+  selected = id;
+  history.replaceState(null, "", "#" + encodeURIComponent(id));
+  render();
+  $("detail").scrollTop = 0;
+  const row = document.querySelector(`[data-select="${CSS.escape(id)}"]`);
+  row?.scrollIntoView({ block: "nearest" });
+  if (focusRow) row?.focus({ preventScroll: true });
+}
 
 document.addEventListener("click", async (e) => {
-  const t = e.target.closest("button, [data-filter]");
-  if (!t) return;
+  // A click anywhere closes an open menu, after its own item ran.
+  for (const m of document.querySelectorAll("details.menu[open]")) if (!m.contains(e.target) || e.target.closest(".menu-list")) m.open = false;
+  const t = e.target.closest("button");
+  if (!t || t.disabled) return;
   const d = t.dataset;
-  if (d.filter) {
-    filter = filter === d.filter ? null : d.filter;
+  const c = cardById(selected);
+  if (d.select) select(d.select);
+  else if (d.run) run(d.run, c);
+  else if (d.expand) {
+    if (expanded.has(d.expand)) expanded.delete(d.expand);
+    else expanded.add(d.expand);
     render();
-  } else if (d.assess) {
-    act("assess:" + d.assess, `/api/assess/${encodeURIComponent(d.assess)}`, {}, "Bewertung gestartet");
-  } else if (d.verify) {
-    act(`verify:${d.verify}:${d.index}`, `/api/verify/${encodeURIComponent(d.verify)}/${d.index}`, {}, "Gegenprobe gestartet");
-  } else if (d.merge) {
-    merge(Number(d.merge));
-  } else if (d.close) {
-    closePr(Number(d.close));
-  } else if (d.update) {
-    act("update:" + d.update, `/api/pr/${d.update}/update`, {}, "Aktualisiert");
-  } else if (d.rerun) {
-    act("rerun:" + d.rerun, `/api/pr/${d.rerun}/rerun`, {}, "Neu gestartet");
-  } else if (d.snippet) {
+  } else if (d.verify) act(`verify:${d.verify}:${d.index}`, `/api/verify/${encodeURIComponent(d.verify)}/${d.index}`, {}, "Gegenprobe gestartet");
+  else if (d.snippet) {
     if (snippets.has(d.snippet)) snippets.delete(d.snippet);
     else {
-      const q = new URLSearchParams({ sha: d.sha, file: d.file, line: d.line });
-      const res = await fetch("/api/snippet?" + q);
+      const res = await fetch("/api/snippet?" + new URLSearchParams({ sha: d.sha, file: d.file, line: d.line }));
       snippets.set(d.snippet, await res.json());
     }
     render();
@@ -388,8 +588,10 @@ document.addEventListener("click", async (e) => {
 });
 
 document.addEventListener("change", (e) => {
-  if (e.target.dataset.done) act("done:" + e.target.dataset.done, `/api/done/${encodeURIComponent(e.target.dataset.done)}`, {}, "Gespeichert");
-  if (e.target.id === "hide-done") render();
+  if (e.target.id === "hide-done") {
+    store.set("hide-done", e.target.checked);
+    render();
+  } else if (e.target.dataset.read != null) toggleRead(cardById(selected), Number(e.target.dataset.read));
 });
 
 document.addEventListener("toggle", (e) => {
@@ -399,55 +601,55 @@ document.addEventListener("toggle", (e) => {
   else open.delete(key);
 }, true);
 
+$("hide-done").checked = store.get("hide-done", false);
 $("refresh").addEventListener("click", () => post("/api/refresh").then(load));
+$("help-open").addEventListener("click", () => $("help").showModal());
+$("help-close").addEventListener("click", () => $("help").close());
 $("assess-all").addEventListener("click", async () => {
-  const todo = board.cards.filter((c) => (!c.assessment || c.assessment.stale) && !c.job && c.verdict !== "go" && c.verdict !== "drop" && !c.done);
-  if (!todo.length) return toast("Alles bewertet");
+  const todo = board.cards.filter(needsAssessment);
+  if (!todo.length) return;
   const ok = await confirmDialog({
-    title: `${todo.length} Vorgänge bewerten?`,
+    title: `${plural(todo.length, "Vorgang", "Vorgänge")} bewerten?`,
     ok: "Bewerten",
-    body: `<p>Je Vorgang startet eine Claude-Code-Session (${esc(board.model)}), höchstens drei gleichzeitig. Ein großer Stapel kostet einige Dollar.</p>`,
+    body: `<p>Für jeden Vorgang startet eine Claude-Code-Session (${esc(board.model)}), höchstens drei gleichzeitig. Du kannst solange weitermachen.</p>
+      <p class="muted">Meist 1 bis 2 USD je Vorgang, höchstens 8 USD. Durchwinken und Schließen werden ausgelassen.</p>`,
   });
   if (!ok) return;
   for (const c of todo) await post(`/api/assess/${encodeURIComponent(c.id)}`);
   load();
 });
-$("help-open").addEventListener("click", () => $("help").showModal());
-$("help-close").addEventListener("click", () => $("help").close());
 
 document.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
-  if (["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
-  const shown = [...document.querySelectorAll("[data-card]")];
-  const idx = shown.findIndex((el) => el.dataset.card === focusId);
-  const focusCard = (i) => {
-    const el = shown[Math.max(0, Math.min(shown.length - 1, i))];
-    if (!el) return;
-    focusId = el.dataset.card;
-    document.querySelectorAll(".card.focus").forEach((x) => x.classList.remove("focus"));
-    el.classList.add("focus");
-    el.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  };
-  const c = focusId && cardById(focusId);
+  if (["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName) && e.key !== "Escape") return;
+  if (!board) return;
+  const ids = orderedIds();
+  const idx = ids.indexOf(selected);
+  const c = cardById(selected);
   switch (e.key) {
-    case "j": focusCard(idx + 1); break;
-    case "k": focusCard(idx - 1); break;
-    case "o": if (c) window.open(c.url, "_blank", "noopener"); break;
-    case "a": if (c) act("assess:" + c.id, `/api/assess/${encodeURIComponent(c.id)}`, {}, "Bewertung gestartet"); break;
-    case "m": if (c) merge(c.root); break;
-    case "u": if (c && c.actions.update) act("update:" + c.root, `/api/pr/${c.root}/update`, {}, "Aktualisiert"); break;
-    case "x": if (c) act("done:" + c.id, `/api/done/${encodeURIComponent(c.id)}`, {}, "Gespeichert"); break;
+    case "j": case "ArrowDown": if (ids.length) select(ids[Math.min(ids.length - 1, idx + 1)], true); break;
+    case "k": case "ArrowUp": if (ids.length) select(ids[Math.max(0, idx - 1)], true); break;
+    case "Enter": if (c && !e.target.closest("a, .point-row, .menu, summary")) run(primaryStep(c).kind, c); else return; break;
+    case "a": run("assess", c); break;
+    case "m": run("merge", c); break;
+    case "u": run("update", c); break;
+    case "o": run("open", c); break;
+    case "x": run("done", c); break;
     case "r": post("/api/refresh").then(load); break;
     case "?": $("help").showModal(); break;
-    case "0": filter = null; render(); break;
     default:
-      if (/^[1-6]$/.test(e.key) && board) {
-        const v = board.verdicts.find((x) => String(x.step) === e.key);
-        filter = filter === v.key ? null : v.key;
-        render();
-      } else return;
+      // 1 to 5 tick the points as read.
+      if (/^[1-5]$/.test(e.key) && c?.assessment?.points[Number(e.key) - 1]) toggleRead(c, Number(e.key) - 1);
+      else return;
   }
   e.preventDefault();
+});
+
+window.addEventListener("hashchange", () => {
+  const id = decodeURIComponent(location.hash.slice(1));
+  if (!id || id === selected) return;
+  if (cardById(id)) select(id);
+  else selected = id; // the board is not there yet; render() picks it up
 });
 
 load();
