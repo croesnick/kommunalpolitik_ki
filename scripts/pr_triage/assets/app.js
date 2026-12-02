@@ -261,7 +261,7 @@ function rowHtml(c) {
 
 function rowMeta(c) {
   if (c.job && !c.job.error) return `<span class="spinner"></span>${{ verify: "Gegenprobe läuft", compare: "Wird verglichen" }[c.job.kind] || "Wird bewertet"}`;
-  if (c.job?.error) return "Bewertung gescheitert";
+  if (c.job?.error) return `${{ verify: "Gegenprobe", compare: "Vergleich" }[c.job.kind] || "Bewertung"} gescheitert`;
   if (c.done) return "Erledigt";
   const parts = [];
   if (c.stack) parts.push(`${c.stack.length} PRs`);
@@ -658,7 +658,10 @@ async function closePr(n, prepared = null) {
     title: `#${n} schließen?`,
     ok: "Schließen",
     comment: reason,
-    body: `<p>${md(c ? titleOf(c) : "")}</p><p class="muted">Der Branch bleibt bestehen. Der Kommentar ist optional.</p>`,
+    body: `<p>${md(c ? titleOf(c) : "")}</p>
+      ${prepared != null ? `<p class="warn">Den Kommentar hat der Vergleich vorgeschlagen. Er erscheint unter deinem Namen, bitte prüfen.${/@\w|https?:\/\//.test(prepared) ? " Er enthält einen Link oder eine @-Erwähnung." : ""}</p>` : ""}
+      ${c?.stack ? `<p class="muted">Nur #${n}. Die übrigen ${c.stack.length - 1} PRs des Stapels bleiben offen.</p>` : ""}
+      <p class="muted">Der Branch bleibt bestehen. Der Kommentar ist optional.</p>`,
   });
   if (ok) act("close:" + n, `/api/pr/${n}/close`, { comment: ok.comment }, `#${n} geschlossen`, true);
 }
@@ -745,7 +748,9 @@ document.addEventListener("keydown", (e) => {
   switch (e.key) {
     case "j": case "ArrowDown": if (ids.length) select(ids[Math.min(ids.length - 1, idx + 1)], true); break;
     case "k": case "ArrowUp": if (ids.length) select(ids[Math.max(0, idx - 1)], true); break;
-    case "Enter": if (c && !e.target.closest("a, .point-row, .menu, summary")) run(primaryStep(c).kind, c); else return; break;
+    // Enter runs the next step only from the page itself or a list row; a
+    // focused button keeps its own Enter.
+    case "Enter": if (c && (e.target === document.body || e.target.id === "detail" || e.target.matches("[data-select]"))) run(primaryStep(c).kind, c); else return; break;
     case "a": run("assess", c); break;
     case "m": run("merge", c); break;
     case "u": run("update", c); break;
