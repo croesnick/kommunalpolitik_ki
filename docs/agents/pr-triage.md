@@ -52,7 +52,7 @@ Der Knopf ist aus, solange `merge_blockers/3` einen Grund nennt, und die Karte z
 
 - Basis ist nicht `main`. Bei einem Stapel bietet die Karte deshalb nur die Wurzel an. Nach deren Merge hängt GitHub den nächsten PR auf `main` um.
 - Entwurf, neuer Commit seit dem Abruf, GitHub meldet einen Konflikt, CI nicht grün.
-- Noch nicht bewertet. Ausnahme sind Bot-PRs, deren Diff die Regeln ganz lesen.
+- Noch nicht bewertet. Ausnahme ist die Automation des Repos: Bot-PRs (Branch `renovate/…` oder `dependabot/…` in diesem Repo, nicht aus einem Fork) und der Version-PR. Ihr Text ist erzeugt. Die Regeln prüfen bei Bot-PRs Titel, Dateinamen und CI, nicht den Inhalt der Änderung (Entscheidung offen in #695).
 - Die Bewertung ist veraltet: Ein PR des Vorgangs hat einen neuen Head, oder `main` hat seit der Bewertung eine Datei eines PRs des Vorgangs geändert. Bei einem Stapel zählt also auch die Wurzel, nicht nur die Spitze.
 - Das Regelurteil ist ein hartes „Schließen“.
 

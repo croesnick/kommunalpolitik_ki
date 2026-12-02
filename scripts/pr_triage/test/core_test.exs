@@ -243,6 +243,25 @@ defmodule PrTriage.CoreTest do
     end
   end
 
+  describe "automation" do
+    test "a bot branch counts only in this repository, not from a fork" do
+      assert Core.bot_branch?("renovate/node-26.x", false)
+      assert Core.bot_branch?("dependabot/npm/x", nil)
+      refute Core.bot_branch?("renovate/x", true)
+      refute Core.bot_branch?("feature/renovate", false)
+    end
+
+    test "the version PR is automation: no warning chip, no assessment needed" do
+      versionen = pr(1, head: "versionen", author: "github-actions")
+      refute Core.foreign?(versionen, "croesnick")
+      assert Core.foreign?(%{versionen | fork?: true}, "croesnick")
+
+      live = %{head_sha: "sha1", mergeable: "MERGEABLE", checks: versionen.checks}
+      gate = %{rule: %{verdict: :ask, reasons: [], hard?: true}, assessment: :missing}
+      assert Core.merge_blockers(versionen, live, gate) == []
+    end
+  end
+
   describe "go_allowed? on the board" do
     defp card_of(prs, root, owner \\ "croesnick") do
       snapshot = %{repo: "#{owner}/r", main_sha: "m", fetched_at: "t", required: [], prs: prs}
@@ -352,6 +371,8 @@ defmodule PrTriage.CoreTest do
       assert Core.outdated?(a, Core.subject([%{p | head_sha: "new"}]), %{"m1" => []})
       # An assessed main nobody measured against is not trusted.
       assert Core.outdated?(a, subject, %{})
+      # Nor is an assessment that does not say which heads it read.
+      assert Core.outdated?(Map.delete(a, :heads), subject, %{"m1" => []})
     end
 
     test "a stack assessment goes stale when the root changes, not only the tip" do

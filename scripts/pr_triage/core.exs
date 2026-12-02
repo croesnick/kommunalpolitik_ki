@@ -112,7 +112,7 @@ defmodule PrTriage.Core do
   @passed ~w(SUCCESS NEUTRAL SKIPPED)
 
   # Bumps of these files change the runtime or the agent komki starts. CI
-  # covers too little of that: pi 1.5.1, a minor release, broke every
+  # covers too little of that: pi 1.5.1, a patch release, broke every
   # session on a green CI (changeset pi-pnpm-store-spiegel).
   @runtime_files [".tool-versions", "packaging/pi/package.json"]
 
@@ -160,12 +160,28 @@ defmodule PrTriage.Core do
     end)
   end
 
+  @bot_branches ~w(renovate/ dependabot/)
+
+  @doc """
+  A bot bump: a branch the dependency bots name, in this repository. A
+  fork can name its branch `renovate/x`; it is not a bot then, or it would
+  skip the assessment and could make a real Renovate PR look superseded.
+  """
+  def bot_branch?(branch, fork?), do: fork? != true and String.starts_with?(branch, @bot_branches)
+
+  @doc """
+  The repository's own automation: bot bumps and the version PR of
+  docs/agents/changesets.md (branch `versionen`, opened by the workflow).
+  Its text is generated, not written; it needs no agent to read it.
+  """
+  def automation?(pr), do: pr.bot? or (pr.head == "versionen" and pr.fork? != true)
+
   @doc """
   True for a PR whose text did not come from the owner: a fork, or an
-  author who is neither the owner nor a bot branch. Such a PR never gets
-  `:go`; its text could talk an agent into "nothing to read".
+  author who is neither the owner nor the repository's automation. Such a
+  PR never gets `:go`; its text could talk an agent into "nothing to read".
   """
-  def foreign?(pr, owner), do: pr.fork? == true or (pr.author != owner and not pr.bot?)
+  def foreign?(pr, owner), do: pr.fork? == true or (pr.author != owner and not automation?(pr))
 
   @doc """
   The rule verdict of a group from facts alone:
@@ -353,7 +369,7 @@ defmodule PrTriage.Core do
       {live.mergeable == "UNKNOWN", "GitHub rechnet die Mergebarkeit noch"},
       {ci(Map.put(pr, :checks, live.checks)) != :green, "CI nicht grün"},
       {gate.assessment == :stale, "Bewertung veraltet, erst neu bewerten"},
-      {gate.assessment == :missing and not pr.bot?, "Noch nicht bewertet"}
+      {gate.assessment == :missing and not automation?(pr), "Noch nicht bewertet"}
     ]
     |> Enum.filter(&elem(&1, 0))
     |> Enum.map(&elem(&1, 1))
@@ -376,13 +392,14 @@ defmodule PrTriage.Core do
   An assessment is stale when any member of its group has a new head, or
   when main changed a file of any member since the assessment was made.
   `main_changed` lists the files that differ between the assessed main and
-  today's. Assessments stored before #695 kept heads only for the tip.
+  today's. An assessment without member heads (stored by an early build)
+  counts as stale: which head it read is not known.
   """
   def stale?(assessment, subject, main_changed) do
     heads_changed =
       case Map.get(assessment, :heads) do
         heads when is_map(heads) -> heads != subject.heads
-        _ -> assessment.head_sha != subject.tip_sha
+        _ -> true
       end
 
     heads_changed or Enum.any?(main_changed, &(&1 in subject.files))

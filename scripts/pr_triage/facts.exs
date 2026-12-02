@@ -5,7 +5,9 @@
 # worktree nor the index.
 #
 # The result is the PR fact map documented in core.exs, plus the snapshot
-# around it: `%{repo:, main_sha:, fetched_at:, required:, prs: [pr]}`.
+# around it: `%{repo:, main_sha:, fetched_at:, required:, prs: [pr], errors: [String]}`.
+
+Code.require_file("core.exs", __DIR__)
 
 defmodule PrTriage.Facts do
   @moduledoc false
@@ -13,7 +15,6 @@ defmodule PrTriage.Facts do
   # Large pages of statusCheckRollup make GitHub answer 502 (measured on
   # 2026-12-02 with 64 PRs); 30 per page stays well below.
   @page 30
-  @bot_branches ~w(renovate/ dependabot/)
   @ticket_chars 6000
 
   @query """
@@ -60,8 +61,9 @@ defmodule PrTriage.Facts do
         fn pr ->
           try do
             {:ok, pr_facts(pr, ctx, main_sha, heads, sha_of, required)}
-          rescue
-            e -> {:error, "##{pr["number"]}: " <> Exception.message(e)}
+          catch
+            kind, reason ->
+              {:error, "##{pr["number"]}: " <> Exception.format_banner(kind, reason)}
           end
         end,
         max_concurrency: 8,
@@ -189,7 +191,7 @@ defmodule PrTriage.Facts do
     conflicts_base =
       if base_sha == main_sha, do: conflicts_main, else: elem(trial_merge(ctx, base_sha, head), 0)
 
-    bot? = String.starts_with?(raw["headRefName"], @bot_branches)
+    bot? = PrTriage.Core.bot_branch?(raw["headRefName"], raw["isCrossRepository"])
     body = raw["body"] || ""
 
     checks =

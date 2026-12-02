@@ -211,8 +211,9 @@ defmodule PrTriage.State do
     me = self()
     ctx = s.ctx
 
-    # catch, not rescue: an exit of a linked task (timeouts, a crashed
-    # stream) must end in a message too, or the page waits forever.
+    # catch, not rescue: an exit or throw in collect/1 must end in a
+    # message too, or the page waits forever. Per-PR failures are caught
+    # inside the stream (facts.exs), so no linked task takes this one down.
     Task.start(fn ->
       result =
         try do
