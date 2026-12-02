@@ -102,6 +102,7 @@ defmodule PrTriage.State do
   @impl true
   def init(ctx) do
     File.mkdir_p!(ctx.home)
+    Assess.cleanup_worktrees(ctx)
 
     state = %{
       ctx: ctx,
@@ -112,6 +113,9 @@ defmodule PrTriage.State do
       jobs: %{},
       queue: [],
       refreshing: false,
+      # A refresh asked for while one runs (a merge during the fetch) runs
+      # right after it, so the page never keeps the state before the merge.
+      refresh_again: false,
       error: nil,
       subscribers: MapSet.new()
     }
@@ -186,9 +190,9 @@ defmodule PrTriage.State do
     pr = s.snapshot && Enum.find(s.snapshot.prs, &(&1.number == number))
 
     if pr do
-      stale = stale_for(s, number)
+      gate = Core.merge_gate(s.snapshot.prs, number, s.assessments, s.changed)
       ctx = s.ctx
-      Task.start(fn -> GenServer.reply(from, perform(kind, pr, params, stale, ctx)) end)
+      Task.start(fn -> GenServer.reply(from, perform(kind, pr, params, gate, ctx)) end)
       {:noreply, s}
     else
       {:reply, {:error, "PR ##{number} ist nicht (mehr) offen"}, s}
@@ -201,24 +205,26 @@ defmodule PrTriage.State do
   def handle_cast(:refresh, s), do: handle_info(:refresh, s)
 
   @impl true
-  def handle_info(:refresh, %{refreshing: true} = s), do: {:noreply, s}
+  def handle_info(:refresh, %{refreshing: true} = s), do: {:noreply, %{s | refresh_again: true}}
 
   def handle_info(:refresh, s) do
     me = self()
     ctx = s.ctx
 
+    # catch, not rescue: an exit of a linked task (timeouts, a crashed
+    # stream) must end in a message too, or the page waits forever.
     Task.start(fn ->
       result =
         try do
           {:ok, Facts.collect(ctx)}
-        rescue
-          e -> {:error, Exception.message(e)}
+        catch
+          kind, reason -> {:error, Exception.format_banner(kind, reason)}
         end
 
       send(me, {:snapshot, result})
     end)
 
-    {:noreply, notify(%{s | refreshing: true})}
+    {:noreply, notify(%{s | refreshing: true, refresh_again: false})}
   end
 
   def handle_info({:snapshot, {:ok, snapshot}}, s) do
@@ -231,15 +237,28 @@ defmodule PrTriage.State do
       |> Enum.uniq()
       |> Map.new(&{&1, Facts.changed_files(s.ctx, &1, snapshot.main_sha)})
 
-    {:noreply, notify(%{s | snapshot: snapshot, changed: changed, refreshing: false, error: nil})}
+    s = %{s | snapshot: snapshot, changed: changed, refreshing: false, error: nil}
+    if s.refresh_again, do: send(self(), :refresh)
+    {:noreply, notify(s)}
   end
 
-  def handle_info({:snapshot, {:error, message}}, s),
-    do: {:noreply, notify(%{s | refreshing: false, error: "Abruf gescheitert: " <> message})}
+  def handle_info({:snapshot, {:error, message}}, s) do
+    if s.refresh_again, do: send(self(), :refresh)
+    {:noreply, notify(%{s | refreshing: false, error: "Abruf gescheitert: " <> message})}
+  end
 
+  # main may have moved while the session ran: measure the assessment
+  # against the main of the current snapshot, not against nothing.
   def handle_info({:job_done, {:assess, id}, {:ok, assessment}}, s) do
     Store.save_assessment(s.ctx.home, id, assessment)
-    changed = Map.put_new(s.changed, assessment.main_sha, [])
+
+    changed =
+      Map.put(
+        s.changed,
+        assessment.main_sha,
+        Facts.changed_files(s.ctx, assessment.main_sha, s.snapshot.main_sha)
+      )
+
     s = %{s | assessments: Map.put(s.assessments, id, assessment), changed: changed}
     {:noreply, s |> finish(id) |> start_jobs() |> notify()}
   end
@@ -331,20 +350,6 @@ defmodule PrTriage.State do
     Assess.verify(point, pr, snapshot, ctx)
   end
 
-  defp stale_for(s, number) do
-    case Enum.find(Core.groups(s.snapshot.prs), &(number in &1.members)) do
-      nil ->
-        false
-
-      g ->
-        Core.outdated?(
-          s.assessments[g.id],
-          Enum.find(s.snapshot.prs, &(&1.number == g.tip)),
-          s.changed
-        )
-    end
-  end
-
   # A job that ended with an error stays visible until the next attempt.
   defp busy?(s, id), do: match?(%{} = job when not is_map_key(job, :error), s.jobs[id])
 
@@ -366,8 +371,8 @@ defmodule PrTriage.State do
 
   # Runs in a task. Every write is journalled, refused writes too, and a
   # successful one triggers a refresh so the page shows GitHub's new state.
-  defp perform(kind, pr, params, stale, ctx) do
-    result = write(kind, pr, params, stale, ctx)
+  defp perform(kind, pr, params, gate, ctx) do
+    result = write(kind, pr, params, gate, ctx)
     {ok, message} = result
 
     Store.journal(ctx.home, %{
@@ -383,11 +388,11 @@ defmodule PrTriage.State do
     result
   end
 
-  defp write("merge", pr, %{"head_sha" => seen}, stale, ctx) do
+  defp write("merge", pr, %{"head_sha" => seen}, gate, ctx) do
     live = Facts.live(ctx.repo, pr.number)
 
     blockers =
-      Core.merge_blockers(pr, live, stale) ++
+      Core.merge_blockers(pr, live, gate) ++
         if(seen != live.head_sha,
           do: ["Die Seite zeigte einen älteren Stand, bitte neu laden"],
           else: []
@@ -407,10 +412,10 @@ defmodule PrTriage.State do
     end
   end
 
-  defp write("merge", _pr, _params, _stale, _ctx),
+  defp write("merge", _pr, _params, _gate, _ctx),
     do: {:error, "Ohne den gesehenen Head-Commit wird nicht gemergt"}
 
-  defp write("close", pr, params, _stale, ctx) do
+  defp write("close", pr, params, _gate, ctx) do
     comment = params |> Map.get("comment", "") |> String.trim()
 
     args =
@@ -421,7 +426,7 @@ defmodule PrTriage.State do
   end
 
   # Merges main into the branch on GitHub (no rebase, no force push).
-  defp write("update", pr, _params, _stale, ctx),
+  defp write("update", pr, _params, _gate, ctx),
     do:
       gh(
         ctx,
@@ -429,12 +434,8 @@ defmodule PrTriage.State do
         "##{pr.number} auf main aktualisiert"
       )
 
-  defp write("rerun", pr, _params, _stale, ctx) do
-    case Enum.find_value(
-           pr.checks,
-           &(&1.state in ~w(FAILURE ERROR TIMED_OUT CANCELLED STARTUP_FAILURE) &&
-               Core.run_id(&1.url))
-         ) do
+  defp write("rerun", pr, _params, _gate, ctx) do
+    case Enum.find_value(pr.checks, &(Core.failed?(&1) && Core.run_id(&1.url))) do
       nil ->
         {:error, "Kein fehlgeschlagener Lauf gefunden"}
 
@@ -447,7 +448,7 @@ defmodule PrTriage.State do
     end
   end
 
-  defp write(kind, _pr, _params, _stale, _ctx), do: {:error, "Unbekannte Aktion #{kind}"}
+  defp write(kind, _pr, _params, _gate, _ctx), do: {:error, "Unbekannte Aktion #{kind}"}
 
   defp gh(%{dry_run?: true}, args, message),
     do: {:ok, "Probelauf, nicht ausgeführt: gh " <> Enum.join(args, " ") <> " (#{message})"}

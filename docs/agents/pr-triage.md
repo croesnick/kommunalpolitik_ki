@@ -24,9 +24,9 @@ flowchart LR
 
 1. **Fakten.** `facts.exs` holt die offenen PRs über die GraphQL-API und liest den Rest aus dem lokalen Clone: Probe-Merge gegen `main` und gegen die eigene Basis (`git merge-tree --write-tree`, ohne Worktree und Index anzufassen), Rückstand auf `main`, geänderte Dateien, CI am Head, die Pflicht-Checks der Branch Protection, den Commit, für den der Prüfbericht gilt (`Gilt für <sha>`), und die Commits danach. Bei 64 PRs dauert das etwa 15 Sekunden.
 2. **Vorgänge.** Ein PR, dessen Basis der Branch eines anderen offenen PRs ist, gehört zu dessen Stapel. Der Vorgang heißt nach der Wurzel, dem PR auf `main`.
-3. **Regelurteil.** `core.exs` urteilt aus den Fakten allein (`rule_verdict/3`). Ein *hartes* Urteil beruht auf einer Tatsache, die keine Bewertung wegdiskutiert: rote CI, ein Konflikt mit `main`, ein neuerer Bot-PR für dieselbe Zeile, der Version-PR. Ein *weiches* Urteil ist die beste Schätzung der Regeln, etwa „berührt geschützte Pfade“ oder „kein Prüfbericht“.
+3. **Regelurteil.** `core.exs` urteilt aus den Fakten allein (`rule_verdict/3`). Ein *hartes* Urteil beruht auf einer Tatsache, die keine Bewertung wegdiskutiert: rote CI, ein Konflikt mit `main`, ein neuerer Bot-PR für dieselbe Zeile, der Version-PR. Bei einem Stapel gelten rote CI, Konflikt und Entwurf der Wurzel genauso, denn ein Stapel geht von der Wurzel aus hinein. Ein *weiches* Urteil ist die beste Schätzung der Regeln, etwa „berührt geschützte Pfade“ oder „kein Prüfbericht“. Ist ein PR-Abruf nicht lesbar, fehlt nur dieser PR, und die Seite nennt ihn oben.
 4. **Bewertung.** Auf Klick liest eine frische Claude-Code-Session den Vorgang (`prompts/assess.md`). Sie antwortet in einem festen JSON-Schema (`claude --json-schema`): Urteil, ein Satz zum Inhalt, Begründung, nächster Schritt, höchstens fünf Stellen mit Datei, Zeile und Grund, getrennt davon Befunde am Altbestand.
-5. **Stellen geprüft.** Jede Stelle muss es im Head-Commit geben, sonst verwirft `ground/2` sie. Die Karte nennt, wie viele verworfen wurden. Eine Stelle lässt sich auf Klick einer zweiten Session zur Gegenprobe geben (`prompts/verify.md`): Sie soll den Befund widerlegen und meldet `bestätigt`, `widerlegt` oder `unklar`.
+5. **Stellen geprüft.** Jede Stelle muss es im Head-Commit geben, sonst verwirft `ground/2` sie. Das gilt auch für die Befunde am Altbestand, und beide Listen sind auf fünf begrenzt. Die Karte nennt, wie viele verworfen wurden. Eine Stelle lässt sich auf Klick einer zweiten Session zur Gegenprobe geben (`prompts/verify.md`): Sie soll den Befund widerlegen und meldet `bestätigt`, `widerlegt` oder `unklar`.
 6. **Klick.** Vor jedem Merge fragt der Server GitHub erneut nach Head, Mergebarkeit und CI und mergt nur mit `--match-head-commit`. Jeder Klick landet im Protokoll.
 
 ## Die sechs Urteile
@@ -34,13 +34,17 @@ flowchart LR
 | Urteil | Heißt | Typischer Fall |
 |---|---|---|
 | Durchwinken | grün, sauber, nichts zu lesen | Bot-PR ohne neue Hauptversion, CI grün, konfliktfrei |
-| Lesen, dann mergen | fertig, wenige Stellen für die nutzende Person | PR mit aktuellem Prüfbericht. Bot-PR mit neuer Hauptversion |
+| Lesen, dann mergen | fertig, wenige Stellen für die nutzende Person | PR mit aktuellem Prüfbericht. Bot-PR mit neuer Hauptversion oder für Laufzeit und Agent (`.tool-versions`, `packaging/pi/package.json`) |
 | Erst nachziehen | ein Handgriff fehlt | Konflikt mit `main`, Bot-PR mit roter CI |
 | Nacharbeit | ein Befund muss vor dem Merge weg | rote CI, kein Prüfbericht |
 | Deine Entscheidung | ohne die nutzende Person geht es nicht weiter | geschützte Pfade, Stapel, Entwurf, Version-PR |
 | Schließen | überholt | neuerer Bot-PR für dieselbe Zeile, Inhalt schon auf `main` |
 
-Die Seite zeigt das Urteil der Bewertung, mit zwei Grenzen (`final_verdict/3`): Ein hartes Regelurteil ist eine Untergrenze, die Bewertung kann es nur verschärfen. „Durchwinken“ gibt es nicht für PRs, die geschützte Pfade aus [ai-tiers.md](ai-tiers.md#geschützte-pfade) berühren; daraus wird „Lesen, dann mergen“. Ein Vorschlag zum Schließen gilt immer, die Person klickt ihn ohnehin selbst.
+Die Seite zeigt das Urteil der Bewertung, mit drei Grenzen (`final_verdict/3`):
+
+- Ein hartes Regelurteil ist eine Untergrenze, die Bewertung kann es nur verschärfen. Ein Vorschlag zum Schließen gilt trotzdem, die Person klickt ihn ohnehin selbst.
+- Das Urteil zum Version-PR bleibt „Deine Entscheidung“, was die Bewertung auch sagt.
+- „Durchwinken“ gibt es nicht, wenn ein PR des Vorgangs geschützte Pfade berührt (die Liste aus [ai-tiers.md](ai-tiers.md#geschützte-pfade) und die Pfade, die der Dev-Loop zusätzlich schützt: `.github/`, `docs/agents/`, `AGENTS.md`, seine Skripte), aus einem Fork kommt oder einen anderen Autor als den Owner hat. Dann wird daraus „Lesen, dann mergen“, auch wenn die Regeln selbst „Durchwinken“ sagen. Die Karte zeigt fremde Autoren an.
 
 ## Wann der Merge-Knopf geht
 
@@ -48,18 +52,21 @@ Der Knopf ist aus, solange `merge_blockers/3` einen Grund nennt, und die Karte z
 
 - Basis ist nicht `main`. Bei einem Stapel bietet die Karte deshalb nur die Wurzel an. Nach deren Merge hängt GitHub den nächsten PR auf `main` um.
 - Entwurf, neuer Commit seit dem Abruf, GitHub meldet einen Konflikt, CI nicht grün.
-- Die Bewertung ist veraltet: neuer Head oder `main` hat seit der Bewertung eine Datei des PRs geändert.
-- Das Regelurteil ist „Schließen“.
+- Noch nicht bewertet. Ausnahme sind Bot-PRs, deren Diff die Regeln ganz lesen.
+- Die Bewertung ist veraltet: Ein PR des Vorgangs hat einen neuen Head, oder `main` hat seit der Bewertung eine Datei eines PRs des Vorgangs geändert. Bei einem Stapel zählt also auch die Wurzel, nicht nur die Spitze.
+- Das Regelurteil ist ein hartes „Schließen“.
 
-„CI grün“ verlangt, dass jeder Pflicht-Check bestanden hat, und dass kein Check rot ist, auch keiner, den die Branch Protection nicht verlangt (etwa der Bau der Doku-Site).
+Der Server prüft dieselbe Liste beim Klick noch einmal, mit dem Stand, den GitHub in diesem Moment meldet (`merge_gate/4` und `merge_blockers/3` für Karte und Klick gleich).
+
+„CI grün“ verlangt, dass jeder Pflicht-Check bestanden hat, dass jeder andere Check fertig ist und dass kein Check rot ist, auch keiner, den die Branch Protection nicht verlangt (etwa der Bau der Doku-Site).
 
 ## Sicherheitsgrenze
 
 - **Nur lokal.** Der Server lauscht auf `127.0.0.1`. Er nimmt nur Anfragen an, deren `Host` auf Loopback mit seinem Port zeigt. Das hält DNS-Rebinding ab.
 - **Schreiben nur von der eigenen Seite.** Jeder Schreibzugriff braucht ein Token, das bei jedem Start neu entsteht und nur in der ausgelieferten Seite steht. Schickt der Browser einen `Origin`, muss es der eigene sein. Eine andere Website im selben Browser kann so nichts mergen. Die Seite lädt nichts von außen (`Content-Security-Policy`).
-- **Schreiben nur auf Klick.** Der Server mergt, schließt, aktualisiert und startet CI nur auf einen Klick, nie selbst. `--dry-run` protokolliert die Schreibzugriffe nur.
-- **Agenten lesen nur.** Die Sessions der Bewertung laufen unter den Regeln des Dev-Loops (`scripts/dev_loop/agent_settings.json`: Bash-Sandbox, kein `gh`, kein Push, keine Zugangsdaten), ohne Edit und Write, jede in einem eigenen Worktree auf `main`, der danach gelöscht wird. Sie sehen die PRs nur über Git-Objekte. PR- und Ticket-Texte stehen im Prompt als Daten. Von Ticket-Kommentaren kommen nur die des Repository-Owners in den Prompt, wie beim Dev-Loop.
-- **Kosten.** Jede Session hat eine Obergrenze (`--max-budget-usd`, 8 USD für eine Bewertung, 2 USD für eine Gegenprobe). Höchstens drei laufen gleichzeitig. Eine Bewertung eines kleinen PRs kostete am 2026-12-02 1,15 USD und dauerte etwa vier Minuten.
+- **Schreiben nur auf Klick.** Der Server mergt, schließt, aktualisiert und startet CI nur auf einen Klick, nie selbst. Mergen und Schließen fragen vorher nach, Aktualisieren und CI neu starten nicht (beides lässt sich zurücknehmen oder wiederholen). `--dry-run` protokolliert die Schreibzugriffe nur.
+- **Agenten lesen nur.** Die Sessions der Bewertung laufen unter den Regeln des Dev-Loops (`scripts/dev_loop/agent_settings.json`: Bash-Sandbox, kein `gh`, kein Push, keine Zugangsdaten), ohne Edit und Write, jede in einem eigenen Worktree auf `main`, der danach gelöscht wird. Was ein abgebrochener Lauf an Worktrees zurücklässt, räumt der nächste Start ab. Sie sehen die PRs nur über Git-Objekte. PR- und Ticket-Texte stehen im Prompt als Daten. Von Ticket-Kommentaren kommen nur die des Repository-Owners in den Prompt, wie beim Dev-Loop.
+- **Kosten.** Jede Session hat eine Obergrenze (`--max-budget-usd`, 8 USD für eine Bewertung, 2 USD für eine Gegenprobe). Höchstens drei laufen gleichzeitig. Am 2026-12-02 kostete die Bewertung von #579 (ein PR, +129/−6) 1,15 USD in etwa vier Minuten, die des Stapels #390/#395 1,86 USD.
 
 Was die Grenze nicht leistet: Der Server läuft im Konto der nutzenden Person mit ihrem gh-Login. Wer lokal Code im Konto ausführen kann, kann auch ohne die Seite mergen.
 

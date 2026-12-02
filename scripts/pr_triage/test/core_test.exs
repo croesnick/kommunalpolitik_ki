@@ -90,9 +90,10 @@ defmodule PrTriage.CoreTest do
       # A red docs build is not a required check, the triage stops on it anyway.
       assert %{verdict: :pull, hard?: true, reasons: ["CI rot: build" <> _]} = verdict.(621)
       assert %{verdict: :go} = verdict.(652)
-      # Node 26 and the Renovate action v48 are majors: a person runs them once.
-      assert %{verdict: :read, reasons: ["Bot-PR mit neuer Hauptversion" <> _]} = verdict.(593)
-      assert %{verdict: :read} = verdict.(672)
+      # Node and pi drive every session; the Renovate action v48 is a major.
+      assert %{verdict: :read, reasons: ["Bot-PR für Laufzeit" <> _]} = verdict.(593)
+      assert %{verdict: :read, reasons: ["Bot-PR für Laufzeit" <> _]} = verdict.(622)
+      assert %{verdict: :read, reasons: ["Bot-PR mit neuer Hauptversion" <> _]} = verdict.(672)
       assert %{verdict: :pull, reasons: ["Konflikt mit main in 2 Dateien"]} = verdict.(564)
       assert %{verdict: :ask, reasons: ["Version-PR" <> _]} = verdict.(559)
       assert %{verdict: :ask, reasons: ["Berührt 4 geschützte Dateien" <> _]} = verdict.(635)
@@ -102,7 +103,10 @@ defmodule PrTriage.CoreTest do
       assert "Bricht an #630: Konflikt mit der eigenen Basis" in lean.reasons
       assert "Spitze konfliktfrei gegen main" in lean.reasons
 
+      # Stacks whose root is red or in conflict keep that as a floor.
+      assert %{verdict: :fix, hard?: true} = verdict.(401)
       assert "CI rot bei #401, #571" in verdict.(401).reasons
+      assert %{verdict: :pull, hard?: true} = verdict.(390)
     end
 
     test "the board has a card per group, sorted by step", %{s: s} do
@@ -111,9 +115,12 @@ defmodule PrTriage.CoreTest do
       assert Enum.map(board.cards, & &1.step) == Enum.sort(Enum.map(board.cards, & &1.step))
       card = Enum.find(board.cards, &(&1.root == 637))
       assert card.actions.merge.blockers == ["Überholt durch #672"]
-      # A stack offers its root, the PR based on main: #627 is clean on its own.
+      # A stack offers its root, the PR based on main: #627 is clean on its
+      # own and waits only for an assessment.
       lean = Enum.find(board.cards, &(&1.root == 627))
-      assert lean.actions.merge == %{number: 627, blockers: []}
+      assert lean.actions.merge == %{number: 627, blockers: ["Noch nicht bewertet"]}
+      # A bot bump may go without one.
+      assert Enum.find(board.cards, &(&1.root == 652)).actions.merge.blockers == []
       assert card.source == :rule
       assert JSON.encode!(board) =~ ~s("repo":"croesnick/kommunalpolitik_ki")
     end
@@ -178,22 +185,91 @@ defmodule PrTriage.CoreTest do
       assert %{reasons: ["3 Commits nach dem Prüfbericht"]} =
                verdict_of([pr(1, report: %{sha: "a", commits_after: 3})], 1)
     end
+
+    test "a stack keeps the hard facts of its root as a floor" do
+      red = [%{name: "Elixir quality gates", state: "FAILURE", url: nil}]
+      prs = [pr(1, checks: red), pr(2, base: "branch-1", parent: 1)]
+
+      assert %{verdict: :fix, hard?: true, reasons: ["Stapel aus 2 PRs" <> _ | _]} =
+               verdict_of(prs, 1)
+
+      prs = [pr(1, conflicts_main: ["a.ex"]), pr(2, base: "branch-1", parent: 1)]
+      assert %{verdict: :pull, hard?: true} = verdict_of(prs, 1)
+
+      assert %{verdict: :ask, hard?: false} =
+               verdict_of([pr(1), pr(2, base: "branch-1", parent: 1)], 1)
+    end
+
+    test "a bump of the runtime or the agent is read, not waved through" do
+      bot = [bot?: true, head: "renovate/x", report: nil]
+      assert %{verdict: :go} = verdict_of([pr(1, bot ++ [title: "update foo to v1.2.3"])], 1)
+
+      assert %{verdict: :read, reasons: ["Bot-PR für Laufzeit" <> _]} =
+               verdict_of([pr(1, bot ++ [files: ["packaging/pi/package.json"]])], 1)
+
+      assert %{verdict: :read, reasons: ["Bot-PR mit neuer Hauptversion" <> _]} =
+               verdict_of([pr(1, bot ++ [title: "update node.js to v26"])], 1)
+    end
+
+    test "the version PR is locked" do
+      assert %{verdict: :ask, locked?: true} = verdict_of([pr(1, head: "versionen")], 1)
+    end
   end
 
   describe "final_verdict/3" do
+    @soft %{verdict: :ask, hard?: false, locked?: false}
+
     test "an agent cannot loosen a hard verdict, but may propose to drop" do
-      rule = %{verdict: :fix, hard?: true}
-      assert Core.final_verdict(rule, :go, []) == {:fix, :rule}
-      assert Core.final_verdict(rule, :ask, []) == {:ask, :agent}
-      assert Core.final_verdict(rule, :drop, []) == {:drop, :agent}
+      rule = %{verdict: :fix, hard?: true, locked?: false}
+      assert Core.final_verdict(rule, :go, true) == {:fix, :rule}
+      assert Core.final_verdict(rule, :ask, true) == {:ask, :agent}
+      assert Core.final_verdict(rule, :drop, true) == {:drop, :agent}
     end
 
-    test "an agent may replace a soft verdict, but :go on a protected path becomes :read" do
-      rule = %{verdict: :ask, hard?: false}
-      assert Core.final_verdict(rule, :read, ["apps/sidecar/x"]) == {:read, :agent}
-      assert Core.final_verdict(rule, :go, ["apps/sidecar/x"]) == {:read, :agent}
-      assert Core.final_verdict(rule, :go, []) == {:go, :agent}
-      assert Core.final_verdict(rule, nil, []) == {:ask, :rule}
+    test "an agent may replace a soft verdict" do
+      assert Core.final_verdict(@soft, :read, true) == {:read, :agent}
+      assert Core.final_verdict(@soft, :go, true) == {:go, :agent}
+      assert Core.final_verdict(@soft, nil, true) == {:ask, :rule}
+    end
+
+    test ":go needs go_allowed?, from the agent and from the rules alike" do
+      assert Core.final_verdict(@soft, :go, false) == {:read, :agent}
+      assert Core.final_verdict(%{@soft | verdict: :go}, nil, false) == {:read, :rule}
+    end
+
+    test "a locked verdict stays, even against :drop" do
+      locked = %{verdict: :ask, hard?: true, locked?: true}
+      assert Core.final_verdict(locked, :drop, true) == {:ask, :rule}
+    end
+  end
+
+  describe "go_allowed? on the board" do
+    defp card_of(prs, root, owner \\ "croesnick") do
+      snapshot = %{repo: "#{owner}/r", main_sha: "m", fetched_at: "t", required: [], prs: prs}
+      board = Core.board(snapshot, %{}, %{}, %{"m" => []}, MapSet.new())
+      Enum.find(board.cards, &(&1.root == root))
+    end
+
+    test "a green bot bump of a workflow or a protected app is read" do
+      bot = [bot?: true, head: "renovate/x", report: nil]
+      assert card_of([pr(1, bot)], 1).verdict == :go
+
+      assert card_of([pr(1, bot ++ [files: [".github/workflows/renovate.yml"]])], 1).verdict ==
+               :read
+
+      card = card_of([pr(1, bot ++ [files: ["apps/sidecar/mix.exs"]])], 1)
+      assert card.verdict == :read
+      assert Enum.any?(card.rule.reasons, &String.starts_with?(&1, "Nicht durchwinken"))
+    end
+
+    test "a foreign PR never gets :go and shows its author" do
+      bot = [bot?: true, head: "renovate/x", report: nil]
+      card = card_of([pr(1, bot ++ [fork?: true, author: "stranger"])], 1)
+      assert card.verdict == :read
+      assert %{label: "von stranger", tone: :warn} in card.chips
+
+      assert card_of([pr(1, author: "stranger")], 1).chips
+             |> Enum.any?(&(&1.label == "von stranger"))
     end
   end
 
@@ -201,6 +277,7 @@ defmodule PrTriage.CoreTest do
     setup do
       {:ok,
        pr: pr(1),
+       gate: %{rule: %{verdict: :read, reasons: [], hard?: false}, assessment: :current},
        live: %{
          head_sha: "sha1",
          mergeable: "MERGEABLE",
@@ -208,43 +285,175 @@ defmodule PrTriage.CoreTest do
        }}
     end
 
-    test "nothing blocks a clean PR", %{pr: pr, live: live} do
-      assert Core.merge_blockers(pr, live, false) == []
+    test "nothing blocks a clean, assessed PR", %{pr: pr, live: live, gate: gate} do
+      assert Core.merge_blockers(pr, live, gate) == []
     end
 
     test "a new commit, a conflict, red CI and a stale assessment each block", %{
       pr: pr,
-      live: live
+      live: live,
+      gate: gate
     } do
-      assert Core.merge_blockers(pr, %{live | head_sha: "other"}, false) == [
+      assert Core.merge_blockers(pr, %{live | head_sha: "other"}, gate) == [
                "Neuer Commit seit dem letzten Abruf"
              ]
 
-      assert Core.merge_blockers(pr, %{live | mergeable: "CONFLICTING"}, false) == [
+      assert Core.merge_blockers(pr, %{live | mergeable: "CONFLICTING"}, gate) == [
                "GitHub meldet einen Konflikt mit der Basis"
              ]
 
-      assert Core.merge_blockers(pr, %{live | checks: [%{name: "x", state: "FAILURE"}]}, false) ==
+      assert Core.merge_blockers(pr, %{live | checks: [%{name: "x", state: "FAILURE"}]}, gate) ==
                ["CI nicht grün"]
 
-      assert Core.merge_blockers(pr, live, true) == ["Bewertung veraltet, erst neu bewerten"]
+      assert Core.merge_blockers(pr, live, %{gate | assessment: :stale}) ==
+               ["Bewertung veraltet, erst neu bewerten"]
     end
 
-    test "a stacked PR is not merged into its parent from here", %{live: live} do
+    test "only a bot bump may go without an assessment", %{pr: pr, live: live, gate: gate} do
+      gate = %{gate | assessment: :missing}
+      assert Core.merge_blockers(pr, live, gate) == ["Noch nicht bewertet"]
+      assert Core.merge_blockers(%{pr | bot?: true}, live, gate) == []
+    end
+
+    test "a hard drop blocks the merge on the server too", %{pr: pr, live: live, gate: gate} do
+      gate = %{gate | rule: %{verdict: :drop, reasons: ["Überholt durch #2"], hard?: true}}
+      assert Core.merge_blockers(pr, live, gate) == ["Überholt durch #2"]
+    end
+
+    test "a stacked PR is not merged into its parent from here", %{live: live, gate: gate} do
       assert ["Basis ist #7, nicht main"] =
-               Core.merge_blockers(pr(1, base: "b", parent: 7), live, false)
+               Core.merge_blockers(pr(1, base: "b", parent: 7), live, gate)
+    end
+  end
+
+  describe "ci/1, finished checks" do
+    test "a running check that is not required keeps CI pending" do
+      checks = [
+        %{name: "Elixir quality gates", state: "SUCCESS"},
+        %{name: "build", state: "PENDING"}
+      ]
+
+      assert Core.ci(%{checks: checks, required: ["Elixir quality gates"]}) == :pending
+    end
+
+    test "ACTION_REQUIRED is red and named" do
+      checks = [%{name: "build", state: "ACTION_REQUIRED", url: nil}]
+      assert %{verdict: :fix, reasons: ["CI rot: build"]} = verdict_of([pr(1, checks: checks)], 1)
     end
   end
 
   describe "staleness" do
     test "a new head or a changed file of the PR makes an assessment stale" do
-      a = %{head_sha: "sha1", main_sha: "m1"}
       p = pr(1, files: ["a.ex", "b.ex"])
-      refute Core.outdated?(a, p, %{"m1" => ["c.ex"]})
-      assert Core.outdated?(a, p, %{"m1" => ["b.ex"]})
-      assert Core.outdated?(%{a | head_sha: "new"}, p, %{"m1" => []})
+      subject = Core.subject([p])
+      a = %{head_sha: "sha1", heads: subject.heads, main_sha: "m1"}
+      refute Core.outdated?(a, subject, %{"m1" => ["c.ex"]})
+      assert Core.outdated?(a, subject, %{"m1" => ["b.ex"]})
+      assert Core.outdated?(a, Core.subject([%{p | head_sha: "new"}]), %{"m1" => []})
       # An assessed main nobody measured against is not trusted.
-      assert Core.outdated?(a, p, %{})
+      assert Core.outdated?(a, subject, %{})
+    end
+
+    test "a stack assessment goes stale when the root changes, not only the tip" do
+      root = pr(1, files: ["root.ex"])
+      tip = pr(2, base: "branch-1", parent: 1, files: ["tip.ex"])
+      a = %{head_sha: "sha2", heads: Core.subject([root, tip]).heads, main_sha: "m1"}
+      refute Core.outdated?(a, Core.subject([root, tip]), %{"m1" => []})
+      assert Core.outdated?(a, Core.subject([%{root | head_sha: "new"}, tip]), %{"m1" => []})
+      assert Core.outdated?(a, Core.subject([root, tip]), %{"m1" => ["root.ex"]})
+    end
+
+    test "the card of a stack with a changed root offers no merge" do
+      root = pr(1, files: ["root.ex"])
+      tip = pr(2, base: "branch-1", parent: 1, files: ["tip.ex"])
+      a = %{head_sha: "sha2", heads: Core.subject([root, tip]).heads, main_sha: "m1"}
+
+      snapshot = %{
+        repo: "croesnick/r",
+        main_sha: "m2",
+        fetched_at: "t",
+        required: [],
+        prs: [root, tip]
+      }
+
+      assessment =
+        Map.merge(a, %{
+          verdict: :read,
+          summary: "",
+          why: "",
+          next: "",
+          effort: "",
+          confidence: "",
+          points: [],
+          elsewhere: [],
+          dropped: 0,
+          at: "t",
+          model: "x",
+          cost_usd: nil
+        })
+
+      board =
+        Core.board(snapshot, %{"pr-1" => assessment}, %{}, %{"m1" => ["root.ex"]}, MapSet.new())
+
+      card = hd(board.cards)
+      assert card.assessment.stale
+      assert "Bewertung veraltet, erst neu bewerten" in card.actions.merge.blockers
+    end
+  end
+
+  describe "links to the diff" do
+    test "a point links to the diff of the member that changes its file, or to none" do
+      root = pr(1, files: ["a.ex"])
+      tip = pr(2, base: "branch-1", parent: 1, files: ["b.ex"])
+      point = fn file -> %{file: file, line: 4, why: "x", check: :unchecked, check_note: ""} end
+
+      assessment = %{
+        verdict: :read,
+        summary: "",
+        why: "",
+        next: "",
+        effort: "",
+        confidence: "",
+        points: [point.("a.ex"), point.("b.ex"), point.("other.ex")],
+        elsewhere: [],
+        dropped: 0,
+        head_sha: "sha2",
+        heads: Core.subject([root, tip]).heads,
+        main_sha: "m",
+        at: "t",
+        model: "x",
+        cost_usd: nil
+      }
+
+      snapshot = %{repo: "o/r", main_sha: "m", fetched_at: "t", required: [], prs: [root, tip]}
+
+      [card] =
+        Core.board(snapshot, %{"pr-1" => assessment}, %{}, %{"m" => []}, MapSet.new()).cards
+
+      [a, b, other] = card.assessment.points
+      hash = :crypto.hash(:sha256, "a.ex") |> Base.encode16(case: :lower)
+      assert a.diff == "https://github.com/o/r/pull/1/files#diff-#{hash}R4"
+      assert b.diff =~ "https://github.com/o/r/pull/2/files#diff-"
+      assert other.diff == nil
+      assert other.blob == "https://github.com/o/r/blob/sha2/other.ex#L4"
+    end
+  end
+
+  describe "actions" do
+    test "update only for a PR on main that is behind and clean, rerun only with a failed run" do
+      url = "https://github.com/o/r/actions/runs/123/job/4"
+      red = [%{name: "build", state: "FAILURE", url: url}]
+
+      card = fn p ->
+        snapshot = %{repo: "o/r", main_sha: "m", fetched_at: "t", required: [], prs: [p]}
+        hd(Core.board(snapshot, %{}, %{}, %{"m" => []}, MapSet.new()).cards).actions
+      end
+
+      assert card.(pr(1, behind_main: 3)).update == %{number: 1}
+      assert card.(pr(1, behind_main: 0)).update == nil
+      assert card.(pr(1, behind_main: 3, conflicts_main: ["a"])).update == nil
+      assert card.(pr(1, checks: red)).rerun == %{number: 1, run: "123"}
+      assert card.(pr(1)).rerun == nil
     end
   end
 
@@ -325,7 +534,7 @@ defmodule PrTriage.CoreTest do
       assert assigns["members"] =~ "#390"
       assert assigns["members"] =~ "#395"
       assert assigns["members"] =~ by[395].head_sha
-      assert assigns["rule_verdict"] == "ask"
+      assert assigns["rule_verdict"] == "pull"
       assert assigns["overlaps"] =~ "#401"
       assert assigns["texts"] =~ "<pr-text>"
     end

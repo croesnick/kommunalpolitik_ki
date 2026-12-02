@@ -111,12 +111,19 @@ defmodule PrTriage.Core do
   @failed ~w(FAILURE ERROR TIMED_OUT CANCELLED ACTION_REQUIRED STARTUP_FAILURE)
   @passed ~w(SUCCESS NEUTRAL SKIPPED)
 
+  # Bumps of these files change the runtime or the agent komki starts. CI
+  # covers too little of that: pi 1.5.1, a minor release, broke every
+  # session on a green CI (changeset pi-pnpm-store-spiegel).
+  @runtime_files [".tool-versions", "packaging/pi/package.json"]
+
+  def failed?(check), do: check.state in @failed
+
   @doc """
   CI of a PR as one of `:green`, `:red`, `:pending`, `:none`. Any failed
   check makes it red, required or not: GitHub would merge past a broken
-  docs build, the triage does not. Green needs every required check to
-  have passed (a required check that never reported counts as pending, as
-  GitHub blocks on it) and, without branch protection, every check.
+  docs build, the triage does not. Green needs every required check to have
+  passed (a required check that never reported counts as pending, as GitHub
+  blocks on it) and every other check to have finished.
   """
   def ci(%{checks: checks, required: required}) do
     awaited =
@@ -130,29 +137,43 @@ defmodule PrTriage.Core do
       end
 
     cond do
-      Enum.any?(checks, &(&1.state in @failed)) -> :red
+      Enum.any?(checks, &failed?/1) -> :red
       awaited == [] -> :none
-      Enum.all?(awaited, &(&1.state in @passed)) -> :green
+      Enum.all?(awaited ++ checks, &(&1.state in @passed)) -> :green
       true -> :pending
     end
   end
 
-  def protected_hits(pr), do: DevLoop.Core.protected_hits(pr.files)
+  @doc "Files of `pr` on the ai-tiers.md list: a person reviews them by rule."
+  def tier_hits(pr), do: Enum.filter(pr.files, &listed?(&1, DevLoop.Core.tier_protected()))
 
-  def tier_hits(pr), do: Enum.filter(pr.files, &tier_protected?/1)
+  @doc """
+  Files of `pr` that rule out `:go`: the ai-tiers.md list plus the paths
+  the dev loop protects on top (its own rules, CI workflows, AGENTS.md).
+  A Renovate bump of a workflow action is read, not waved through.
+  """
+  def protected_hits(pr), do: Enum.filter(pr.files, &listed?(&1, DevLoop.Core.protected_paths()))
 
-  defp tier_protected?(path) do
-    Enum.any?(DevLoop.Core.tier_protected(), fn entry ->
+  defp listed?(path, entries) do
+    Enum.any?(entries, fn entry ->
       if String.ends_with?(entry, "/"), do: String.starts_with?(path, entry), else: path == entry
     end)
   end
 
   @doc """
+  True for a PR whose text did not come from the owner: a fork, or an
+  author who is neither the owner nor a bot branch. Such a PR never gets
+  `:go`; its text could talk an agent into "nothing to read".
+  """
+  def foreign?(pr, owner), do: pr.fork? == true or (pr.author != owner and not pr.bot?)
+
+  @doc """
   The rule verdict of a group from facts alone:
-  `%{verdict:, reasons: [String], hard?: boolean}`. A hard verdict rests
-  on a fact the agent cannot argue away (red CI, a conflict, a newer PR
-  replacing this one); a soft one is the rules' best guess, which an agent
-  assessment may replace (`final_verdict/3`).
+  `%{verdict:, reasons: [String], hard?: boolean, locked?: boolean}`. A
+  hard verdict rests on a fact the agent cannot argue away (red CI, a
+  conflict, a newer PR replacing this one); a soft one is the rules' best
+  guess, which an agent assessment may replace (`final_verdict/3`). A
+  locked verdict stays whatever the agent says.
   """
   def rule_verdict(group, by_number, superseded) do
     members = Enum.map(group.members, &Map.fetch!(by_number, &1))
@@ -173,8 +194,12 @@ defmodule PrTriage.Core do
         root.head == "versionen" ->
           {:ask, ["Version-PR: der Merge setzt die Release-Tags, deshalb als Letzter"], true}
 
+        # A stack goes in from its root, so the root's hard facts stay a floor.
         stack? ->
-          {:ask, stack_reasons(members, root, tip), false}
+          case root_floor(root) do
+            nil -> {:ask, stack_reasons(members, root, tip), false}
+            verdict -> {verdict, stack_reasons(members, root, tip), true}
+          end
 
         root.draft? ->
           {:ask, ["Entwurf"], true}
@@ -193,9 +218,11 @@ defmodule PrTriage.Core do
           {:pull, ["Konflikt mit main in " <> count(root.conflicts_main, "Datei", "Dateien")],
            true}
 
-        # Renovate names a major bump by its major alone ("to v26"). CI
-        # covers too little of what a new runtime or agent major changes
-        # (pi 1.5.1 broke sessions on a green CI), so a person reads it.
+        root.bot? and ci(root) == :green and runtime_bump?(root) ->
+          {:read, ["Bot-PR für Laufzeit oder Agent: vor dem Merge einmal echt laufen lassen"],
+           false}
+
+        # Renovate names a major bump by its major alone ("to v26").
         root.bot? and ci(root) == :green and major_bump?(root.title) ->
           {:read, ["Bot-PR mit neuer Hauptversion: vor dem Merge einmal echt laufen lassen"],
            false}
@@ -221,10 +248,20 @@ defmodule PrTriage.Core do
           {:read, read_reasons(root), false}
       end
 
-    %{verdict: verdict, reasons: reasons, hard?: hard?}
+    %{verdict: verdict, reasons: reasons, hard?: hard?, locked?: root.head == "versionen"}
+  end
+
+  defp root_floor(root) do
+    cond do
+      root.draft? -> :ask
+      ci(root) == :red -> :fix
+      root.conflicts_main != [] -> :pull
+      true -> nil
+    end
   end
 
   def major_bump?(title), do: Regex.match?(~r/ to v\d+$/, title)
+  def runtime_bump?(pr), do: Enum.any?(pr.files, &(&1 in @runtime_files))
 
   defp stack_reasons(members, root, tip) do
     broken = Enum.filter(members, &(&1.conflicts_base != []))
@@ -232,6 +269,10 @@ defmodule PrTriage.Core do
     numbers = &Enum.map_join(&1, ", ", fn pr -> "##{pr.number}" end)
 
     ["Stapel aus #{length(members)} PRs, ##{root.number} bis ##{tip.number}"] ++
+      if(root.conflicts_main == [],
+        do: [],
+        else: ["Wurzel ##{root.number} hat Konflikte mit main"]
+      ) ++
       if(broken == [],
         do: [],
         else: ["Bricht an #{numbers.(broken)}: Konflikt mit der eigenen Basis"]
@@ -253,11 +294,8 @@ defmodule PrTriage.Core do
     end
   end
 
-  defp failing_names(pr) do
-    pr.checks
-    |> Enum.filter(&(&1.state in ~w(FAILURE ERROR TIMED_OUT CANCELLED STARTUP_FAILURE)))
-    |> Enum.map_join(", ", & &1.name)
-  end
+  defp failing_names(pr),
+    do: pr.checks |> Enum.filter(&failed?/1) |> Enum.map_join(", ", & &1.name)
 
   defp count(n, one, many) when is_integer(n), do: "#{n} #{if n == 1, do: one, else: many}"
   defp count(list, one, many), do: count(length(list), one, many)
@@ -266,23 +304,30 @@ defmodule PrTriage.Core do
 
   @doc """
   The verdict shown, as `{verdict, source}` with source `:rule` or
-  `:agent`. The agent's verdict wins, with two limits:
+  `:agent`. The agent's verdict wins, with three limits:
 
     * a hard rule verdict is a floor: an agent cannot call a PR with red
-      CI or a conflict mergeable. `:drop` is always accepted, it is a
-      proposal the person still has to click;
-    * `:go` (nothing to read) needs a PR that touches no protected path
-      of ai-tiers.md, whose diff a person reviews by rule; it becomes
-      `:read` otherwise.
+      CI or a conflict mergeable. `:drop` is accepted, it is a proposal the
+      person still has to click;
+    * a locked rule verdict (the version PR) stays;
+    * `:go` (nothing to read) needs `go_allowed?`: no protected path, no
+      foreign text (`protected_hits/1`, `foreign?/2`). Otherwise it becomes
+      `:read`, whoever said `:go`, the rules included.
   """
-  def final_verdict(rule, nil, _tier_hits), do: {rule.verdict, :rule}
+  def final_verdict(rule, agent, go_allowed?) do
+    {verdict, source} =
+      cond do
+        agent == nil or rule.locked? ->
+          {rule.verdict, :rule}
 
-  def final_verdict(rule, agent, tier_hits) do
-    agent = if agent == :go and tier_hits != [], do: :read, else: agent
+        rule.hard? and agent != :drop and rank(agent) < rank(rule.verdict) ->
+          {rule.verdict, :rule}
 
-    if rule.hard? and agent != :drop and rank(agent) < rank(rule.verdict),
-      do: {rule.verdict, :rule},
-      else: {agent, :agent}
+        true ->
+          {agent, :agent}
+      end
+
+    if verdict == :go and not go_allowed?, do: {:read, source}, else: {verdict, source}
   end
 
   defp rank(v), do: Enum.find_index(@strictness, &(&1 == v))
@@ -292,11 +337,14 @@ defmodule PrTriage.Core do
   @doc """
   Why the merge button of `pr` is off right now, as a list of reasons; an
   empty list means it may be offered. `live` is what GitHub says at the
-  moment of the click (facts.exs re-reads it), `assessment` the stored
-  agent assessment or nil, `stale` whether that assessment is outdated.
+  moment of the click (facts.exs re-reads it). `gate` carries the rule
+  verdict of the PR's group and the state of its assessment: `:current`,
+  `:stale` or `:missing`. A PR that is not a bot bump needs a current
+  assessment; a bot bump may go without one, the rules read it whole.
   """
-  def merge_blockers(pr, live, assessment_stale?) do
+  def merge_blockers(pr, live, gate) do
     [
+      {gate.rule.verdict == :drop and gate.rule.hard?, Enum.join(gate.rule.reasons, "; ")},
       {pr.base != "main",
        "Basis ist #{if pr.parent, do: "##{pr.parent}", else: pr.base}, nicht main"},
       {pr.draft?, "Entwurf"},
@@ -304,22 +352,40 @@ defmodule PrTriage.Core do
       {live.mergeable == "CONFLICTING", "GitHub meldet einen Konflikt mit der Basis"},
       {live.mergeable == "UNKNOWN", "GitHub rechnet die Mergebarkeit noch"},
       {ci(Map.put(pr, :checks, live.checks)) != :green, "CI nicht grün"},
-      {assessment_stale?, "Bewertung veraltet, erst neu bewerten"}
+      {gate.assessment == :stale, "Bewertung veraltet, erst neu bewerten"},
+      {gate.assessment == :missing and not pr.bot?, "Noch nicht bewertet"}
     ]
     |> Enum.filter(&elem(&1, 0))
     |> Enum.map(&elem(&1, 1))
   end
 
   @doc """
-  An assessment is stale when the PR has a new head, or when main changed
-  one of the PR's files since the assessment was made. `main_changed` is
-  the list of files that differ between the assessed main and today's.
+  What an assessment of a group is measured against: the head of every
+  member (keys are strings, as they come back from JSON) and the files
+  any member changes.
   """
-  def stale?(nil, _pr, _main_changed), do: false
+  def subject(members) do
+    %{
+      heads: Map.new(members, &{Integer.to_string(&1.number), &1.head_sha}),
+      tip_sha: List.last(members).head_sha,
+      files: members |> Enum.flat_map(& &1.files) |> Enum.uniq()
+    }
+  end
 
-  def stale?(assessment, pr, main_changed) do
-    assessment.head_sha != pr.head_sha or
-      Enum.any?(main_changed, &(&1 in pr.files))
+  @doc """
+  An assessment is stale when any member of its group has a new head, or
+  when main changed a file of any member since the assessment was made.
+  `main_changed` lists the files that differ between the assessed main and
+  today's. Assessments stored before #695 kept heads only for the tip.
+  """
+  def stale?(assessment, subject, main_changed) do
+    heads_changed =
+      case Map.get(assessment, :heads) do
+        heads when is_map(heads) -> heads != subject.heads
+        _ -> assessment.head_sha != subject.tip_sha
+      end
+
+    heads_changed or Enum.any?(main_changed, &(&1 in subject.files))
   end
 
   @doc """
@@ -327,16 +393,37 @@ defmodule PrTriage.Core do
   files, or `:all` when unknown. A main sha that is missing counts as
   `:all`: nobody measured, so the assessment is not trusted.
   """
-  def outdated?(nil, _pr, _changed), do: false
+  def outdated?(nil, _subject, _changed), do: false
 
-  def outdated?(assessment, pr, changed) do
+  def outdated?(assessment, subject, changed) do
     files =
       case Map.get(changed, assessment.main_sha, :all) do
-        :all -> pr.files
+        :all -> subject.files
         list -> list
       end
 
-    stale?(assessment, pr, files)
+    stale?(assessment, subject, files)
+  end
+
+  @doc "State of a group's assessment for the merge gate."
+  def assessment_state(nil, _subject, _changed), do: :missing
+
+  def assessment_state(assessment, subject, changed),
+    do: if(outdated?(assessment, subject, changed), do: :stale, else: :current)
+
+  @doc """
+  The gate of the PR `number`: rule verdict and assessment state of the
+  group it belongs to. The card and the server's click handler both use it.
+  """
+  def merge_gate(prs, number, assessments, changed) do
+    by_number = Map.new(prs, &{&1.number, &1})
+    group = Enum.find(groups(prs), &(number in &1.members))
+    members = Enum.map(group.members, &Map.fetch!(by_number, &1))
+
+    %{
+      rule: rule_verdict(group, by_number, superseded(prs)),
+      assessment: assessment_state(assessments[group.id], subject(members), changed)
+    }
   end
 
   # -- agent output ----------------------------------------------------------
@@ -662,18 +749,16 @@ defmodule PrTriage.Core do
     groups = groups(snapshot.prs)
     overlaps = overlaps(groups, by_number)
 
+    ctx = %{
+      by_number: by_number,
+      superseded: superseded,
+      changed: changed,
+      owner: snapshot.repo |> String.split("/") |> hd()
+    }
+
     cards =
       for g <- groups do
-        card(
-          g,
-          by_number,
-          superseded,
-          Map.get(overlaps, g.id, []),
-          assessments[g.id],
-          jobs[g.id],
-          changed,
-          done
-        )
+        card(g, ctx, Map.get(overlaps, g.id, []), assessments[g.id], jobs[g.id], g.id in done)
       end
       |> Enum.sort_by(&{&1.step, &1.root})
 
@@ -682,6 +767,7 @@ defmodule PrTriage.Core do
       main_sha: snapshot.main_sha,
       fetched_at: snapshot.fetched_at,
       required: snapshot.required,
+      errors: Map.get(snapshot, :errors, []),
       pr_count: length(snapshot.prs),
       verdicts:
         for(
@@ -692,15 +778,26 @@ defmodule PrTriage.Core do
     }
   end
 
-  defp card(g, by_number, superseded, overlaps, assessment, job, changed, done) do
-    root = Map.fetch!(by_number, g.root)
-    tip = Map.fetch!(by_number, g.tip)
-    members = Enum.map(g.members, &Map.fetch!(by_number, &1))
-    rule = rule_verdict(g, by_number, superseded)
-    stale = outdated?(assessment, tip, changed)
-    agent = if assessment && not stale, do: assessment.verdict
-    {verdict, source} = final_verdict(rule, agent, tier_hits(root))
+  defp card(g, ctx, overlaps, assessment, job, done?) do
+    root = Map.fetch!(ctx.by_number, g.root)
+    tip = Map.fetch!(ctx.by_number, g.tip)
+    members = Enum.map(g.members, &Map.fetch!(ctx.by_number, &1))
+    rule = rule_verdict(g, ctx.by_number, ctx.superseded)
+    state = assessment_state(assessment, subject(members), ctx.changed)
+    agent = if state == :current, do: assessment.verdict
+    foreign = Enum.filter(members, &foreign?(&1, ctx.owner))
+    go_allowed? = Enum.all?(members, &(protected_hits(&1) == [])) and foreign == []
+    {verdict, source} = final_verdict(rule, agent, go_allowed?)
     single? = length(members) == 1
+
+    reasons =
+      rule.reasons ++
+        if(rule.verdict == :go and verdict == :read and source == :rule,
+          do: ["Nicht durchwinken: berührt geschützte Pfade oder stammt nicht vom Owner"],
+          else: []
+        )
+
+    authors = foreign |> Enum.map(& &1.author) |> Enum.uniq()
 
     %{
       id: g.id,
@@ -713,39 +810,44 @@ defmodule PrTriage.Core do
       verdict: verdict,
       source: source,
       step: step(verdict),
-      rule: %{verdict: rule.verdict, reasons: rule.reasons, hard: rule.hard?},
+      rule: %{verdict: rule.verdict, reasons: reasons, hard: rule.hard?},
       chips:
         for(
-          {label, tone} <- chips(if(single?, do: root, else: tip)),
+          {label, tone} <-
+            chips(if(single?, do: root, else: tip)) ++
+              Enum.map(authors, &{"von #{&1}", :warn}),
           do: %{label: label, tone: tone}
         ),
       overlaps: for({other, files} <- Enum.sort(overlaps), do: %{root: other, files: files}),
-      assessment:
-        assessment &&
-          decorate(assessment, stale, if(single?, do: root.url), tip.head_sha, root.url),
+      assessment: assessment && decorate(assessment, state == :stale, members),
       job: job,
-      done: g.id in done,
+      done: done?,
       head_sha: tip.head_sha,
       root_head_sha: root.head_sha,
       files: length(Enum.flat_map(members, & &1.files) |> Enum.uniq()),
       additions: Enum.sum_by(members, & &1.additions),
       deletions: Enum.sum_by(members, & &1.deletions),
       checks: if(single?, do: root.checks, else: []),
-      actions: actions(root, single?, stale, rule)
+      actions: actions(root, %{rule: rule, assessment: state})
     }
   end
 
-  # Each point links to its line twice: in the PR's diff view (single PRs
-  # only; GitHub anchors a file there by the SHA-256 of its path) and in
-  # the file at the head commit, which works for every line.
-  defp decorate(assessment, stale, pr_url, head_sha, url) do
-    repo_url = url |> String.split("/pull/") |> hd()
+  # Each point links to its line twice: in the diff of the PR that changes
+  # the file (for a stack the topmost member that does, so its version is
+  # the one at the tip; GitHub anchors a file by the SHA-256 of its path),
+  # and in the file at the tip commit, which works for every line. A file
+  # no member changes gets no diff link.
+  defp decorate(assessment, stale, members) do
+    tip = List.last(members)
+    repo_url = tip.url |> String.split("/pull/") |> hd()
 
     link = fn p ->
+      owner = members |> Enum.reverse() |> Enum.find(&(p.file in &1.files))
+
       Map.merge(p, %{
-        sha: head_sha,
-        blob: "#{repo_url}/blob/#{head_sha}/#{p.file}#L#{p.line}",
-        diff: pr_url && "#{pr_url}/files#diff-#{sha256(p.file)}R#{p.line}"
+        sha: tip.head_sha,
+        blob: "#{repo_url}/blob/#{tip.head_sha}/#{p.file}#L#{p.line}",
+        diff: owner && "#{owner.url}/files#diff-#{sha256(p.file)}R#{p.line}"
       })
     end
 
@@ -774,15 +876,10 @@ defmodule PrTriage.Core do
   # refresh; the server checks them again with live data on the click.
   # A stack offers its root only: the PR based on main. Merging it lets
   # GitHub retarget the next one to main, so a stack goes in from the bottom.
-  defp actions(pr, _single?, stale, rule) do
+  defp actions(pr, gate) do
     live = %{head_sha: pr.head_sha, mergeable: pr.mergeable, checks: pr.checks}
-
-    blockers =
-      if rule.verdict == :drop and rule.hard?,
-        do: rule.reasons,
-        else: merge_blockers(pr, live, stale)
-
-    red_run = Enum.find_value(pr.checks, &(&1.state in @failed && run_id(&1.url)))
+    blockers = merge_blockers(pr, live, gate)
+    red_run = Enum.find_value(pr.checks, &(failed?(&1) && run_id(&1.url)))
 
     %{
       merge: %{number: pr.number, blockers: blockers},
@@ -865,6 +962,7 @@ defmodule PrTriage.Core do
       elsewhere: Enum.map(json["elsewhere"] || [], point),
       dropped: json["dropped"] || 0,
       head_sha: json["head_sha"],
+      heads: json["heads"],
       main_sha: json["main_sha"],
       at: json["at"],
       model: json["model"],

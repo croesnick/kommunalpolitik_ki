@@ -45,20 +45,24 @@ defmodule PrTriage.Assess do
     overlaps = Map.get(Core.overlaps(Core.groups(snapshot.prs), by_number), group.id, [])
     assigns = Core.assess_assigns(group, by_number, rule, overlaps, snapshot)
     prompt = DevLoop.Core.render(File.read!(Path.join(@prompts, "assess.md")), assigns)
-    tip = Map.fetch!(by_number, group.tip)
+    members = Enum.map(group.members, &Map.fetch!(by_number, &1))
+    tip = List.last(members)
 
     with {:ok, result} <- run(:assess, group.id, prompt, Core.assessment_schema(), ctx),
          {:ok, parsed} <-
            Core.parse_assessment(result["structured_output"] || result["result"] || "") do
-      counts = Facts.line_counts(ctx, tip.head_sha, Enum.map(parsed.points, & &1.file))
+      cited = Enum.map(parsed.points ++ parsed.elsewhere, & &1.file)
+      counts = Facts.line_counts(ctx, tip.head_sha, cited)
       {points, dropped} = Core.ground(parsed.points, counts)
+      {elsewhere, dropped_elsewhere} = Core.ground(parsed.elsewhere, counts)
 
       {:ok,
        Map.merge(parsed, %{
          points: Enum.map(points, &Map.put(&1, :check_note, "")),
-         elsewhere: Enum.map(parsed.elsewhere, &Map.put(&1, :check_note, "")),
-         dropped: length(dropped),
+         elsewhere: Enum.map(elsewhere, &Map.put(&1, :check_note, "")),
+         dropped: length(dropped) + length(dropped_elsewhere),
          head_sha: tip.head_sha,
+         heads: Core.subject(members).heads,
          main_sha: snapshot.main_sha,
          at: now(),
          model: @model,
@@ -166,6 +170,23 @@ defmodule PrTriage.Assess do
   end
 
   defp remove_worktree(ctx, dir), do: Facts.git(ctx, ["worktree", "remove", "--force", dir])
+
+  @doc """
+  Removes the session worktrees a previous run left behind (a crash, a
+  killed server): every worktree of the repo under `<home>/worktrees`.
+  """
+  def cleanup_worktrees(ctx) do
+    root = Path.join(ctx.home, "worktrees")
+
+    with {out, 0} <- Facts.git(ctx, ["worktree", "list", "--porcelain"]) do
+      for "worktree " <> dir <- String.split(out, "\n"),
+          String.starts_with?(Path.expand(dir), Path.expand(root) <> "/"),
+          do: remove_worktree(ctx, dir)
+    end
+
+    Facts.git(ctx, ["worktree", "prune"])
+    :ok
+  end
 
   defp now, do: DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
   defp stamp, do: Calendar.strftime(DateTime.utc_now(), "%Y%m%d-%H%M%S")

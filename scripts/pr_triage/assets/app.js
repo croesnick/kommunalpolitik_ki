@@ -26,7 +26,8 @@ function md(s) {
     .map((part) =>
       part.startsWith("`") && part.endsWith("`") && part.length > 1
         ? `<code>${part.slice(1, -1)}</code>`
-        : part.replace(/#(\d{1,5})\b/g, `<a href="${repo}/issues/$1" target="_blank" rel="noopener">#$1</a>`)
+        : // (?<![&\w]): not the "#39" of an escaped apostrophe (&#39;).
+          part.replace(/(?<![&\w])#(\d{1,5})\b/g, `<a href="${repo}/issues/$1" target="_blank" rel="noopener">#$1</a>`)
     )
     .join("");
 }
@@ -112,8 +113,9 @@ function render() {
     ? `${board.repo} · main ${short(board.main_sha)} · Fakten vom ${when(board.fetched_at)}`
     : "Noch keine Fakten";
   $("dry-run").hidden = !board.dry_run;
-  $("error").hidden = !board.error;
-  $("error").textContent = board.error || "";
+  const problems = [board.error, ...(board.errors || []).map((e) => "Fakten nicht lesbar: " + e)].filter(Boolean);
+  $("error").hidden = problems.length === 0;
+  $("error").textContent = problems.join(" · ");
   $("lead").textContent = cards.length
     ? `${prs} offene Pull Requests in ${cards.length} Vorgängen. ${cards.filter((c) => c.assessment && !c.assessment.stale).length} davon mit aktueller Bewertung.`
     : board.refreshing

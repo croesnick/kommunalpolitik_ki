@@ -52,20 +52,35 @@ defmodule PrTriage.Facts do
     heads = Map.new(raw, &{&1["headRefName"], &1["number"]})
     sha_of = Map.new(raw, &{&1["number"], &1["headRefOid"]})
 
-    prs =
+    # One PR whose facts cannot be read (a vanished base, a timeout) must
+    # not take the whole snapshot down: it is left out and named.
+    results =
       raw
-      |> Task.async_stream(&pr_facts(&1, ctx, main_sha, heads, sha_of, required),
+      |> Task.async_stream(
+        fn pr ->
+          try do
+            {:ok, pr_facts(pr, ctx, main_sha, heads, sha_of, required)}
+          rescue
+            e -> {:error, "##{pr["number"]}: " <> Exception.message(e)}
+          end
+        end,
         max_concurrency: 8,
-        timeout: 120_000
+        timeout: 120_000,
+        on_timeout: :kill_task,
+        zip_input_on_exit: true
       )
-      |> Enum.map(fn {:ok, pr} -> pr end)
+      |> Enum.map(fn
+        {:ok, result} -> result
+        {:exit, {pr, reason}} -> {:error, "##{pr["number"]}: abgebrochen (#{inspect(reason)})"}
+      end)
 
     %{
       repo: ctx.repo,
       main_sha: main_sha,
       fetched_at: DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601(),
       required: required,
-      prs: prs
+      prs: for({:ok, pr} <- results, do: pr),
+      errors: for({:error, message} <- results, do: String.slice(message, 0, 400))
     }
   end
 
