@@ -370,10 +370,15 @@ function jobHtml(c) {
   if (c.job.error) {
     // Claude Code's wording when the account's limit is used up, e.g.
     // "You've hit your session limit · resets 9:40pm (Europe/Berlin)".
+    // A bare clock time becomes 24-hour time; anything else ("Dec 4, 9am")
+    // is shown as it came.
     const limit = /hit your .*limit/i.test(c.job.error);
-    const reset = c.job.error.match(/resets\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i);
-    const at = reset ? `, wieder frei ab ${(Number(reset[1]) % 12) + (reset[3].toLowerCase() === "pm" ? 12 : 0)}:${reset[2] || "00"} Uhr` : "";
-    const text = limit ? `Das Claude-Limit ist erreicht${at}. Danach lässt sie sich neu starten.` : esc(c.job.error);
+    const resets = c.job.error.match(/resets\s+([^(]+)/i)?.[1].trim();
+    const clock = resets?.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
+    const at = clock
+      ? `, wieder frei ab ${(Number(clock[1]) % 12) + (clock[3].toLowerCase() === "pm" ? 12 : 0)}:${clock[2] || "00"} Uhr`
+      : resets ? `, wieder frei: ${esc(resets)}` : "";
+    const text = limit ? `Das Claude-Limit ist erreicht${at}. Danach neu starten.` : esc(c.job.error);
     return `<p class="job err" title="${esc(c.job.error)}">${kind} gescheitert: ${text}</p>`;
   }
   if (c.job.started) return `<p class="job"><span class="spinner"></span>${kind} läuft seit ${time(c.job.started)} Uhr, meist einige Minuten. Du kannst solange weitermachen.</p>`;
