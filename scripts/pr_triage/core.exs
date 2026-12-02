@@ -492,6 +492,155 @@ defmodule PrTriage.Core do
     }
   end
 
+  # -- comparing two groups ----------------------------------------------------
+
+  @relations ~w(same_goal overlap independent)
+  @sides ~w(a b both neither)
+
+  @doc """
+  JSON Schema of a comparison between two groups A and B: do they want the
+  same, which one is better, what the other one still has to give, and
+  which one to close.
+  """
+  def comparison_schema do
+    %{
+      "type" => "object",
+      "properties" => %{
+        "relation" => %{"type" => "string", "enum" => @relations},
+        "summary" => %{"type" => "string"},
+        "preferred" => %{"type" => "string", "enum" => @sides},
+        "why" => %{"type" => "string"},
+        "carry_over" => %{
+          "type" => "array",
+          "items" => %{
+            "type" => "object",
+            "properties" => %{
+              "from" => %{"type" => "string", "enum" => ~w(a b)},
+              "title" => %{"type" => "string"},
+              "what" => %{"type" => "string"}
+            },
+            "required" => ~w(from title what),
+            "additionalProperties" => false
+          }
+        },
+        "close" => %{"type" => "string", "enum" => ~w(a b none)},
+        "close_comment" => %{"type" => "string"},
+        "confidence" => %{"type" => "string"}
+      },
+      "required" => ~w(relation summary preferred why carry_over close close_comment confidence),
+      "additionalProperties" => false
+    }
+  end
+
+  @doc """
+  Reads a comparison answer for groups with roots `a` and `b`; the sides
+  "a" and "b" become those PR numbers. Returns `{:ok, map}` or `{:error, reason}`.
+  """
+  def parse_comparison(%{"relation" => relation} = raw, a, b) when relation in @relations do
+    side = fn
+      "a" -> a
+      "b" -> b
+      _ -> nil
+    end
+
+    {:ok,
+     %{
+       a: a,
+       b: b,
+       relation: relation,
+       summary: text_of(raw["summary"]),
+       preferred:
+         if(raw["preferred"] in ~w(a b), do: side.(raw["preferred"]), else: raw["preferred"]),
+       why: text_of(raw["why"]),
+       carry_over:
+         for(
+           %{"from" => from, "what" => what} = item <- raw["carry_over"] || [],
+           from in ~w(a b),
+           do: carry(side.(from), item["title"], what)
+         ),
+       close: side.(raw["close"]),
+       close_comment: text_of(raw["close_comment"]),
+       confidence: text_of(raw["confidence"])
+     }}
+  end
+
+  def parse_comparison(_, _, _), do: {:error, "keine lesbare Antwort zum Vergleich"}
+
+  # One thing to carry over; comparisons from before the `title` field get
+  # the start of `what`, as points do.
+  defp carry(from, title, what) do
+    what = text_of(what)
+    %{from: from, title: title_of(title, what), what: what}
+  end
+
+  @doc "The key a comparison is stored under: both group ids, sorted."
+  def comparison_key(id_a, id_b), do: [id_a, id_b] |> Enum.sort() |> Enum.join("+")
+
+  @doc """
+  The comparisons a card shows: the ones that involve its group, each
+  marked stale when a member of either group has a new head (the heads
+  of both groups are stored with the comparison).
+  """
+  def comparisons_for(group_id, comparisons, subjects) do
+    for {key, cmp} <- comparisons, group_id in String.split(key, "+") do
+      [x, y] = String.split(key, "+")
+      current = Map.merge(heads_of(subjects[x]), heads_of(subjects[y]))
+      other = if cmp.group_a == group_id, do: cmp.b, else: cmp.a
+
+      Map.merge(cmp, %{
+        other: other,
+        stale: subjects[x] == nil or subjects[y] == nil or current != cmp.heads
+      })
+    end
+    |> Enum.sort_by(& &1.at, :desc)
+  end
+
+  defp heads_of(nil), do: %{}
+  defp heads_of(subject), do: subject.heads
+
+  @doc "Assigns for prompts/compare.md."
+  def compare_assigns(group_a, group_b, by_number, snapshot) do
+    members = fn g -> Enum.map(g.members, &Map.fetch!(by_number, &1)) end
+    files = fn g -> g |> members.() |> Enum.flat_map(& &1.files) |> MapSet.new() end
+    shared = MapSet.intersection(files.(group_a), files.(group_b)) |> Enum.sort()
+
+    %{
+      "repo" => snapshot.repo,
+      "main_sha" => snapshot.main_sha,
+      "a" => "##{group_a.root}",
+      "b" => "##{group_b.root}",
+      "members_a" => Enum.map_join(members.(group_a), "\n", &member_line/1),
+      "members_b" => Enum.map_join(members.(group_b), "\n", &member_line/1),
+      "shared" =>
+        list_or_none(Enum.take(shared, 20)) <>
+          if(length(shared) > 20, do: " und weitere", else: ""),
+      "texts_a" => texts(members.(group_a), group_a),
+      "texts_b" => texts(members.(group_b), group_b)
+    }
+  end
+
+  @doc "A comparison back from JSON."
+  def decode_comparison(json) do
+    %{
+      a: json["a"],
+      b: json["b"],
+      group_a: json["group_a"],
+      group_b: json["group_b"],
+      relation: json["relation"],
+      summary: json["summary"] || "",
+      preferred: json["preferred"],
+      why: json["why"] || "",
+      carry_over: for(c <- json["carry_over"] || [], do: carry(c["from"], c["title"], c["what"])),
+      close: json["close"],
+      close_comment: json["close_comment"] || "",
+      confidence: json["confidence"] || "",
+      heads: json["heads"] || %{},
+      at: json["at"],
+      model: json["model"],
+      cost_usd: json["cost_usd"]
+    }
+  end
+
   @doc """
   Reads the agent's answer: its structured output (a map), or as a
   fallback the last fenced `json` block of its text. Returns `{:ok, map}`
@@ -551,6 +700,8 @@ defmodule PrTriage.Core do
     {:ok, points}
   end
 
+  defp points_of(_), do: {:error, "points ist keine Liste"}
+
   @doc """
   The short line of a point. Assessments from before the `title` field (and
   an agent that leaves it empty) get the start of the first sentence of
@@ -575,8 +726,6 @@ defmodule PrTriage.Core do
         text
     end
   end
-
-  defp points_of(_), do: {:error, "points ist keine Liste"}
 
   defp text_of(v) when is_binary(v), do: String.trim(v)
   defp text_of(_), do: ""
@@ -791,19 +940,25 @@ defmodule PrTriage.Core do
   Everything the page shows, as plain maps ready for JSON. `assessments`
   maps group id to an assessment, `jobs` group id to what runs for it
   (`%{kind:, started:}`), `changed` main sha to the files main changed
-  since (or `:all`), `done` the group ids the person ticked off.
+  since (or `:all`), `done` the group ids the person ticked off,
+  `comparisons` comparison key to a comparison of two groups.
   """
-  def board(snapshot, assessments, jobs, changed, done) do
+  def board(snapshot, assessments, jobs, changed, done, comparisons \\ %{}) do
     by_number = Map.new(snapshot.prs, &{&1.number, &1})
     superseded = superseded(snapshot.prs)
     groups = groups(snapshot.prs)
     overlaps = overlaps(groups, by_number)
 
+    subjects =
+      Map.new(groups, fn g -> {g.id, subject(Enum.map(g.members, &Map.fetch!(by_number, &1)))} end)
+
     ctx = %{
       by_number: by_number,
       superseded: superseded,
       changed: changed,
-      owner: snapshot.repo |> String.split("/") |> hd()
+      owner: snapshot.repo |> String.split("/") |> hd(),
+      comparisons: comparisons,
+      subjects: subjects
     }
 
     cards =
@@ -883,6 +1038,7 @@ defmodule PrTriage.Core do
           do: %{label: label, tone: tone}
         ),
       overlaps: for({other, files} <- Enum.sort(overlaps), do: %{root: other, files: files}),
+      comparisons: comparisons_for(g.id, ctx.comparisons, ctx.subjects),
       assessment: assessment && decorate(assessment, state == :stale, members),
       job: job,
       done: done?,

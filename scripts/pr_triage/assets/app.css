@@ -208,6 +208,23 @@ kbd { font: 500 11.5px var(--sans); min-width: 1.7em; display: inline-block; tex
 .snippet .ln.hit { background: var(--hit); }
 .snippet .no { display: inline-block; width: 3.4em; color: var(--text-3); user-select: none; }
 
+/* -- comparison with another group ------------------------------------------ */
+.compare.stale { opacity: 0.6; }
+.compare-summary { margin: 0; font-size: 15px; line-height: 1.5; max-width: 62ch; }
+.compare .section-head h4 { font: 600 13px/1.3 var(--sans); color: var(--text-2); margin: 4px 0 0; }
+.compare details.more { border-bottom: 0; }
+.compare details.more > summary { padding: 0; }
+.compare .more-body { padding: 10px 0 0 16px; }
+.compare .more-body p { margin: 0; font-size: 13.5px; color: var(--text-2); max-width: 66ch; }
+.relation { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; color: var(--text-2); background: var(--drop-soft); }
+.relation.same_goal { color: var(--ask); background: var(--ask-soft); }
+.relation.overlap { color: var(--pull); background: var(--pull-soft); }
+.muted { color: var(--text-3); }
+.overlaps { list-style: none; padding-left: 0 !important; gap: 10px !important; }
+.overlaps li { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.overlaps .muted { font-size: 12.5px; }
+.field select { font: 14px var(--sans); padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); max-width: 100%; }
+
 /* -- facts as a strip of tiles ---------------------------------------------- */
 .tiles { display: flex; flex-wrap: wrap; margin: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
 .tile { flex: 1 1 auto; padding: 10px 16px; box-shadow: 1px 0 0 var(--line-soft); }

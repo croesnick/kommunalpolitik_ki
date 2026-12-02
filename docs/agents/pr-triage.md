@@ -66,7 +66,7 @@ Der Server prüft dieselbe Liste beim Klick noch einmal, mit dem Stand, den GitH
 - **Schreiben nur von der eigenen Seite.** Jeder Schreibzugriff braucht ein Token, das bei jedem Start neu entsteht und nur in der ausgelieferten Seite steht. Schickt der Browser einen `Origin`, muss es der eigene sein. Eine andere Website im selben Browser kann so nichts mergen. Die Seite lädt nichts von außen (`Content-Security-Policy`).
 - **Schreiben nur auf Klick.** Der Server mergt, schließt, aktualisiert und startet CI nur auf einen Klick, nie selbst. Mergen und Schließen fragen vorher nach, Aktualisieren und CI neu starten nicht (beides lässt sich zurücknehmen oder wiederholen). `--dry-run` protokolliert die Schreibzugriffe nur.
 - **Agenten lesen nur.** Die Sessions der Bewertung laufen unter den Regeln des Dev-Loops (`scripts/dev_loop/agent_settings.json`: Bash-Sandbox, kein `gh`, kein Push, keine Zugangsdaten), ohne Edit und Write, jede in einem eigenen Worktree auf `main`, der danach gelöscht wird. Was ein abgebrochener Lauf an Worktrees zurücklässt, räumt der nächste Start ab. Sie sehen die PRs nur über Git-Objekte. PR- und Ticket-Texte stehen im Prompt als Daten. Von Ticket-Kommentaren kommen nur die des Repository-Owners in den Prompt, wie beim Dev-Loop.
-- **Kosten.** Jede Session hat eine Obergrenze (`--max-budget-usd`, 8 USD für eine Bewertung, 2 USD für eine Gegenprobe). Höchstens drei laufen gleichzeitig. Am 2026-12-02 kostete die Bewertung von #579 (ein PR, +129/−6) 1,15 USD in etwa vier Minuten, die des Stapels #390/#395 1,86 USD.
+- **Kosten.** Jede Session hat eine Obergrenze (`--max-budget-usd`, je 8 USD für eine Bewertung und einen Vergleich, 2 USD für eine Gegenprobe). Höchstens drei laufen gleichzeitig. Am 2026-12-02 kostete die Bewertung von #579 (ein PR, +129/−6) 1,15 USD in etwa vier Minuten, die des Stapels #390/#395 1,86 USD.
 
 Was die Grenze nicht leistet: Der Server läuft im Konto der nutzenden Person mit ihrem gh-Login. Wer lokal Code im Konto ausführen kann, kann auch ohne die Seite mergen.
 
@@ -78,6 +78,7 @@ Alles liegt unter `~/.pr-triage/` (anders mit `--home`):
 |---|---|
 | `snapshot.json` | die letzten Fakten, für einen schnellen Start |
 | `assessments/<vorgang>.json` | Bewertungen, mit Head, `main`, Modell und Kosten |
+| `comparisons/<vorgang>+<vorgang>.json` | Vergleiche zweier Vorgänge, mit den Heads beider |
 | `done.json` | Vorgänge, die die Person abgehakt hat |
 | `journal.jsonl` | jeder Klick, der nach GitHub schreibt: PR, Head, Ergebnis, Probelauf ja oder nein |
 | `logs/*.jsonl` | Verlauf jeder Session (stream-json von Claude Code) |
@@ -97,6 +98,13 @@ Die Seite ist aufgebaut wie ein Mail-Programm auf dem Weg zum leeren Posteingang
   Begründung, Einordnung nach Regeln, Stapel und Überschneidungen sind eingeklappt.
 - **Leseliste:** Jede Stelle zeigt eine Kurzzeile (Feld `title` der Bewertung) und `datei:zeile`. Ein Klick klappt Begründung, Code im Head-Commit, Links zu Diff und Datei und die Gegenprobe auf. Das Häkchen „gelesen“ merkt sich der Browser je Bewertung. Der Merge-Dialog sagt, ob noch Stellen ungelesen sind.
 - **Weiter:** Nach Mergen, Schließen oder „Erledigt“ springt die Seite zum nächsten offenen Vorgang.
+- **Vergleichen:** Tun zwei Vorgänge vielleicht dasselbe auf verschiedenen Wegen, vergleicht eine nur lesende Session beide (`prompts/compare.md`, festes Schema). Sie sagt:
+  - ob die beiden dasselbe Ziel haben, sich überschneiden oder unabhängig sind,
+  - welcher besser ist,
+  - was aus dem anderen übernommen werden sollte,
+  - ob einer geschlossen werden soll, mit fertigem Kommentar „Überholt durch #…“.
+
+  Starten lässt sich der Vergleich in der Liste „Gleiche Dateien wie …“ je Eintrag oder über „Mehr → Mit anderem Vorgang vergleichen …“ für beliebige Paare. Das Ergebnis steht auf beiden Karten: ein Satz, darunter das zu Übernehmende als Liste zum Abhaken wie die Leseliste. Die Begründung ist eingeklappt. Der Vorschlag kommt als Knopf. Sobald ein PR eines der beiden Vorgänge einen neuen Commit bekommt, gilt der Vergleich als veraltet. Abgelegt wird er unter `comparisons/`.
 - **Tasten:**
   - `j`/`k`: nächster, voriger Vorgang
   - `↩`: führt den hervorgehobenen Schritt aus

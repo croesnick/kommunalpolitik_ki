@@ -42,6 +42,15 @@ defmodule PrTriage.Store do
 
   def save_assessment(home, id, assessment), do: write(home, "assessments/#{id}.json", assessment)
 
+  def comparisons(home) do
+    for file <- Path.wildcard(Path.join([home, "comparisons", "*.json"])),
+        {:ok, json} <- [File.read!(file) |> JSON.decode()],
+        into: %{},
+        do: {Path.basename(file, ".json"), Core.decode_comparison(json)}
+  end
+
+  def save_comparison(home, key, cmp), do: write(home, "comparisons/#{key}.json", cmp)
+
   def done(home) do
     case File.read(Path.join(home, "done.json")) do
       {:ok, text} -> text |> JSON.decode!() |> MapSet.new()
@@ -92,6 +101,7 @@ defmodule PrTriage.State do
   def subscribe, do: GenServer.call(__MODULE__, {:subscribe, self()})
   def assess(id), do: GenServer.call(__MODULE__, {:assess, id})
   def verify(id, index), do: GenServer.call(__MODULE__, {:verify, id, index})
+  def compare(id, other), do: GenServer.call(__MODULE__, {:compare, id, other})
   def toggle_done(id), do: GenServer.call(__MODULE__, {:toggle_done, id})
   def snippet(sha, file, line), do: GenServer.call(__MODULE__, {:snippet, sha, file, line})
 
@@ -108,6 +118,7 @@ defmodule PrTriage.State do
       ctx: ctx,
       snapshot: Store.snapshot(ctx.home),
       assessments: Store.assessments(ctx.home),
+      comparisons: Store.comparisons(ctx.home),
       done: Store.done(ctx.home),
       changed: %{},
       jobs: %{},
@@ -131,7 +142,7 @@ defmodule PrTriage.State do
     do: {:reply, meta(Core.empty_board(), s), s}
 
   def handle_call(:board, _from, s) do
-    board = Core.board(s.snapshot, s.assessments, s.jobs, s.changed, s.done)
+    board = Core.board(s.snapshot, s.assessments, s.jobs, s.changed, s.done, s.comparisons)
     {:reply, meta(board, s), s}
   end
 
@@ -176,6 +187,26 @@ defmodule PrTriage.State do
       point == nil -> {:reply, {:error, "Unbekannte Stelle"}, s}
       busy?(s, id) -> {:reply, {:error, "Für diesen Vorgang läuft schon etwas"}, s}
       true -> {:reply, :ok, s |> enqueue({:verify, id, index}) |> start_jobs() |> notify()}
+    end
+  end
+
+  # The job runs under the group it was started from; its card shows it.
+  def handle_call({:compare, id, other}, _from, s) do
+    cond do
+      s.snapshot == nil ->
+        {:reply, {:error, "Noch keine Fakten geladen"}, s}
+
+      id == other ->
+        {:reply, {:error, "Ein Vorgang lässt sich nicht mit sich selbst vergleichen"}, s}
+
+      group(s, id) == nil or group(s, other) == nil ->
+        {:reply, {:error, "Unbekannter Vorgang"}, s}
+
+      busy?(s, id) ->
+        {:reply, {:error, "Für diesen Vorgang läuft schon etwas"}, s}
+
+      true ->
+        {:reply, :ok, s |> enqueue({:compare, id, other}) |> start_jobs() |> notify()}
     end
   end
 
@@ -277,6 +308,13 @@ defmodule PrTriage.State do
     {:noreply, s |> finish(id) |> start_jobs() |> notify()}
   end
 
+  def handle_info({:job_done, {:compare, id, _other}, {:ok, cmp}}, s) do
+    key = Core.comparison_key(cmp.group_a, cmp.group_b)
+    Store.save_comparison(s.ctx.home, key, cmp)
+    s = %{s | comparisons: Map.put(s.comparisons, key, cmp)}
+    {:noreply, s |> finish(id) |> start_jobs() |> notify()}
+  end
+
   def handle_info({:job_done, job, {:error, message}}, s) do
     id = elem(job, 1)
     s = put_in(s.jobs[id], %{kind: elem(job, 0), error: message, finished: now()})
@@ -345,6 +383,11 @@ defmodule PrTriage.State do
 
   defp run_job({:assess, _id}, group, _assessments, snapshot, ctx),
     do: Assess.assess(group, snapshot, ctx)
+
+  defp run_job({:compare, _id, other}, group, _assessments, snapshot, ctx) do
+    other_group = Enum.find(Core.groups(snapshot.prs), &(&1.id == other))
+    Assess.compare(group, other_group, snapshot, ctx)
+  end
 
   defp run_job({:verify, id, index}, group, assessments, snapshot, ctx) do
     point = Enum.at(assessments[id].points, index)
@@ -542,6 +585,7 @@ defmodule PrTriage.Web do
   post("/api/done/:id", do: reply(conn, State.toggle_done(id)))
 
   post("/api/verify/:id/:index", do: reply(conn, State.verify(id, String.to_integer(index))))
+  post("/api/compare/:id/:other", do: reply(conn, State.compare(id, other)))
 
   post "/api/pr/:number/:kind" when kind in ~w(merge close update rerun) do
     reply(conn, State.act(kind, String.to_integer(number), conn.body_params))

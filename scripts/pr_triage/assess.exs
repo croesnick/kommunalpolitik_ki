@@ -12,6 +12,7 @@
 
 Code.require_file("../dev_loop/proc.exs", __DIR__)
 Code.require_file("core.exs", __DIR__)
+Code.require_file("facts.exs", __DIR__)
 
 defmodule PrTriage.Assess do
   @moduledoc false
@@ -24,7 +25,7 @@ defmodule PrTriage.Assess do
   @timeout_ms 30 * 60 * 1000
   @idle_ms 15 * 60 * 1000
   # A ceiling per session, not a target: a large stack costs a few dollars.
-  @budget %{assess: "8", verify: "2"}
+  @budget %{assess: "8", verify: "2", compare: "8"}
   @result_line ~s({"type":"result")
 
   # Variables of an outer Claude Code session that a triage session must
@@ -64,6 +65,33 @@ defmodule PrTriage.Assess do
          head_sha: tip.head_sha,
          heads: Core.subject(members).heads,
          main_sha: snapshot.main_sha,
+         at: now(),
+         model: @model,
+         cost_usd: result["total_cost_usd"]
+       })}
+    end
+  end
+
+  @doc """
+  Compares two groups: same goal, which is better, what to carry over,
+  which to close. Returns `{:ok, comparison}` (the map of
+  `Core.decode_comparison/1`) or `{:error, text}`.
+  """
+  def compare(group_a, group_b, snapshot, ctx) do
+    by_number = Map.new(snapshot.prs, &{&1.number, &1})
+    assigns = Core.compare_assigns(group_a, group_b, by_number, snapshot)
+    prompt = DevLoop.Core.render(File.read!(Path.join(@prompts, "compare.md")), assigns)
+    members = Enum.map(group_a.members ++ group_b.members, &Map.fetch!(by_number, &1))
+    id = "#{group_a.id}-#{group_b.id}"
+
+    with {:ok, result} <- run(:compare, id, prompt, Core.comparison_schema(), ctx),
+         {:ok, cmp} <-
+           Core.parse_comparison(result["structured_output"], group_a.root, group_b.root) do
+      {:ok,
+       Map.merge(cmp, %{
+         group_a: group_a.id,
+         group_b: group_b.id,
+         heads: Core.subject(members).heads,
          at: now(),
          model: @model,
          cost_usd: result["total_cost_usd"]

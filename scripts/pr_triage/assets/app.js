@@ -170,6 +170,7 @@ function run(kind, c) {
   if (kind === "update" && c.actions.update) return act("update:" + c.root, `/api/pr/${c.root}/update`, {}, "Auf main aktualisiert");
   if (kind === "rerun" && c.actions.rerun) return act("rerun:" + c.root, `/api/pr/${c.root}/rerun`, {}, "CI neu gestartet");
   if (kind === "open") return window.open(c.url, "_blank", "noopener");
+  if (kind === "compare-pick") return pickAndCompare(c);
   if (kind === "done") return act("done:" + c.id, `/api/done/${encodeURIComponent(c.id)}`, {}, c.done ? "Wieder offen" : "Erledigt", !c.done);
 }
 
@@ -189,8 +190,9 @@ function nextOpenId(from) {
 const readKey = (c, i) => `${c.id}@${c.assessment?.at}:${i}`;
 const readCount = (c) => (c.assessment ? c.assessment.points.filter((_, i) => read.has(readKey(c, i))).length : 0);
 
-function toggleRead(c, i) {
-  const key = readKey(c, i);
+const toggleRead = (c, i) => toggleMark(readKey(c, i));
+
+function toggleMark(key) {
   if (read.has(key)) read.delete(key);
   else read.add(key);
   store.set("read", [...read].slice(-2000));
@@ -258,7 +260,7 @@ function rowHtml(c) {
 }
 
 function rowMeta(c) {
-  if (c.job && !c.job.error) return `<span class="spinner"></span>${c.job.kind === "verify" ? "Gegenprobe läuft" : "Wird bewertet"}`;
+  if (c.job && !c.job.error) return `<span class="spinner"></span>${{ verify: "Gegenprobe läuft", compare: "Wird verglichen" }[c.job.kind] || "Wird bewertet"}`;
   if (c.job?.error) return "Bewertung gescheitert";
   if (c.done) return "Erledigt";
   const parts = [];
@@ -310,6 +312,7 @@ function renderDetail(c) {
   }
   h += actionsHtml(c, step);
   h += jobHtml(c);
+  h += comparisonsHtml(c);
   if (a) h += pointsHtml(c, a);
   else if (!c.job) h += noAssessmentHtml(c);
   h += factsHtml(c);
@@ -337,6 +340,7 @@ function actionsHtml(c, step) {
   if (a.update && step.kind !== "update") more.push(item("update", "Auf main aktualisieren", "U"));
   if (a.rerun && step.kind !== "rerun") more.push(item("rerun", "Fehlgeschlagene CI neu starten"));
   if (step.kind !== "open") more.push(item("open", "Auf GitHub öffnen", "O"));
+  more.push(item("compare-pick", "Mit anderem Vorgang vergleichen …", "", "", !!(c.job && !c.job.error)));
   if (step.kind !== "close") more.push(`<hr>${item("close", c.stack ? `#${c.root} schließen …` : "Schließen …", "", "danger")}`);
   const menu = `<details class="menu"><summary class="btn quiet" aria-label="Weitere Aktionen">Mehr</summary><div class="menu-list">${more.join("")}</div></details>`;
 
@@ -358,7 +362,7 @@ function actionsHtml(c, step) {
 
 function jobHtml(c) {
   if (!c.job) return "";
-  const kind = c.job.kind === "verify" ? "Gegenprobe" : "Bewertung";
+  const kind = { verify: "Gegenprobe", compare: "Vergleich" }[c.job.kind] || "Bewertung";
   if (c.job.error) return `<p class="job err">${kind} gescheitert: ${esc(c.job.error)}</p>`;
   if (c.job.started) return `<p class="job"><span class="spinner"></span>${kind} läuft seit ${time(c.job.started)} Uhr, meist einige Minuten. Du kannst solange weitermachen.</p>`;
   return `<p class="job"><span class="spinner"></span>${kind} wartet auf einen freien Platz.</p>`;
@@ -474,8 +478,19 @@ function moreHtml(c, a) {
       `<ol class="points">${a.elsewhere.map((p, i) => pointHtml(c, p, i, false)).join("")}</ol>`);
   }
   if (c.overlaps.length) {
+    const busyJob = !!(c.job && !c.job.error);
+    const compared = new Set(c.comparisons.filter((x) => !x.stale).map((x) => x.other));
     h += details(`${c.id}-overlaps`, `Gleiche Dateien wie ${plural(c.overlaps.length, "anderer Vorgang", "andere Vorgänge")}`,
-      `<ul>${c.overlaps.map((o) => `<li>${link(o.root)}: ${o.files.slice(0, 5).map((f) => `<code>${esc(fileName(f))}</code>`).join(", ")}${o.files.length > 5 ? " und weitere" : ""}</li>`).join("")}</ul>`);
+      `<ul class="overlaps">${c.overlaps
+        .map((o) => {
+          const other = cardByRoot(o.root) || board.cards.find((x) => x.members.includes(o.root));
+          const files = o.files.slice(0, 4).map((f) => `<code>${esc(fileName(f))}</code>`).join(", ") + (o.files.length > 4 ? " und weitere" : "");
+          const action = compared.has(o.root)
+            ? `<span class="muted">verglichen</span>`
+            : other ? `<button type="button" class="link" data-compare="${esc(other.id)}" ${busyJob ? "disabled" : ""}>Vergleichen</button>` : "";
+          return `<li><span>${link(o.root)} ${other ? esc(titleOf(other)) : ""}<br><span class="muted">${files}</span></span>${action}</li>`;
+        })
+        .join("")}</ul>`);
   }
   return h ? `<div class="more-group">${h}</div>` : "";
 }
@@ -490,6 +505,103 @@ function stackHtml(c) {
     .join("");
   return details(`${c.id}-stack`, `Alle ${c.stack.length} PRs des Stapels`,
     `<div class="table-wrap"><table><thead><tr><th class="num">PR</th><th>Inhalt</th><th>CI</th><th class="num">Prüfbericht</th></tr></thead><tbody>${rows}</tbody></table></div>`);
+}
+
+// -- comparisons ------------------------------------------------------------------
+
+const relations = { same_goal: "Gleiches Ziel", overlap: "Überschneiden sich", independent: "Unabhängig" };
+
+// A comparison shows on both groups, in the shape of the points: one
+// sentence, what to carry over as a checklist, the reasoning folded away.
+// Its proposal comes as a button: close the weaker one with the prepared
+// comment, or go to the other group.
+function comparisonsHtml(c) {
+  return c.comparisons
+    .map((x) => {
+      const other = cardByRoot(x.other) || board.cards.find((o) => o.members.includes(x.other));
+      const key = `${x.group_a}+${x.group_b}`;
+      const preferred =
+        x.preferred === c.root ? "Dieser ist der bessere." :
+        x.preferred === x.other ? `#${x.other} ist der bessere.` :
+        x.preferred === "both" ? "Beide werden gebraucht." :
+        x.preferred === "neither" ? "Keiner von beiden überzeugt." : "";
+
+      let carry = "";
+      if (x.carry_over.length) {
+        const done = x.carry_over.filter((_, i) => read.has(carryKey(x, i))).length;
+        const all = done === x.carry_over.length;
+        carry = `<div class="section-head"><h4>Übernehmen</h4><span class="read-count${all ? " all" : ""}">${all ? "Alles erledigt" : `${done} von ${x.carry_over.length} erledigt`}</span></div>
+          <ol class="points">${x.carry_over.map((t, i) => carryHtml(c, x, t, i)).join("")}</ol>`;
+      }
+
+      let proposal = "";
+      if (!x.stale && x.close === c.root)
+        proposal = `<button type="button" class="btn" data-close-with="${esc(x.close_comment)}">#${c.root} schließen …</button>`;
+      else if (!x.stale && x.close === x.other && other)
+        proposal = `<button type="button" class="btn" data-select="${esc(other.id)}">Zu #${x.other}, dort schließen</button>`;
+
+      const why = x.why ? `<p>${md(x.why)}</p>` : "";
+      const confidence = x.confidence ? `<dl class="next"><dt>Sicherheit</dt><dd>${md(x.confidence)}</dd></dl>` : "";
+      const meta = `<p class="meta">${when(x.at)}, ${esc(x.model)}${x.cost_usd != null ? `, ${usd(x.cost_usd)}` : ""}.</p>`;
+
+      return `<section class="section compare${x.stale ? " stale" : ""}">
+        <div class="section-head"><h3>Verglichen mit ${link(x.other)}</h3>
+          <span class="relation ${x.relation}">${relations[x.relation] || x.relation}${x.stale ? ", veraltet" : ""}</span></div>
+        <p class="compare-summary">${md(x.summary)}${preferred ? ` <strong>${esc(preferred)}</strong>` : ""}</p>
+        ${carry}
+        ${proposal ? `<div class="actions">${proposal}</div>` : ""}
+        ${details(`${key}-why`, "Begründung des Vergleichs", why + confidence + meta)}
+      </section>`;
+    })
+    .join("");
+}
+
+// A mark belongs to one comparison run and shows on both cards.
+const carryKey = (x, i) => `${x.group_a}+${x.group_b}@${x.at}:c${i}`;
+
+// The direction as seen from the card: on the giving side "für #other",
+// on the taking side "aus #other".
+function carryHtml(c, x, t, i) {
+  const key = carryKey(x, i);
+  const isOpen = expanded.has(key);
+  const direction = t.from === c.root ? `für #${x.other}` : `aus #${t.from}`;
+  return `<li class="point${isOpen ? " open" : ""}${read.has(key) ? " read" : ""}">
+    <input type="checkbox" class="read-box" data-mark="${esc(key)}" ${read.has(key) ? "checked" : ""} aria-label="Erledigt">
+    <button type="button" class="point-row" data-expand="${esc(key)}" aria-expanded="${isOpen}">
+      <span class="point-title">${md(t.title)}</span>
+      <span class="point-file">${esc(direction)}</span>
+      <span class="chev" aria-hidden="true">›</span>
+    </button>
+    ${isOpen ? `<div class="point-body"><p class="point-why">${md(t.what)}</p></div>` : ""}
+  </li>`;
+}
+
+function startCompare(c, otherId) {
+  return act("compare:" + c.id, `/api/compare/${encodeURIComponent(c.id)}/${encodeURIComponent(otherId)}`, {}, "Vergleich gestartet");
+}
+
+// Pick the other group: the ones sharing the most files first, then the rest.
+async function pickAndCompare(c) {
+  const shared = new Map(c.overlaps.map((o) => [o.root, o.files.length]));
+  const compared = new Set(c.comparisons.filter((x) => !x.stale).map((x) => x.other));
+  const others = board.cards
+    .filter((o) => o.id !== c.id)
+    .sort((x, y) => (shared.get(y.root) || 0) - (shared.get(x.root) || 0) || x.root - y.root);
+  const option = (o) =>
+    `<option value="${esc(o.id)}">#${o.root}${o.stack ? `–${o.tip}` : ""} ${esc(titleOf(o).slice(0, 70))}${compared.has(o.root) ? " (verglichen)" : ""}</option>`;
+  const near = others.filter((o) => shared.has(o.root));
+  const rest = others.filter((o) => !shared.has(o.root));
+  const ok = await confirmDialog({
+    title: `#${c.root} vergleichen mit …`,
+    ok: "Vergleichen",
+    body: `<label class="field">Anderer Vorgang
+        <select id="compare-pick">
+          ${near.length ? `<optgroup label="Ändern dieselben Dateien">${near.map(option).join("")}</optgroup>` : ""}
+          <optgroup label="Alle anderen">${rest.map(option).join("")}</optgroup>
+        </select></label>
+      <p class="muted">Eine Session liest beide und sagt, ob sie dasselbe wollen, welcher besser ist und was der andere noch übernehmen sollte. Etwa vier Minuten, meist 1 bis 2 USD.</p>`,
+  });
+  if (ok?.pick) startCompare(c, ok.pick);
 }
 
 function details(key, summary, body) {
@@ -513,7 +625,7 @@ function confirmDialog({ title, body, ok, comment }) {
       dlg.close();
       resolve(value);
     };
-    $("confirm-ok").onclick = () => finish({ comment: $("confirm-comment").value });
+    $("confirm-ok").onclick = () => finish({ comment: $("confirm-comment").value, pick: document.getElementById("compare-pick")?.value });
     $("confirm-cancel").onclick = () => finish(null);
     dlg.onclose = () => finish(null);
     dlg.showModal();
@@ -538,9 +650,10 @@ async function merge(n) {
   if (ok) act("merge:" + n, `/api/pr/${n}/merge`, { head_sha: head }, `#${n} gemergt`, true);
 }
 
-async function closePr(n) {
+// `prepared`: a comment the caller already has (a comparison's proposal).
+async function closePr(n, prepared = null) {
   const c = cardByRoot(n);
-  const reason = c && c.rule.verdict === "drop" ? c.rule.reasons[0] + "." : "";
+  const reason = prepared ?? (c && c.rule.verdict === "drop" ? c.rule.reasons[0] + "." : "");
   const ok = await confirmDialog({
     title: `#${n} schließen?`,
     ok: "Schließen",
@@ -571,6 +684,8 @@ document.addEventListener("click", async (e) => {
   const d = t.dataset;
   const c = cardById(selected);
   if (d.select) select(d.select);
+  else if (d.compare) startCompare(c, d.compare);
+  else if (d.closeWith != null) closePr(c.root, d.closeWith);
   else if (d.run) run(d.run, c);
   else if (d.expand) {
     if (expanded.has(d.expand)) expanded.delete(d.expand);
@@ -592,6 +707,7 @@ document.addEventListener("change", (e) => {
     store.set("hide-done", e.target.checked);
     render();
   } else if (e.target.dataset.read != null) toggleRead(cardById(selected), Number(e.target.dataset.read));
+  else if (e.target.dataset.mark) toggleMark(e.target.dataset.mark);
 });
 
 document.addEventListener("toggle", (e) => {

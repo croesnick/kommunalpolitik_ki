@@ -570,6 +570,84 @@ defmodule PrTriage.CoreTest do
     end
   end
 
+  describe "comparisons" do
+    @answer_cmp %{
+      "relation" => "same_goal",
+      "summary" => "Beide machen dasselbe.",
+      "preferred" => "b",
+      "why" => "B ist vollständiger.",
+      "carry_over" => [
+        %{"from" => "a", "title" => "Test für leere Liste", "what" => "Den Test aus #690."}
+      ],
+      "close" => "a",
+      "close_comment" => "Überholt durch #627.",
+      "confidence" => "mittel"
+    }
+
+    test "the sides a and b become the PR numbers" do
+      assert {:ok, cmp} = Core.parse_comparison(@answer_cmp, 690, 627)
+      assert cmp.preferred == 627
+      assert cmp.close == 690
+
+      assert cmp.carry_over == [
+               %{from: 690, title: "Test für leere Liste", what: "Den Test aus #690."}
+             ]
+
+      assert {:ok, %{preferred: "both", close: nil}} =
+               Core.parse_comparison(
+                 %{@answer_cmp | "preferred" => "both", "close" => "none"},
+                 1,
+                 2
+               )
+
+      assert {:error, _} = Core.parse_comparison(%{"relation" => "related"}, 1, 2)
+    end
+
+    test "a stored comparison without titles gets them from what" do
+      old = %{"carry_over" => [%{"from" => 690, "what" => "Den Test übernehmen. Er fehlt."}]}
+
+      assert [%{from: 690, title: "Den Test übernehmen", what: "Den Test übernehmen. Er fehlt."}] =
+               Core.decode_comparison(old).carry_over
+    end
+
+    test "the key is the same in either direction" do
+      assert Core.comparison_key("pr-690", "pr-627") == Core.comparison_key("pr-627", "pr-690")
+    end
+
+    test "both cards show the comparison, stale once a member of either side moves" do
+      a = pr(1, files: ["x.ex"])
+      b = pr(2, files: ["x.ex"])
+      {:ok, cmp} = Core.parse_comparison(@answer_cmp, 1, 2)
+
+      cmp =
+        Map.merge(cmp, %{
+          group_a: "pr-1",
+          group_b: "pr-2",
+          heads: Core.subject([a, b]).heads,
+          at: "t",
+          model: "m",
+          cost_usd: 1.0
+        })
+
+      stored = cmp |> JSON.encode!() |> JSON.decode!() |> Core.decode_comparison()
+      key = Core.comparison_key("pr-1", "pr-2")
+      snapshot = %{repo: "o/r", main_sha: "m", fetched_at: "t", required: [], prs: [a, b]}
+      board = Core.board(snapshot, %{}, %{}, %{"m" => []}, MapSet.new(), %{key => stored})
+      [card_a, card_b] = Enum.sort_by(board.cards, & &1.root)
+      assert [%{other: 2, stale: false, close: 1}] = card_a.comparisons
+      assert [%{other: 1, stale: false}] = card_b.comparisons
+
+      moved = %{snapshot | prs: [a, %{b | head_sha: "new"}]}
+      board = Core.board(moved, %{}, %{}, %{"m" => []}, MapSet.new(), %{key => stored})
+      assert Enum.all?(board.cards, fn c -> hd(c.comparisons).stale end)
+    end
+
+    test "the schema allows exactly the three relations" do
+      assert Core.comparison_schema()["properties"]["relation"]["enum"] ==
+               ~w(same_goal overlap independent)
+    end
+  end
+
   describe "prompts" do
     test "assigns name every member, its head and the rule verdict" do
       s = snapshot()
