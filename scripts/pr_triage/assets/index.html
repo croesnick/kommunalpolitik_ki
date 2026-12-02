@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="triage-token" content="{{token}}">
+<title>PR-Triage</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="top-row">
+      <div class="top-title">
+        <span class="eyebrow" id="meta">Lade …</span>
+        <h1>PR-Triage</h1>
+      </div>
+      <div class="top-actions">
+        <span class="badge warn" id="dry-run" hidden>Probelauf</span>
+        <button type="button" class="btn" id="refresh" title="Fakten neu abrufen (r)">Neu abrufen</button>
+        <button type="button" class="btn ghost" id="help-open" title="Tastatur (?)">?</button>
+      </div>
+    </div>
+    <p class="banner bad" id="error" hidden></p>
+    <p class="lead" id="lead"></p>
+  </header>
+
+  <section aria-label="Lagebild">
+    <div class="tally" id="tally"></div>
+  </section>
+
+  <div class="bar">
+    <span id="progress" class="muted"></span>
+    <span class="grow"></span>
+    <label><input type="checkbox" id="hide-done"> Erledigte ausblenden</label>
+    <button type="button" class="linkbtn" id="assess-all" title="Alle Vorgänge ohne aktuelle Bewertung bewerten">Alle unbewerteten bewerten</button>
+  </div>
+
+  <main id="steps"></main>
+</div>
+
+<dialog id="confirm">
+  <form method="dialog" class="dialog">
+    <h2 id="confirm-title"></h2>
+    <div id="confirm-body"></div>
+    <label class="field" id="confirm-comment-wrap" hidden>Kommentar am PR
+      <textarea id="confirm-comment" rows="3"></textarea>
+    </label>
+    <div class="dialog-actions">
+      <button type="button" class="btn ghost" id="confirm-cancel">Abbrechen</button>
+      <button type="button" class="btn primary" id="confirm-ok"></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="help">
+  <div class="dialog">
+    <h2>Tastatur</h2>
+    <table class="keys">
+      <tr><td><kbd>j</kbd> <kbd>k</kbd></td><td>nächster, voriger Vorgang</td></tr>
+      <tr><td><kbd>o</kbd></td><td>auf GitHub öffnen</td></tr>
+      <tr><td><kbd>a</kbd></td><td>bewerten lassen</td></tr>
+      <tr><td><kbd>m</kbd></td><td>mergen (mit Bestätigung)</td></tr>
+      <tr><td><kbd>u</kbd></td><td>auf main aktualisieren</td></tr>
+      <tr><td><kbd>x</kbd></td><td>als erledigt abhaken</td></tr>
+      <tr><td><kbd>r</kbd></td><td>Fakten neu abrufen</td></tr>
+      <tr><td><kbd>1</kbd> … <kbd>6</kbd>, <kbd>0</kbd></td><td>nach Urteil filtern, Filter aufheben</td></tr>
+    </table>
+    <div class="dialog-actions"><button type="button" class="btn" id="help-close">Schließen</button></div>
+  </div>
+</dialog>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+</body>
+</html>

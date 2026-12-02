@@ -1,0 +1,172 @@
+# Agent side of the PR triage (#695): one fresh, read-only Claude Code
+# session per group (assessment) or per finding (verification). The answer
+# is constrained by a JSON Schema (`--json-schema`), every point is then
+# checked against the PR head (core.exs `ground/2`), so a cited line that
+# does not exist never reaches the person.
+#
+# The sessions run under the dev loop's agent rules
+# (scripts/dev_loop/agent_settings.json: Bash sandbox, no gh, no push, no
+# credentials) and may not edit files. They work in a worktree of their
+# own on main, so a stray write lands nowhere that matters, and they see
+# the PRs only through git objects.
+
+Code.require_file("../dev_loop/proc.exs", __DIR__)
+Code.require_file("core.exs", __DIR__)
+
+defmodule PrTriage.Assess do
+  @moduledoc false
+
+  alias PrTriage.{Core, Facts}
+
+  @prompts Path.expand("prompts", __DIR__)
+  @settings Path.expand("../dev_loop/agent_settings.json", __DIR__)
+  @model "claude-opus-5-5"
+  @timeout_ms 30 * 60 * 1000
+  @idle_ms 15 * 60 * 1000
+  # A ceiling per session, not a target: a large stack costs a few dollars.
+  @budget %{assess: "8", verify: "2"}
+  @result_line ~s({"type":"result")
+
+  # Variables of an outer Claude Code session that a triage session must
+  # not inherit (same list as DevLoop.Agent).
+  @scrubbed ~w(GH_TOKEN GITHUB_TOKEN ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY CLAUDE_CONFIG_DIR
+               CLAUDE_CODE_SESSION_ID CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_SESSION_ATTENDED
+               CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN)
+
+  def model, do: @model
+
+  @doc """
+  Assesses one group. Returns `{:ok, assessment}` (the map of
+  `Core.decode_assessment/1`, grounded) or `{:error, text}`.
+  """
+  def assess(group, snapshot, ctx) do
+    by_number = Map.new(snapshot.prs, &{&1.number, &1})
+    rule = Core.rule_verdict(group, by_number, Core.superseded(snapshot.prs))
+    overlaps = Map.get(Core.overlaps(Core.groups(snapshot.prs), by_number), group.id, [])
+    assigns = Core.assess_assigns(group, by_number, rule, overlaps, snapshot)
+    prompt = DevLoop.Core.render(File.read!(Path.join(@prompts, "assess.md")), assigns)
+    tip = Map.fetch!(by_number, group.tip)
+
+    with {:ok, result} <- run(:assess, group.id, prompt, Core.assessment_schema(), ctx),
+         {:ok, parsed} <-
+           Core.parse_assessment(result["structured_output"] || result["result"] || "") do
+      counts = Facts.line_counts(ctx, tip.head_sha, Enum.map(parsed.points, & &1.file))
+      {points, dropped} = Core.ground(parsed.points, counts)
+
+      {:ok,
+       Map.merge(parsed, %{
+         points: Enum.map(points, &Map.put(&1, :check_note, "")),
+         elsewhere: Enum.map(parsed.elsewhere, &Map.put(&1, :check_note, "")),
+         dropped: length(dropped),
+         head_sha: tip.head_sha,
+         main_sha: snapshot.main_sha,
+         at: now(),
+         model: @model,
+         cost_usd: result["total_cost_usd"]
+       })}
+    end
+  end
+
+  @doc "Tries to refute one point. Returns `{:ok, {state, note}}` or `{:error, text}`."
+  def verify(point, pr, snapshot, ctx) do
+    prompt =
+      DevLoop.Core.render(
+        File.read!(Path.join(@prompts, "verify.md")),
+        Core.verify_assigns(point, pr, snapshot)
+      )
+
+    id = "pr-#{pr.number}-#{Path.basename(point.file)}-#{point.line}"
+
+    with {:ok, result} <- run(:verify, id, prompt, Core.verification_schema(), ctx) do
+      Core.parse_verification(result["structured_output"])
+    end
+  end
+
+  # -- the session -----------------------------------------------------------
+
+  defp run(kind, id, prompt, schema, ctx) do
+    log = Path.join(ctx.logs, "#{stamp()}-#{kind}-#{id}.jsonl")
+    File.mkdir_p!(ctx.logs)
+    workdir = add_worktree(ctx, "#{kind}-#{id}")
+
+    try do
+      session(kind, prompt, schema, workdir, log)
+    after
+      remove_worktree(ctx, workdir)
+    end
+  catch
+    {:stopped, :timeout, _} -> {:error, "Zeitlimit überschritten"}
+    {:stopped, :idle, _} -> {:error, "Session gab #{div(@idle_ms, 60_000)} Minuten keine Ausgabe"}
+    {:stopped, reason, _} -> {:error, "Session beendet: #{reason}"}
+  end
+
+  defp session(kind, prompt, schema, workdir, log) do
+    args =
+      ["-p", prompt] ++
+        ~w(--output-format stream-json --verbose --permission-mode auto --permission-prompts none) ++
+        [
+          "--model",
+          @model,
+          "--json-schema",
+          JSON.encode!(schema),
+          "--max-budget-usd",
+          @budget[kind]
+        ] ++
+        ~w(--strict-mcp-config --setting-sources user,local --settings #{@settings}) ++
+        ["--disallowedTools", "Edit,Write,NotebookEdit"]
+
+    outcome =
+      DevLoop.Proc.run("claude", args,
+        cd: workdir,
+        env: Enum.map(@scrubbed, &{&1, false}),
+        timeout_ms: @timeout_ms,
+        idle_ms: @idle_ms,
+        finish_on: @result_line,
+        log: log
+      )
+
+    lines =
+      case outcome do
+        {:ok, lines} -> lines
+        {:error, _status, lines} -> lines
+        {reason, lines} -> throw({:stopped, reason, lines})
+      end
+
+    case Enum.find_value(Enum.reverse(lines), &result_event/1) do
+      %{"is_error" => false} = result ->
+        {:ok, result}
+
+      %{} = result ->
+        {:error, "Session fehlgeschlagen: " <> String.slice(to_string(result["result"]), 0, 500)}
+
+      nil ->
+        {:error, "Session ohne Ergebnis, Log: #{log}"}
+    end
+  end
+
+  defp result_event(line) do
+    case JSON.decode(line) do
+      {:ok, %{"type" => "result"} = r} -> r
+      _ -> nil
+    end
+  end
+
+  # A detached worktree on origin/main per session, removed afterwards.
+  # Sessions run side by side, so they do not share one; a session only
+  # reads, and whatever it leaves goes with the worktree.
+  defp add_worktree(ctx, name) do
+    dir = Path.join([ctx.home, "worktrees", name])
+    Facts.git(ctx, ["worktree", "remove", "--force", dir])
+    Facts.git(ctx, ["worktree", "prune"])
+
+    case Facts.git(ctx, ["worktree", "add", "--detach", "--quiet", dir, "origin/main"]) do
+      {_, 0} -> dir
+      {out, _} -> raise "git worktree add #{dir}: #{out}"
+    end
+  end
+
+  defp remove_worktree(ctx, dir), do: Facts.git(ctx, ["worktree", "remove", "--force", dir])
+
+  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+  defp stamp, do: Calendar.strftime(DateTime.utc_now(), "%Y%m%d-%H%M%S")
+end

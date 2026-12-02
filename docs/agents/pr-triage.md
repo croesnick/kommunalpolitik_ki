@@ -1,0 +1,105 @@
+# PR-Triage: offene Pull Requests auf einer lokalen Seite durchgehen
+
+Stand: 2026-12-02, Ticket #695. Die PR-Triage ordnet alle offenen PRs in sechs Urteile und zeigt sie auf einer Seite im Browser. Zu jedem Vorgang stehen dort die Fakten, die Stellen, die die nutzende Person selbst lesen muss, und Knöpfe zum Mergen, Schließen, Aktualisieren und für einen neuen CI-Lauf. Die Seite läuft lokal und schreibt nur nach GitHub, wenn die Person klickt.
+
+```bash
+make pr-triage                       # http://127.0.0.1:4747, öffnet den Browser
+make pr-triage ARGS=--dry-run        # Schreibzugriffe nur protokolliert, Bewertungen laufen echt
+elixir scripts/pr_triage.exs --help
+```
+
+Das Skript läuft im eigenen Terminal, nicht in einer Claude-Code-Session: Es braucht das gh-Login, das die Sandbox einer Session sperrt ([interaktive-sessions.md](interaktive-sessions.md#sandbox)).
+
+## Ablauf
+
+```mermaid
+flowchart LR
+  A["Fakten<br/>git und GitHub, ohne Modell"] --> B["Vorgänge<br/>Stapel zusammengefasst"]
+  B --> C["Regelurteil<br/>je Vorgang"]
+  C --> D["Bewertung<br/>Agent, nur lesend, auf Klick"]
+  D --> E["Stellen geprüft<br/>gibt es die Zeile?"]
+  E --> F["Seite"]
+  F --> G["Klick: mergen, schließen, …<br/>erneut geprüft, protokolliert"]
+```
+
+1. **Fakten.** `facts.exs` holt die offenen PRs über die GraphQL-API und liest den Rest aus dem lokalen Clone: Probe-Merge gegen `main` und gegen die eigene Basis (`git merge-tree --write-tree`, ohne Worktree und Index anzufassen), Rückstand auf `main`, geänderte Dateien, CI am Head, die Pflicht-Checks der Branch Protection, den Commit, für den der Prüfbericht gilt (`Gilt für <sha>`), und die Commits danach. Bei 64 PRs dauert das etwa 15 Sekunden.
+2. **Vorgänge.** Ein PR, dessen Basis der Branch eines anderen offenen PRs ist, gehört zu dessen Stapel. Der Vorgang heißt nach der Wurzel, dem PR auf `main`.
+3. **Regelurteil.** `core.exs` urteilt aus den Fakten allein (`rule_verdict/3`). Ein *hartes* Urteil beruht auf einer Tatsache, die keine Bewertung wegdiskutiert: rote CI, ein Konflikt mit `main`, ein neuerer Bot-PR für dieselbe Zeile, der Version-PR. Ein *weiches* Urteil ist die beste Schätzung der Regeln, etwa „berührt geschützte Pfade“ oder „kein Prüfbericht“.
+4. **Bewertung.** Auf Klick liest eine frische Claude-Code-Session den Vorgang (`prompts/assess.md`). Sie antwortet in einem festen JSON-Schema (`claude --json-schema`): Urteil, ein Satz zum Inhalt, Begründung, nächster Schritt, höchstens fünf Stellen mit Datei, Zeile und Grund, getrennt davon Befunde am Altbestand.
+5. **Stellen geprüft.** Jede Stelle muss es im Head-Commit geben, sonst verwirft `ground/2` sie. Die Karte nennt, wie viele verworfen wurden. Eine Stelle lässt sich auf Klick einer zweiten Session zur Gegenprobe geben (`prompts/verify.md`): Sie soll den Befund widerlegen und meldet `bestätigt`, `widerlegt` oder `unklar`.
+6. **Klick.** Vor jedem Merge fragt der Server GitHub erneut nach Head, Mergebarkeit und CI und mergt nur mit `--match-head-commit`. Jeder Klick landet im Protokoll.
+
+## Die sechs Urteile
+
+| Urteil | Heißt | Typischer Fall |
+|---|---|---|
+| Durchwinken | grün, sauber, nichts zu lesen | Bot-PR ohne neue Hauptversion, CI grün, konfliktfrei |
+| Lesen, dann mergen | fertig, wenige Stellen für die nutzende Person | PR mit aktuellem Prüfbericht. Bot-PR mit neuer Hauptversion |
+| Erst nachziehen | ein Handgriff fehlt | Konflikt mit `main`, Bot-PR mit roter CI |
+| Nacharbeit | ein Befund muss vor dem Merge weg | rote CI, kein Prüfbericht |
+| Deine Entscheidung | ohne die nutzende Person geht es nicht weiter | geschützte Pfade, Stapel, Entwurf, Version-PR |
+| Schließen | überholt | neuerer Bot-PR für dieselbe Zeile, Inhalt schon auf `main` |
+
+Die Seite zeigt das Urteil der Bewertung, mit zwei Grenzen (`final_verdict/3`): Ein hartes Regelurteil ist eine Untergrenze, die Bewertung kann es nur verschärfen. „Durchwinken“ gibt es nicht für PRs, die geschützte Pfade aus [ai-tiers.md](ai-tiers.md#geschützte-pfade) berühren; daraus wird „Lesen, dann mergen“. Ein Vorschlag zum Schließen gilt immer, die Person klickt ihn ohnehin selbst.
+
+## Wann der Merge-Knopf geht
+
+Der Knopf ist aus, solange `merge_blockers/3` einen Grund nennt, und die Karte zeigt ihn an:
+
+- Basis ist nicht `main`. Bei einem Stapel bietet die Karte deshalb nur die Wurzel an. Nach deren Merge hängt GitHub den nächsten PR auf `main` um.
+- Entwurf, neuer Commit seit dem Abruf, GitHub meldet einen Konflikt, CI nicht grün.
+- Die Bewertung ist veraltet: neuer Head oder `main` hat seit der Bewertung eine Datei des PRs geändert.
+- Das Regelurteil ist „Schließen“.
+
+„CI grün“ verlangt, dass jeder Pflicht-Check bestanden hat, und dass kein Check rot ist, auch keiner, den die Branch Protection nicht verlangt (etwa der Bau der Doku-Site).
+
+## Sicherheitsgrenze
+
+- **Nur lokal.** Der Server lauscht auf `127.0.0.1`. Er nimmt nur Anfragen an, deren `Host` auf Loopback mit seinem Port zeigt. Das hält DNS-Rebinding ab.
+- **Schreiben nur von der eigenen Seite.** Jeder Schreibzugriff braucht ein Token, das bei jedem Start neu entsteht und nur in der ausgelieferten Seite steht. Schickt der Browser einen `Origin`, muss es der eigene sein. Eine andere Website im selben Browser kann so nichts mergen. Die Seite lädt nichts von außen (`Content-Security-Policy`).
+- **Schreiben nur auf Klick.** Der Server mergt, schließt, aktualisiert und startet CI nur auf einen Klick, nie selbst. `--dry-run` protokolliert die Schreibzugriffe nur.
+- **Agenten lesen nur.** Die Sessions der Bewertung laufen unter den Regeln des Dev-Loops (`scripts/dev_loop/agent_settings.json`: Bash-Sandbox, kein `gh`, kein Push, keine Zugangsdaten), ohne Edit und Write, jede in einem eigenen Worktree auf `main`, der danach gelöscht wird. Sie sehen die PRs nur über Git-Objekte. PR- und Ticket-Texte stehen im Prompt als Daten. Von Ticket-Kommentaren kommen nur die des Repository-Owners in den Prompt, wie beim Dev-Loop.
+- **Kosten.** Jede Session hat eine Obergrenze (`--max-budget-usd`, 8 USD für eine Bewertung, 2 USD für eine Gegenprobe). Höchstens drei laufen gleichzeitig. Eine Bewertung eines kleinen PRs kostete am 2026-12-02 1,15 USD und dauerte etwa vier Minuten.
+
+Was die Grenze nicht leistet: Der Server läuft im Konto der nutzenden Person mit ihrem gh-Login. Wer lokal Code im Konto ausführen kann, kann auch ohne die Seite mergen.
+
+## Ablage
+
+Alles liegt unter `~/.pr-triage/` (anders mit `--home`):
+
+| Datei | Inhalt |
+|---|---|
+| `snapshot.json` | die letzten Fakten, für einen schnellen Start |
+| `assessments/<vorgang>.json` | Bewertungen, mit Head, `main`, Modell und Kosten |
+| `done.json` | Vorgänge, die die Person abgehakt hat |
+| `journal.jsonl` | jeder Klick, der nach GitHub schreibt: PR, Head, Ergebnis, Probelauf ja oder nein |
+| `logs/*.jsonl` | Verlauf jeder Session (stream-json von Claude Code) |
+
+## Bedienung
+
+- `j` und `k` springen zwischen Vorgängen, `o` öffnet auf GitHub, `a` bewertet, `m` mergt (mit Bestätigung), `u` aktualisiert auf `main`, `x` hakt ab, `r` ruft die Fakten neu ab, `1` bis `6` filtern nach Urteil, `?` zeigt die Liste.
+- Zu jeder Stelle zeigt „Code“ die Umgebung der Zeile im Head-Commit direkt auf der Seite. „im Diff“ und „Datei“ führen auf GitHub.
+- Ändert sich etwas (Abruf fertig, Bewertung fertig, Klick ausgeführt), aktualisiert sich jede offene Seite selbst (server-sent events).
+
+## Vorbilder
+
+Abgerufen am 2026-12-02. Was die Triage übernimmt:
+
+- [DefinitelyTyped mergebot](https://github.com/microsoft/DefinitelyTyped-tools/tree/main/packages/mergebot): die Trennung in PR-Daten holen, Aktionen berechnen, Aktionen ausführen, und Tests der Entscheidung an aufgezeichneten PRs („Most of the tests run against a fixtured PR“).
+- [Prow Tide](https://docs.prow.k8s.io/docs/components/core/tide/): gegen den neuesten Stand von `main` prüfen und je PR anzeigen, „what requirements are missing“.
+- [gh-dash](https://www.gh-dash.dev/): Aktionen per Taste über `gh`, mit Bestätigung.
+- [Sashiko](https://lwn.net/Articles/1096963/) (LLM-Reviews für Patches des Linux-Kernels): Befunde am umgebenden Code getrennt halten, weil sie das Urteil über den Patch verzerren.
+- [Uber uReview](https://www.uber.com/us/en/blog/ureview/): „Precision Is More Valuable than Volume“. Daher höchstens fünf Stellen, jede gegen den Code geprüft.
+
+## Tests und Lizenzen
+
+- `elixir scripts/pr_triage/test/core_test.exs` prüft Regelurteile, Merge-Sperre, Veralten, die Ausgabe der Agenten und den Schutz des Servers. Ein Teil läuft gegen die aufgezeichneten Fakten der 64 offenen PRs vom 2026-12-02 (`test/fixtures/`, ohne PR-Texte). Die CI führt die Datei aus.
+- Server und Oberfläche haben keine automatischen Tests. Geprüft wurden sie am 2026-12-02 mit echten Läufen gegen das Repo im Probelauf.
+- Abhängigkeiten, gepinnt in `scripts/pr_triage/mix.lock`: `bandit` (MIT), `thousand_island` (MIT), `plug` (Apache-2.0), dazu deren Abhängigkeiten `plug_crypto`, `mime`, `telemetry`, `websock` und `hpax` (alle Apache-2.0 oder MIT).
+
+## Bewusst offen
+
+- Die Karte als Kommentar am PR (ein Kommentar je PR, bei jedem Lauf ersetzt). Dafür braucht es ein eigenes GitHub-Konto für Agenten, sonst lässt sich ein GO der Person nicht von einem Agenten-Kommentar unterscheiden.
+- „Nachziehen lassen“ als Knopf, der eine Session im eigenen Worktree startet.
+- Gruppierte Renovate-PRs, damit sie sich nicht gegenseitig zum Neubau zwingen.
+- Ein Durchgang von Hand mit echtem Merge aus der Seite. Bisher lief nur der Probelauf.

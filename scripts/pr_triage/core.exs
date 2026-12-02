@@ -1,0 +1,903 @@
+# Pure decisions of the PR triage (#695). No I/O here: facts.exs gathers
+# what GitHub and git say, assess.exs asks a read-only agent session, and
+# everything that decides what a person may click on is computed here from
+# plain maps, so it is unit-tested against recorded PRs
+# (scripts/pr_triage/test/core_test.exs).
+#
+# The split follows the DefinitelyTyped mergebot: gather facts, compute
+# actions, execute actions. A PR fact map is what facts.exs builds:
+#
+#   %{number:, title:, url:, author:, bot?:, draft?:, labels:, base:, head:,
+#     head_sha:, parent:, additions:, deletions:, files: [path],
+#     behind_main:, conflicts_main: [path], conflicts_base: [path],
+#     adds_nothing?:, mergeable:, merge_state:, checks: [check],
+#     required: [name], removed_lines: %{path => [line]},
+#     report: %{sha:, commits_after:} | nil, closes: [n], refs: [n]}
+#
+#   check: %{name:, state: "SUCCESS" | "FAILURE" | "PENDING" | ..., url:}
+
+Code.require_file("../dev_loop/core.exs", __DIR__)
+
+defmodule PrTriage.Core do
+  @moduledoc false
+
+  # The six verdicts, in the order a person works through them.
+  @verdicts [
+    {:go, "Durchwinken", "grün, sauber, nichts zu lesen"},
+    {:read, "Lesen, dann mergen", "fertig, wenige Stellen für dich"},
+    {:pull, "Erst nachziehen", "aktualisieren oder Konflikt lösen, dann du"},
+    {:fix, "Nacharbeit", "Befund, der vor dem Merge weg muss"},
+    {:ask, "Deine Entscheidung", "ohne dich geht es nicht weiter"},
+    {:drop, "Schließen", "überholt"}
+  ]
+
+  # At most this many points per group reach the person: precision over
+  # volume (Uber uReview, Sashiko). The agent is told the same limit.
+  @max_points 5
+
+  def verdicts, do: @verdicts
+  def verdict_keys, do: Enum.map(@verdicts, &elem(&1, 0))
+  def max_points, do: @max_points
+
+  # -- groups ----------------------------------------------------------------
+
+  @doc """
+  Folds stacked PRs into one group each. A PR whose base branch is the head
+  of another open PR belongs to that PR's stack; the group is named after
+  its root (the PR based on main) and lists its members root first. Every
+  other PR is a group of its own. Groups keep the order of their roots.
+  """
+  def groups(prs) do
+    by_number = Map.new(prs, &{&1.number, &1})
+
+    root = fn pr ->
+      Stream.iterate(pr, &Map.get(by_number, &1.parent))
+      |> Enum.take_while(& &1)
+      |> List.last()
+    end
+
+    prs
+    |> Enum.group_by(&root.(&1).number)
+    |> Enum.map(fn {root_n, members} ->
+      ordered = stack_order(members, root_n)
+
+      %{
+        id: "pr-#{root_n}",
+        root: root_n,
+        members: Enum.map(ordered, & &1.number),
+        tip: List.last(ordered).number
+      }
+    end)
+    |> Enum.sort_by(& &1.root)
+  end
+
+  defp stack_order(members, root_n) do
+    children = Enum.group_by(members, & &1.parent)
+
+    walk = fn walk, n ->
+      [n | Enum.flat_map(Map.get(children, n, []), &walk.(walk, &1.number))]
+    end
+
+    by_number = Map.new(members, &{&1.number, &1})
+    walk.(walk, root_n) |> Enum.map(&Map.fetch!(by_number, &1))
+  end
+
+  # -- superseded bot PRs ----------------------------------------------------
+
+  @doc """
+  Bot PRs that a newer bot PR makes moot: both replace the very same line
+  of the same file (Renovate opens a minor and a major bump of one pin).
+  Returns `%{older => newer}`.
+  """
+  def superseded(prs) do
+    bots = prs |> Enum.filter(& &1.bot?) |> Enum.sort_by(& &1.number)
+
+    for older <- bots,
+        newer <- bots,
+        newer.number > older.number,
+        shared_removal?(older.removed_lines, newer.removed_lines),
+        into: %{},
+        do: {older.number, newer.number}
+  end
+
+  defp shared_removal?(a, b) do
+    Enum.any?(a, fn {path, lines} ->
+      lines != [] and MapSet.subset?(MapSet.new(lines), MapSet.new(Map.get(b, path, [])))
+    end)
+  end
+
+  # -- facts → rule verdict ---------------------------------------------------
+
+  @failed ~w(FAILURE ERROR TIMED_OUT CANCELLED ACTION_REQUIRED STARTUP_FAILURE)
+  @passed ~w(SUCCESS NEUTRAL SKIPPED)
+
+  @doc """
+  CI of a PR as one of `:green`, `:red`, `:pending`, `:none`. Any failed
+  check makes it red, required or not: GitHub would merge past a broken
+  docs build, the triage does not. Green needs every required check to
+  have passed (a required check that never reported counts as pending, as
+  GitHub blocks on it) and, without branch protection, every check.
+  """
+  def ci(%{checks: checks, required: required}) do
+    awaited =
+      case required do
+        [] ->
+          checks
+
+        names ->
+          for name <- names,
+              do: Enum.find(checks, %{name: name, state: "PENDING"}, &(&1.name == name))
+      end
+
+    cond do
+      Enum.any?(checks, &(&1.state in @failed)) -> :red
+      awaited == [] -> :none
+      Enum.all?(awaited, &(&1.state in @passed)) -> :green
+      true -> :pending
+    end
+  end
+
+  def protected_hits(pr), do: DevLoop.Core.protected_hits(pr.files)
+
+  def tier_hits(pr), do: Enum.filter(pr.files, &tier_protected?/1)
+
+  defp tier_protected?(path) do
+    Enum.any?(DevLoop.Core.tier_protected(), fn entry ->
+      if String.ends_with?(entry, "/"), do: String.starts_with?(path, entry), else: path == entry
+    end)
+  end
+
+  @doc """
+  The rule verdict of a group from facts alone:
+  `%{verdict:, reasons: [String], hard?: boolean}`. A hard verdict rests
+  on a fact the agent cannot argue away (red CI, a conflict, a newer PR
+  replacing this one); a soft one is the rules' best guess, which an agent
+  assessment may replace (`final_verdict/3`).
+  """
+  def rule_verdict(group, by_number, superseded) do
+    members = Enum.map(group.members, &Map.fetch!(by_number, &1))
+    root = Map.fetch!(by_number, group.root)
+    tip = Map.fetch!(by_number, group.tip)
+    stack? = length(members) > 1
+
+    {verdict, reasons, hard?} =
+      cond do
+        Map.has_key?(superseded, root.number) ->
+          {:drop, ["Überholt durch ##{superseded[root.number]}"], true}
+
+        root.adds_nothing? and not stack? ->
+          {:drop, ["Der Inhalt steht schon auf main"], true}
+
+        # The version PR of docs/agents/changesets.md: its merge is the
+        # release GO, and every changeset merged before it rewrites it.
+        root.head == "versionen" ->
+          {:ask, ["Version-PR: der Merge setzt die Release-Tags, deshalb als Letzter"], true}
+
+        stack? ->
+          {:ask, stack_reasons(members, root, tip), false}
+
+        root.draft? ->
+          {:ask, ["Entwurf"], true}
+
+        # Renovate rebuilds its branches on its own schedule; the person
+        # reads the log, the bot does the fixing.
+        root.bot? and ci(root) == :red ->
+          {:pull,
+           ["CI rot: " <> failing_names(root) <> ". Log ansehen, Renovate baut den Branch neu"],
+           true}
+
+        ci(root) == :red ->
+          {:fix, ["CI rot: " <> failing_names(root)], true}
+
+        root.conflicts_main != [] ->
+          {:pull, ["Konflikt mit main in " <> count(root.conflicts_main, "Datei", "Dateien")],
+           true}
+
+        # Renovate names a major bump by its major alone ("to v26"). CI
+        # covers too little of what a new runtime or agent major changes
+        # (pi 1.5.1 broke sessions on a green CI), so a person reads it.
+        root.bot? and ci(root) == :green and major_bump?(root.title) ->
+          {:read, ["Bot-PR mit neuer Hauptversion: vor dem Merge einmal echt laufen lassen"],
+           false}
+
+        root.bot? and ci(root) == :green ->
+          {:go, ["Bot-PR, CI grün, konfliktfrei"], false}
+
+        root.bot? ->
+          {:pull, ["CI noch nicht grün"], true}
+
+        tier_hits(root) != [] ->
+          {:ask,
+           [
+             "Berührt " <>
+               count(tier_hits(root), "geschützte Datei", "geschützte Dateien") <>
+               " (ai-tiers.md)"
+           ], false}
+
+        root.report == nil ->
+          {:fix, ["Kein Prüfbericht im PR-Text"], false}
+
+        true ->
+          {:read, read_reasons(root), false}
+      end
+
+    %{verdict: verdict, reasons: reasons, hard?: hard?}
+  end
+
+  def major_bump?(title), do: Regex.match?(~r/ to v\d+$/, title)
+
+  defp stack_reasons(members, root, tip) do
+    broken = Enum.filter(members, &(&1.conflicts_base != []))
+    red = Enum.filter(members, &(ci(&1) == :red))
+    numbers = &Enum.map_join(&1, ", ", fn pr -> "##{pr.number}" end)
+
+    ["Stapel aus #{length(members)} PRs, ##{root.number} bis ##{tip.number}"] ++
+      if(broken == [],
+        do: [],
+        else: ["Bricht an #{numbers.(broken)}: Konflikt mit der eigenen Basis"]
+      ) ++
+      if(red == [], do: [], else: ["CI rot bei #{numbers.(red)}"]) ++
+      if(tip.conflicts_main == [],
+        do: ["Spitze konfliktfrei gegen main"],
+        else: ["Spitze hat Konflikte mit main"]
+      )
+  end
+
+  defp read_reasons(pr) do
+    case pr.report do
+      %{commits_after: n} when is_integer(n) and n > 0 ->
+        [count(n, "Commit", "Commits") <> " nach dem Prüfbericht"]
+
+      _ ->
+        []
+    end
+  end
+
+  defp failing_names(pr) do
+    pr.checks
+    |> Enum.filter(&(&1.state in ~w(FAILURE ERROR TIMED_OUT CANCELLED STARTUP_FAILURE)))
+    |> Enum.map_join(", ", & &1.name)
+  end
+
+  defp count(n, one, many) when is_integer(n), do: "#{n} #{if n == 1, do: one, else: many}"
+  defp count(list, one, many), do: count(length(list), one, many)
+
+  @strictness [:go, :read, :pull, :fix, :ask, :drop]
+
+  @doc """
+  The verdict shown, as `{verdict, source}` with source `:rule` or
+  `:agent`. The agent's verdict wins, with two limits:
+
+    * a hard rule verdict is a floor: an agent cannot call a PR with red
+      CI or a conflict mergeable. `:drop` is always accepted, it is a
+      proposal the person still has to click;
+    * `:go` (nothing to read) needs a PR that touches no protected path
+      of ai-tiers.md, whose diff a person reviews by rule; it becomes
+      `:read` otherwise.
+  """
+  def final_verdict(rule, nil, _tier_hits), do: {rule.verdict, :rule}
+
+  def final_verdict(rule, agent, tier_hits) do
+    agent = if agent == :go and tier_hits != [], do: :read, else: agent
+
+    if rule.hard? and agent != :drop and rank(agent) < rank(rule.verdict),
+      do: {rule.verdict, :rule},
+      else: {agent, :agent}
+  end
+
+  defp rank(v), do: Enum.find_index(@strictness, &(&1 == v))
+
+  # -- merge gate ------------------------------------------------------------
+
+  @doc """
+  Why the merge button of `pr` is off right now, as a list of reasons; an
+  empty list means it may be offered. `live` is what GitHub says at the
+  moment of the click (facts.exs re-reads it), `assessment` the stored
+  agent assessment or nil, `stale` whether that assessment is outdated.
+  """
+  def merge_blockers(pr, live, assessment_stale?) do
+    [
+      {pr.base != "main",
+       "Basis ist #{if pr.parent, do: "##{pr.parent}", else: pr.base}, nicht main"},
+      {pr.draft?, "Entwurf"},
+      {live.head_sha != pr.head_sha, "Neuer Commit seit dem letzten Abruf"},
+      {live.mergeable == "CONFLICTING", "GitHub meldet einen Konflikt mit der Basis"},
+      {live.mergeable == "UNKNOWN", "GitHub rechnet die Mergebarkeit noch"},
+      {ci(Map.put(pr, :checks, live.checks)) != :green, "CI nicht grün"},
+      {assessment_stale?, "Bewertung veraltet, erst neu bewerten"}
+    ]
+    |> Enum.filter(&elem(&1, 0))
+    |> Enum.map(&elem(&1, 1))
+  end
+
+  @doc """
+  An assessment is stale when the PR has a new head, or when main changed
+  one of the PR's files since the assessment was made. `main_changed` is
+  the list of files that differ between the assessed main and today's.
+  """
+  def stale?(nil, _pr, _main_changed), do: false
+
+  def stale?(assessment, pr, main_changed) do
+    assessment.head_sha != pr.head_sha or
+      Enum.any?(main_changed, &(&1 in pr.files))
+  end
+
+  @doc """
+  `stale?/3` with `changed` as the server keeps it: main sha to changed
+  files, or `:all` when unknown. A main sha that is missing counts as
+  `:all`: nobody measured, so the assessment is not trusted.
+  """
+  def outdated?(nil, _pr, _changed), do: false
+
+  def outdated?(assessment, pr, changed) do
+    files =
+      case Map.get(changed, assessment.main_sha, :all) do
+        :all -> pr.files
+        list -> list
+      end
+
+    stale?(assessment, pr, files)
+  end
+
+  # -- agent output ----------------------------------------------------------
+
+  @point_schema %{
+    "type" => "object",
+    "properties" => %{
+      "file" => %{"type" => "string"},
+      "line" => %{"type" => "integer", "minimum" => 1},
+      "why" => %{"type" => "string"}
+    },
+    "required" => ~w(file line why),
+    "additionalProperties" => false
+  }
+
+  @doc """
+  JSON Schema of an assessment, handed to `claude --json-schema` so the
+  answer is constrained to this shape instead of parsed out of prose.
+  """
+  def assessment_schema do
+    %{
+      "type" => "object",
+      "properties" => %{
+        "verdict" => %{"type" => "string", "enum" => Enum.map(verdict_keys(), &Atom.to_string/1)},
+        "summary" => %{"type" => "string"},
+        "why" => %{"type" => "string"},
+        "next" => %{"type" => "string"},
+        "effort" => %{"type" => "string"},
+        "points" => %{"type" => "array", "items" => @point_schema, "maxItems" => @max_points},
+        "elsewhere" => %{"type" => "array", "items" => @point_schema},
+        "confidence" => %{"type" => "string"}
+      },
+      "required" => ~w(verdict summary why next effort points elsewhere confidence),
+      "additionalProperties" => false
+    }
+  end
+
+  def verification_schema do
+    %{
+      "type" => "object",
+      "properties" => %{
+        "result" => %{"type" => "string", "enum" => ~w(confirmed refuted unclear)},
+        "note" => %{"type" => "string"}
+      },
+      "required" => ~w(result note),
+      "additionalProperties" => false
+    }
+  end
+
+  @doc """
+  Reads the agent's answer: its structured output (a map), or as a
+  fallback the last fenced `json` block of its text. Returns `{:ok, map}`
+  with atom verdict and validated points, or `{:error, reason}`. The
+  schema already constrains the shape; this checks it again, because the
+  fallback path has no schema behind it.
+  """
+  def parse_assessment(text) when is_binary(text) do
+    case Regex.scan(~r/```json\s*\n(.*?)\n```/s, text) do
+      [] ->
+        {:error, "keine JSON-Antwort"}
+
+      blocks ->
+        case JSON.decode(blocks |> List.last() |> Enum.at(1)) do
+          {:ok, raw} when is_map(raw) -> parse_assessment(raw)
+          _ -> {:error, "JSON nicht lesbar"}
+        end
+    end
+  end
+
+  def parse_assessment(raw) when is_map(raw) do
+    with {:ok, verdict} <- verdict_of(raw["verdict"]),
+         {:ok, points} <- points_of(raw["points"]) do
+      {:ok,
+       %{
+         verdict: verdict,
+         summary: text_of(raw["summary"]),
+         why: text_of(raw["why"]),
+         next: text_of(raw["next"]),
+         effort: text_of(raw["effort"]),
+         points: points,
+         elsewhere: points_of(raw["elsewhere"] || []) |> elem(1),
+         confidence: text_of(raw["confidence"])
+       }}
+    end
+  end
+
+  defp verdict_of(v) do
+    case Enum.find(verdict_keys(), &(Atom.to_string(&1) == v)) do
+      nil -> {:error, "unbekanntes Urteil #{inspect(v)}"}
+      key -> {:ok, key}
+    end
+  end
+
+  defp points_of(list) when is_list(list) do
+    points =
+      for %{"file" => file, "line" => line, "why" => why} <- list,
+          is_binary(file) and is_integer(line) and line > 0 and is_binary(why),
+          do: %{file: file, line: line, why: why, check: :unchecked}
+
+    {:ok, points}
+  end
+
+  defp points_of(_), do: {:error, "points ist keine Liste"}
+
+  defp text_of(v) when is_binary(v), do: String.trim(v)
+  defp text_of(_), do: ""
+
+  @doc "Reads the structured answer of a verification session: `{:ok, {state, note}}` or `{:error, reason}`."
+  def parse_verification(%{"result" => result} = raw) do
+    case check_state(result) do
+      :unchecked -> {:error, "keine lesbare Gegenprobe"}
+      state -> {:ok, {state, text_of(raw["note"])}}
+    end
+  end
+
+  def parse_verification(_), do: {:error, "keine lesbare Gegenprobe"}
+
+  # -- prompts ---------------------------------------------------------------
+
+  # Bodies of stack members between root and tip are cut harder: a stack of
+  # 34 PRs with full bodies would not fit one prompt.
+  @body_chars 8000
+  @inner_body_chars 1500
+
+  @doc "Assigns for prompts/assess.md."
+  def assess_assigns(group, by_number, rule, overlaps, snapshot) do
+    members = Enum.map(group.members, &Map.fetch!(by_number, &1))
+    tip = Map.fetch!(by_number, group.tip)
+
+    %{
+      "repo" => snapshot.repo,
+      "main_sha" => snapshot.main_sha,
+      "tip_sha" => tip.head_sha,
+      "max_points" => Integer.to_string(@max_points),
+      "members" => Enum.map_join(members, "\n", &member_line/1),
+      "rule_verdict" => Atom.to_string(rule.verdict),
+      "rule_reasons" =>
+        Enum.join(rule.reasons, "; ") |> then(&if(&1 == "", do: "keine", else: &1)),
+      "overlaps" => overlap_text(overlaps),
+      "texts" => texts(members, group)
+    }
+  end
+
+  defp member_line(pr) do
+    report =
+      case pr.report do
+        nil ->
+          "kein Prüfbericht"
+
+        %{sha: nil} ->
+          "Prüfbericht ohne Commit-Angabe"
+
+        %{sha: sha, commits_after: n} ->
+          "Prüfbericht gilt für `#{sha}`, #{n || "?"} Commits danach"
+      end
+
+    base = if pr.parent, do: "Basis ##{pr.parent}", else: "Basis #{pr.base}"
+
+    "  - ##{pr.number} „#{pr.title}“: Head `#{pr.head_sha}`, #{base}, Branch `#{pr.head}`, " <>
+      "+#{pr.additions}/−#{pr.deletions} in #{length(pr.files)} Dateien, #{pr.behind_main} Commits hinter main, " <>
+      "Konflikte mit main: #{list_or_none(pr.conflicts_main)}, mit der Basis: #{list_or_none(pr.conflicts_base)}, " <>
+      "CI: #{ci_label(ci(pr))}, geschützte Pfade: #{list_or_none(tier_hits(pr))}, #{report}."
+  end
+
+  defp list_or_none([]), do: "keine"
+  defp list_or_none(list), do: Enum.map_join(list, ", ", &"`#{&1}`")
+
+  defp overlap_text([]), do: "keine"
+
+  defp overlap_text(overlaps) do
+    Enum.map_join(overlaps, "; ", fn {root, files} ->
+      "##{root} (#{files |> Enum.take(6) |> list_or_none()}#{if length(files) > 6, do: " …"})"
+    end)
+  end
+
+  defp texts(members, group) do
+    bodies =
+      Enum.map_join(members, "\n\n", fn pr ->
+        limit = if pr.number in [group.root, group.tip], do: @body_chars, else: @inner_body_chars
+        body = String.slice(pr.body, 0, limit)
+        cut = if String.length(pr.body) > limit, do: "\n\n[… gekürzt]", else: ""
+        "### PR-Text ##{pr.number}\n\n<pr-text>\n#{body}#{cut}\n</pr-text>"
+      end)
+
+    tickets =
+      members
+      |> Enum.flat_map(& &1.tickets)
+      |> Enum.uniq_by(& &1.number)
+      |> Enum.map_join("\n\n", fn t ->
+        comments =
+          Enum.map_join(t.comments, "\n\n", &"<ticket-comment>\n#{&1}\n</ticket-comment>")
+
+        "### Ticket ##{t.number} „#{t.title}“ (#{t.state})\n\n<ticket-text>\n#{t.body}\n</ticket-text>" <>
+          if(comments == "",
+            do: "",
+            else: "\n\nDie letzten Kommentare der nutzenden Person:\n\n" <> comments
+          )
+      end)
+
+    bodies <> if(tickets == "", do: "", else: "\n\n" <> tickets)
+  end
+
+  @doc "Assigns for prompts/verify.md."
+  def verify_assigns(point, pr, snapshot) do
+    %{
+      "repo" => snapshot.repo,
+      "number" => Integer.to_string(pr.number),
+      "head_sha" => pr.head_sha,
+      "main_sha" => snapshot.main_sha,
+      "file" => point.file,
+      "line" => Integer.to_string(point.line),
+      "why" => point.why
+    }
+  end
+
+  @doc """
+  Keeps only points that are grounded: the file exists at the PR head and
+  has at least that many lines (`line_counts` maps path to line count at
+  head, missing files are absent). Grounded points are capped at
+  #{@max_points}; dropped ones are returned so the card can say how many
+  the check removed.
+  """
+  def ground(points, line_counts) do
+    {kept, dropped} =
+      Enum.split_with(points, fn p ->
+        case Map.fetch(line_counts, p.file) do
+          {:ok, n} -> p.line <= n
+          :error -> false
+        end
+      end)
+
+    {kept |> Enum.uniq_by(&{&1.file, &1.line}) |> Enum.take(@max_points), dropped}
+  end
+
+  # -- cards -----------------------------------------------------------------
+
+  @doc "Step of a verdict in the walk-through, 1 to 6."
+  def step(verdict), do: Enum.find_index(@strictness, &(&1 == verdict)) + 1
+
+  @doc """
+  Fact chips of a PR: short labels with a tone (`:ok`, `:warn`, `:bad` or
+  nil), the line on top of every card.
+  """
+  def chips(pr) do
+    [
+      pr.bot? && {"Bot", nil},
+      pr.parent && {"Basis ##{pr.parent}", nil},
+      {ci_label(ci(pr)), ci_tone(ci(pr))},
+      if(pr.conflicts_main == [],
+        do: {"konfliktfrei", :ok},
+        else: {count(pr.conflicts_main, "Konfliktdatei", "Konfliktdateien"), :bad}
+      ),
+      pr.behind_main > 0 && {"#{pr.behind_main} hinter main", if(pr.behind_main > 30, do: :warn)},
+      tier_hits(pr) != [] &&
+        {count(tier_hits(pr), "geschützte Datei", "geschützte Dateien"), :warn},
+      report_chip(pr)
+    ]
+    |> Enum.filter(& &1)
+  end
+
+  defp report_chip(%{bot?: true}), do: nil
+  defp report_chip(%{report: nil}), do: {"kein Prüfbericht", :warn}
+  defp report_chip(%{report: %{commits_after: 0}}), do: {"Prüfbericht aktuell", :ok}
+
+  defp report_chip(%{report: %{commits_after: n}}) when is_integer(n),
+    do: {"Prüfbericht +#{n} #{if n == 1, do: "Commit", else: "Commits"}", :warn}
+
+  defp report_chip(_), do: {"Prüfbericht ohne Commit", :warn}
+
+  defp ci_label(:green), do: "CI grün"
+  defp ci_label(:red), do: "CI rot"
+  defp ci_label(:pending), do: "CI läuft"
+  defp ci_label(:none), do: "keine CI"
+  defp ci_tone(:green), do: :ok
+  defp ci_tone(:red), do: :bad
+  defp ci_tone(_), do: :warn
+
+  @doc """
+  Files that two groups both change, for the hint "berührt dieselben
+  Dateien wie …". Lockfiles and changesets are left out: they collide all
+  the time and say nothing about the content.
+  """
+  def overlaps(groups, by_number) do
+    files = Map.new(groups, fn g -> {g.id, group_files(g, by_number)} end)
+
+    for a <- groups, b <- groups, a.root < b.root, reduce: %{} do
+      acc ->
+        case MapSet.intersection(files[a.id], files[b.id]) |> MapSet.to_list() do
+          [] ->
+            acc
+
+          shared ->
+            acc
+            |> Map.update(a.id, [{b.root, shared}], &[{b.root, shared} | &1])
+            |> Map.update(b.id, [{a.root, shared}], &[{a.root, shared} | &1])
+        end
+    end
+  end
+
+  defp group_files(g, by_number) do
+    g.members
+    |> Enum.flat_map(&Map.fetch!(by_number, &1).files)
+    |> Enum.reject(&noise?/1)
+    |> MapSet.new()
+  end
+
+  defp noise?(path),
+    do:
+      String.ends_with?(path, [".lock", "-lock.yaml", "lock.json"]) or
+        String.starts_with?(path, ".changeset/")
+
+  # -- the board -------------------------------------------------------------
+
+  @doc """
+  Everything the page shows, as plain maps ready for JSON. `assessments`
+  maps group id to an assessment, `jobs` group id to what runs for it
+  (`%{kind:, started:}`), `changed` main sha to the files main changed
+  since (or `:all`), `done` the group ids the person ticked off.
+  """
+  def board(snapshot, assessments, jobs, changed, done) do
+    by_number = Map.new(snapshot.prs, &{&1.number, &1})
+    superseded = superseded(snapshot.prs)
+    groups = groups(snapshot.prs)
+    overlaps = overlaps(groups, by_number)
+
+    cards =
+      for g <- groups do
+        card(
+          g,
+          by_number,
+          superseded,
+          Map.get(overlaps, g.id, []),
+          assessments[g.id],
+          jobs[g.id],
+          changed,
+          done
+        )
+      end
+      |> Enum.sort_by(&{&1.step, &1.root})
+
+    %{
+      repo: snapshot.repo,
+      main_sha: snapshot.main_sha,
+      fetched_at: snapshot.fetched_at,
+      required: snapshot.required,
+      pr_count: length(snapshot.prs),
+      verdicts:
+        for(
+          {key, label, sub} <- @verdicts,
+          do: %{key: key, label: label, sub: sub, step: step(key)}
+        ),
+      cards: cards
+    }
+  end
+
+  defp card(g, by_number, superseded, overlaps, assessment, job, changed, done) do
+    root = Map.fetch!(by_number, g.root)
+    tip = Map.fetch!(by_number, g.tip)
+    members = Enum.map(g.members, &Map.fetch!(by_number, &1))
+    rule = rule_verdict(g, by_number, superseded)
+    stale = outdated?(assessment, tip, changed)
+    agent = if assessment && not stale, do: assessment.verdict
+    {verdict, source} = final_verdict(rule, agent, tier_hits(root))
+    single? = length(members) == 1
+
+    %{
+      id: g.id,
+      root: g.root,
+      tip: g.tip,
+      members: g.members,
+      stack: if(single?, do: nil, else: Enum.map(members, &member_summary/1)),
+      title: if(single?, do: root.title, else: "Stapel ##{g.root} bis ##{g.tip}: " <> root.title),
+      url: root.url,
+      verdict: verdict,
+      source: source,
+      step: step(verdict),
+      rule: %{verdict: rule.verdict, reasons: rule.reasons, hard: rule.hard?},
+      chips:
+        for(
+          {label, tone} <- chips(if(single?, do: root, else: tip)),
+          do: %{label: label, tone: tone}
+        ),
+      overlaps: for({other, files} <- Enum.sort(overlaps), do: %{root: other, files: files}),
+      assessment:
+        assessment &&
+          decorate(assessment, stale, if(single?, do: root.url), tip.head_sha, root.url),
+      job: job,
+      done: g.id in done,
+      head_sha: tip.head_sha,
+      root_head_sha: root.head_sha,
+      files: length(Enum.flat_map(members, & &1.files) |> Enum.uniq()),
+      additions: Enum.sum_by(members, & &1.additions),
+      deletions: Enum.sum_by(members, & &1.deletions),
+      checks: if(single?, do: root.checks, else: []),
+      actions: actions(root, single?, stale, rule)
+    }
+  end
+
+  # Each point links to its line twice: in the PR's diff view (single PRs
+  # only; GitHub anchors a file there by the SHA-256 of its path) and in
+  # the file at the head commit, which works for every line.
+  defp decorate(assessment, stale, pr_url, head_sha, url) do
+    repo_url = url |> String.split("/pull/") |> hd()
+
+    link = fn p ->
+      Map.merge(p, %{
+        sha: head_sha,
+        blob: "#{repo_url}/blob/#{head_sha}/#{p.file}#L#{p.line}",
+        diff: pr_url && "#{pr_url}/files#diff-#{sha256(p.file)}R#{p.line}"
+      })
+    end
+
+    assessment
+    |> Map.put(:stale, stale)
+    |> Map.update!(:points, &Enum.map(&1, link))
+    |> Map.update!(:elsewhere, &Enum.map(&1, link))
+  end
+
+  defp sha256(text), do: :crypto.hash(:sha256, text) |> Base.encode16(case: :lower)
+
+  defp member_summary(pr) do
+    %{
+      number: pr.number,
+      title: pr.title,
+      url: pr.url,
+      additions: pr.additions,
+      deletions: pr.deletions,
+      ci: ci(pr),
+      conflicts_base: pr.conflicts_base,
+      report_after: pr.report && pr.report.commits_after
+    }
+  end
+
+  # What the card offers. Merge carries its blockers as seen at the last
+  # refresh; the server checks them again with live data on the click.
+  # A stack offers its root only: the PR based on main. Merging it lets
+  # GitHub retarget the next one to main, so a stack goes in from the bottom.
+  defp actions(pr, _single?, stale, rule) do
+    live = %{head_sha: pr.head_sha, mergeable: pr.mergeable, checks: pr.checks}
+
+    blockers =
+      if rule.verdict == :drop and rule.hard?,
+        do: rule.reasons,
+        else: merge_blockers(pr, live, stale)
+
+    red_run = Enum.find_value(pr.checks, &(&1.state in @failed && run_id(&1.url)))
+
+    %{
+      merge: %{number: pr.number, blockers: blockers},
+      close: %{number: pr.number},
+      update:
+        if(pr.base == "main" and pr.behind_main > 0 and pr.conflicts_main == [],
+          do: %{number: pr.number}
+        ),
+      rerun: red_run && %{number: pr.number, run: red_run}
+    }
+  end
+
+  @doc "The Actions run id in a check's details URL, or nil."
+  def run_id(nil), do: nil
+
+  def run_id(url) do
+    case Regex.run(~r{/actions/runs/(\d+)}, url) do
+      [_, id] -> id
+      _ -> nil
+    end
+  end
+
+  # -- stored data -----------------------------------------------------------
+
+  @pr_keys ~w(number title url author bot? fork? draft? labels base head head_sha parent created updated
+              last_commit additions deletions files behind_main conflicts_main conflicts_base adds_nothing?
+              mergeable merge_state required removed_lines body closes refs)a
+
+  @doc """
+  A PR fact map back from JSON (a saved snapshot or a test fixture). Keys
+  become atoms from a fixed list, so a file cannot mint atoms; path keys
+  of `removed_lines` stay strings.
+  """
+  def decode_pr(json) do
+    base = for key <- @pr_keys, into: %{}, do: {key, Map.get(json, Atom.to_string(key))}
+
+    Map.merge(base, %{
+      removed_lines: json["removed_lines"] || %{},
+      body: json["body"] || "",
+      checks:
+        for(c <- json["checks"] || [], do: %{name: c["name"], state: c["state"], url: c["url"]}),
+      report:
+        case json["report"] do
+          nil -> nil
+          r -> %{sha: r["sha"], commits_after: r["commits_after"]}
+        end,
+      tickets:
+        for t <- json["tickets"] || [] do
+          %{
+            number: t["number"],
+            title: t["title"],
+            state: t["state"],
+            body: t["body"] || "",
+            comments: t["comments"] || []
+          }
+        end
+    })
+  end
+
+  @doc "An assessment back from JSON, see `parse_assessment/1` for the shape."
+  def decode_assessment(json) do
+    point = fn p ->
+      %{
+        file: p["file"],
+        line: p["line"],
+        why: p["why"],
+        check: check_state(p["check"]),
+        check_note: p["check_note"] || ""
+      }
+    end
+
+    %{
+      verdict: elem(verdict_of(json["verdict"]), 1),
+      summary: json["summary"] || "",
+      why: json["why"] || "",
+      next: json["next"] || "",
+      effort: json["effort"] || "",
+      confidence: json["confidence"] || "",
+      points: Enum.map(json["points"] || [], point),
+      elsewhere: Enum.map(json["elsewhere"] || [], point),
+      dropped: json["dropped"] || 0,
+      head_sha: json["head_sha"],
+      main_sha: json["main_sha"],
+      at: json["at"],
+      model: json["model"],
+      cost_usd: json["cost_usd"]
+    }
+  end
+
+  @check_states ~w(unchecked confirmed refuted unclear)a
+  def check_state(s), do: Enum.find(@check_states, :unchecked, &(Atom.to_string(&1) == s))
+
+  # -- local web guard -------------------------------------------------------
+
+  @doc """
+  Whether a request to the local server may proceed. The server listens on
+  loopback only; this check stops DNS rebinding (Host must name loopback
+  with our port) and cross-site writes from pages in the person's browser
+  (writes need our token and, when the browser sends one, our Origin).
+  """
+  def allowed_request?(method, headers, port, token) do
+    host_ok = get_header(headers, "host") in loopback_hosts(port)
+    origin = get_header(headers, "origin")
+    origin_ok = origin == nil or origin in Enum.map(loopback_hosts(port), &("http://" <> &1))
+
+    write_ok =
+      method in ~w(GET HEAD) or
+        (is_binary(token) and get_header(headers, "x-triage-token") == token)
+
+    host_ok and origin_ok and write_ok
+  end
+
+  defp loopback_hosts(port), do: ["127.0.0.1:#{port}", "localhost:#{port}"]
+
+  defp get_header(headers, name) do
+    Enum.find_value(headers, fn {k, v} -> if String.downcase(k) == name, do: v end)
+  end
+end
