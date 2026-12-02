@@ -175,7 +175,7 @@ function run(kind, c) {
 }
 
 // Rows in the order the list shows them.
-const orderedIds = () => [...document.querySelectorAll("[data-select]")].map((el) => el.dataset.select);
+const orderedIds = () => [...document.querySelectorAll(".row[data-select]")].map((el) => el.dataset.select);
 
 function nextOpenId(from) {
   const ids = orderedIds();
@@ -536,7 +536,7 @@ function comparisonsHtml(c) {
       if (!x.stale && x.close === c.root)
         proposal = `<button type="button" class="btn" data-close-with="${esc(x.close_comment)}">#${c.root} schließen …</button>`;
       else if (!x.stale && x.close === x.other && other)
-        proposal = `<button type="button" class="btn" data-select="${esc(other.id)}">Zu #${x.other}, dort schließen</button>`;
+        proposal = `<button type="button" class="btn" data-goto="${esc(other.id)}">Zu #${x.other}, dort schließen</button>`;
 
       const why = x.why ? `<p>${md(x.why)}</p>` : "";
       const confidence = x.confidence ? `<dl class="next"><dt>Sicherheit</dt><dd>${md(x.confidence)}</dd></dl>` : "";
@@ -684,7 +684,7 @@ document.addEventListener("click", async (e) => {
   if (!t || t.disabled) return;
   const d = t.dataset;
   const c = cardById(selected);
-  if (d.select) select(d.select);
+  if (d.select || d.goto) select(d.select || d.goto);
   else if (d.compare) startCompare(c, d.compare);
   else if (d.closeWith != null) closePr(c.root, d.closeWith);
   else if (d.run) run(d.run, c);
@@ -746,9 +746,9 @@ document.addEventListener("keydown", (e) => {
   switch (e.key) {
     case "j": case "ArrowDown": if (ids.length) select(ids[Math.min(ids.length - 1, idx + 1)], true); break;
     case "k": case "ArrowUp": if (ids.length) select(ids[Math.max(0, idx - 1)], true); break;
-    // Enter runs the next step only from the page itself or a list row; a
-    // focused button keeps its own Enter.
-    case "Enter": if (c && (e.target === document.body || e.target.id === "detail" || e.target.matches("[data-select]"))) run(primaryStep(c).kind, c); else return; break;
+    // Enter runs the next step only from the page itself or the selected
+    // row; any other focused button, another row too, keeps its own Enter.
+    case "Enter": if (c && (e.target === document.body || e.target.id === "detail" || (e.target.matches(".row") && e.target.dataset.select === selected))) run(primaryStep(c).kind, c); else return; break;
     case "a": run("assess", c); break;
     case "m": run("merge", c); break;
     case "u": run("update", c); break;
