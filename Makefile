@@ -1,4 +1,4 @@
-.PHONY: test lint format ci deps elixir-test python-test install ratsprojekte komki komki-tresor komki-paket komki-formel komki-tap komki-burrito docs docs-build docs-preview screenshot-install
+.PHONY: test lint format ci deps elixir-test python-test install ratsprojekte komki komki-tresor komki-paket komki-formel komki-tap komki-burrito docs docs-build docs-preview screenshot-install pr-triage
 
 # Escript bauen und nach /usr/local/bin symlinken.
 # Workspace-Pattern: mix.exs der ratsinfo-App referenziert ../artifacts/deps
@@ -60,6 +60,12 @@ SCREENSHOT_HOME ?= $(HOME)/.local/share/komki-tools/screenshot
 SCREENSHOT_REF ?= main
 screenshot-install:
 	@sh scripts/screenshot/install.sh "$(SCREENSHOT_HOME)" "$(SCREENSHOT_REF)"
+
+# PR-Triage (#695): lokale Seite für die offenen PRs, http://127.0.0.1:4747.
+# Im eigenen Terminal starten, nicht aus einer Claude-Code-Session (braucht
+# das gh-Login). Optionen weiterreichen: make pr-triage ARGS=--dry-run
+pr-triage:
+	@elixir scripts/pr_triage.exs $(ARGS)
 
 # komki-tresor: versiegelt Geheimnisse mit der Secure Enclave (Swift, weil
 # Erlang die Enclave nicht erreicht; Quelle apps/komki_cli/native). komki

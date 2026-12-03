@@ -195,6 +195,11 @@ jobs:
       - name: Tests (Changesets)
         run: for t in scripts/changesets/test/*_test.exs; do elixir "$t" || exit 1; done
 
+      # PR-Triage (#695): Regelurteile, Merge-Sperre, Ausgabe der Agenten und
+      # der Schutz des lokalen Servers, gegen die aufgezeichneten PRs vom 2026-12-02.
+      - name: Tests (PR-Triage)
+        run: for t in scripts/pr_triage/test/*_test.exs; do elixir "$t" || exit 1; done
+
       # Screenshot-Werkzeug (#510): Muster der Aufnahmen und Text des Seatbelt-Profils.
       # Ob macOS das Profil durchsetzt, misst `elixir scripts/screenshot.exs --probe`.
       - name: Tests (Screenshot-Werkzeug)

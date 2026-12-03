@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="triage-token" content="{{token}}">
+<title>PR-Triage</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="toolbar">
+    <div class="toolbar-title">
+      <h1>PR-Triage</h1>
+      <span class="repo" id="repo"></span>
+    </div>
+    <div class="toolbar-tools">
+      <span class="badge" id="dry-run" hidden title="Mergen, Schließen und Aktualisieren werden nur angezeigt, nicht ausgeführt">Probelauf</span>
+      <span class="freshness" id="freshness"></span>
+      <button type="button" class="icon-btn" id="refresh" title="Neu abrufen (r)" aria-label="Neu abrufen">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.76-4.24M16 4v3.5h-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button type="button" class="icon-btn" id="help-open" title="Tastatur (?)" aria-label="Tastatur">?</button>
+    </div>
+  </header>
+
+  <p class="banner" id="error" hidden role="alert"></p>
+
+  <div class="panes">
+    <nav class="sidebar" aria-label="Vorgänge">
+      <div class="sidebar-scroll" id="list"></div>
+      <footer class="sidebar-foot">
+        <div class="progress"><span id="progress"></span><span class="bar" id="progress-bar"><span></span></span></div>
+        <label class="toggle"><input type="checkbox" id="hide-done"> Erledigte ausblenden</label>
+        <button type="button" class="link" id="assess-all" hidden></button>
+      </footer>
+    </nav>
+    <main class="detail" id="detail" tabindex="-1"></main>
+  </div>
+</div>
+
+<dialog id="confirm">
+  <form method="dialog" class="sheet">
+    <h2 id="confirm-title"></h2>
+    <div id="confirm-body" class="sheet-body"></div>
+    <label class="field" id="confirm-comment-wrap" hidden>Kommentar am PR
+      <textarea id="confirm-comment" rows="3"></textarea>
+    </label>
+    <div class="sheet-actions">
+      <button type="button" class="btn" id="confirm-cancel">Abbrechen</button>
+      <button type="button" class="btn primary" id="confirm-ok"></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="help">
+  <div class="sheet">
+    <h2>Tastatur</h2>
+    <dl class="keys">
+      <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Nächster, voriger Vorgang</dd>
+      <dt><kbd>↩</kbd></dt><dd>Den blauen Schritt ausführen</dd>
+      <dt><kbd>1</kbd> … <kbd>5</kbd></dt><dd>Stelle als gelesen abhaken</dd>
+      <dt><kbd>x</kbd></dt><dd>Erledigt, weiter zum nächsten</dd>
+      <dt><kbd>m</kbd></dt><dd>Mergen (mit Rückfrage)</dd>
+      <dt><kbd>a</kbd></dt><dd>Bewerten lassen</dd>
+      <dt><kbd>u</kbd></dt><dd>Auf main aktualisieren</dd>
+      <dt><kbd>o</kbd></dt><dd>Auf GitHub öffnen</dd>
+      <dt><kbd>r</kbd></dt><dd>Neu abrufen</dd>
+    </dl>
+    <div class="sheet-actions"><button type="button" class="btn primary" id="help-close">Fertig</button></div>
+  </div>
+</dialog>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+</body>
+</html>

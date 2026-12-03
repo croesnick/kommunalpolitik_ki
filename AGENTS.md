@@ -25,6 +25,7 @@ Wie das Repo arbeitet, steht in Prozess-Dokumenten unter `docs/agents/`. Gelesen
 - **Triage** (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`): [triage-labels.md](docs/agents/triage-labels.md)
 - **AI-Stufen** (`ai:s-tier`, `ai:a-tier`, `ai:b-tier`: Grenze und Urteil, Feature mit Vertrag, Handwerk; berührt eine A- oder B-Aufgabe einen geschützten Pfad, hält die Session an und eskaliert): [ai-tiers.md](docs/agents/ai-tiers.md)
 - **Dev-Loop** (unbeaufsichtigte Ticketarbeit über `scripts/dev_loop.exs`): [dev-loop.md](docs/agents/dev-loop.md)
+- **PR-Triage** (lokale Seite für die offenen PRs, `make pr-triage`; Regeln, Bewertung durch Agenten, Merge-Knopf): [pr-triage.md](docs/agents/pr-triage.md)
 - **Domain** (GLOSSARY.md am Repo-Root, ADRs unter `docs/adr/`): [domain.md](docs/agents/domain.md)
 
 ## Architektur-Prinzipien
