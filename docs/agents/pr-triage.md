@@ -98,6 +98,7 @@ Die Seite ist aufgebaut wie ein Mail-Programm auf dem Weg zum leeren Posteingang
   Begründung, Einordnung nach Regeln, Stapel und Überschneidungen sind eingeklappt.
 - **Leseliste:** Jede Stelle zeigt eine Kurzzeile (Feld `title` der Bewertung) und `datei:zeile`. Ein Klick klappt Begründung, Code im Head-Commit, Links zu Diff und Datei und die Gegenprobe auf. Das Häkchen „gelesen“ merkt sich der Browser je Bewertung. Der Merge-Dialog sagt, ob noch Stellen ungelesen sind.
 - **Weiter:** Nach Mergen, Schließen oder „Erledigt“ springt die Seite zum nächsten offenen Vorgang.
+- **Gescheitert:** Scheitert eine Session, steht der Grund auf der Karte, beim Claude-Limit mit der Uhrzeit, zu der es wieder frei ist. Der hervorgehobene Schritt ist dann „Nochmal bewerten“, und der Vorgang zählt bei „unbewertete Vorgänge bewerten“ wieder mit.
 - **Vergleichen:** Tun zwei Vorgänge vielleicht dasselbe auf verschiedenen Wegen, vergleicht eine nur lesende Session beide (`prompts/compare.md`, festes Schema). Sie sagt:
   - ob die beiden dasselbe Ziel haben, sich überschneiden oder unabhängig sind,
   - welcher besser ist,
