@@ -27,6 +27,7 @@ Wie das Repo arbeitet, steht in Prozess-Dokumenten unter `docs/agents/`. Gelesen
 - **Dev-Loop** (unbeaufsichtigte Ticketarbeit über `scripts/dev_loop.exs`): [dev-loop.md](docs/agents/dev-loop.md)
 - **PR-Triage** (lokale Seite für die offenen PRs, `make pr-triage`; Regeln, Bewertung durch Agenten, Merge-Knopf): [pr-triage.md](docs/agents/pr-triage.md)
 - **Domain** (GLOSSARY.md am Repo-Root, ADRs unter `docs/adr/`): [domain.md](docs/agents/domain.md)
+- **Sprachqualität** (README, Doku, Kommentare, PR-Texte prüfen und einstufen: `scripts/prose_check.exs`, Testleser, zwei Bewerter): [sprachqualitaet.md](docs/agents/sprachqualitaet.md)
 
 ## Architektur-Prinzipien
 
