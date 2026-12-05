@@ -11,9 +11,11 @@ fails on any `sorry`, since every warning is an error.
 open KomkiSpec
 
 #print axioms verify_sound
+#print axioms verify_valid_tree
 #print axioms verify_sound_rfc
-#print axioms admitDerivable_permitted
+#print axioms admitDerivable_iff_mayAdmit
 #print axioms eval_mono
 #print axioms recipients_antitone
 #print axioms permitted_antitone
 #print axioms no_forbidden_recipient
+#print axioms isLowerSet_visible

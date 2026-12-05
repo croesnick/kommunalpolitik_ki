@@ -1,4 +1,3 @@
-import KomkiSpec.Calculus
 import KomkiSpec.Evaluator
 
 /-!
@@ -75,11 +74,6 @@ def Registry.readersOf (Γ : Registry) (b : String) : List String :=
 /-- The invariant `Registry.compile/1` enforces: readers ⊆ 𝒪. -/
 def Registry.WellFormed (Γ : Registry) : Prop :=
   ∀ b o, o ∈ Γ.readersOf b → o ∈ Γ.observers
-
-/-- Γ as the calculus sees it (R.5.1). -/
-def Registry.rules (Γ : Registry) : Rules String String where
-  observers o := o ∈ Γ.observers
-  readers b o := o ∈ Γ.readersOf b
 
 def Snapshot.fact? (S : Snapshot) : Facts := fun n => S.facts.lookup n
 

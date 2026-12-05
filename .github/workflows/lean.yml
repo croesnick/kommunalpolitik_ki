@@ -1,6 +1,7 @@
-# Lean-Modell von komki_policy (#625): Beweise prüfen (kein offen gelassener
-# Beweis per `sorry`, nur Leans Standardaxiome) und im Differenztest die
-# Urteile von Verify.check/4 mit denen des Lean-Prüfers vergleichen.
+# Lean-Modell von komki_policy (#625) mit Mathlib: Beweise prüfen (kein
+# offen gelassener Beweis per `sorry`, nur Leans Standardaxiome) und im
+# Differenztest die Urteile von Verify.check/4 mit denen des Lean-Prüfers
+# vergleichen.
 # Details: apps/komki_policy/lean/README.md.
 # Die Prüfsummen in lean/SYNC.sha256 prüft der normale mix test in ci.yml,
 # nicht dieser Workflow.
@@ -55,15 +56,24 @@ jobs:
           "$RUNNER_TEMP/elan-init" -y --default-toolchain none --no-modify-path
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
+      # Toolchain und Pakete (Mathlib samt vorgebauter Dateien, rund 7 GB
+      # unkomprimiert) ändern sich nur mit lean-toolchain oder
+      # lake-manifest.json. Das Modell selbst baut in Sekunden und liegt
+      # deshalb nicht im Cache.
       - name: Lean-Cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node 24
         with:
           path: |
             ~/.elan/toolchains
-            apps/komki_policy/lean/.lake
-          key: lean-${{ runner.os }}-${{ hashFiles('apps/komki_policy/lean/lean-toolchain') }}-${{ hashFiles('apps/komki_policy/lean/**/*.lean', 'apps/komki_policy/lean/lakefile.toml') }}
-          restore-keys: |
-            lean-${{ runner.os }}-${{ hashFiles('apps/komki_policy/lean/lean-toolchain') }}-
+            apps/komki_policy/lean/.lake/packages
+          key: lean-${{ runner.os }}-${{ hashFiles('apps/komki_policy/lean/lean-toolchain', 'apps/komki_policy/lean/lake-manifest.json') }}
+
+      # Holt die vorgebauten Mathlib-Dateien von cache.mathlib.org, statt
+      # Mathlib aus den Quellen zu bauen. Bei einem Cache-Treffer ist nichts
+      # zu tun.
+      - name: Mathlib-Cache holen
+        working-directory: apps/komki_policy/lean
+        run: lake exe cache get
 
       # Jede Warnung ist ein Fehler (lakefile.toml), also auch die Warnung zu
       # einem offen gelassenen Beweis (sorry).

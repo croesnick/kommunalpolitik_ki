@@ -1,206 +1,357 @@
+import KomkiSpec.Calculus
 import KomkiSpec.Verify
 
 /-!
 # Soundness of `verify` for `admit` (RFC 0003 A.7)
 
-`verify_sound`: whatever tree is presented, `valid` implies that admit is
-derivable under CONTRACT.md § 4.3 from the registry and the snapshot alone.
-`verify_sound_rfc` carries that over to the Aufnahme rule of R.5.4. The
-forged trees of the audit (#477, #479, #480) were counterexamples to exactly
-this statement for the Elixir `verify`.
+`verify_sound`: whatever tree is presented, `valid` implies that the intent's
+operation is derivable under CONTRACT.md § 4.3 from the registry and the
+snapshot alone. `verify_sound_rfc` carries that over to the Aufnahme rule of
+R.5.4. The forged trees of the audit (#477, #479, #480) were counterexamples
+to exactly this statement for the Elixir `verify`.
+
+The proof follows the steps of CONTRACT.md § 5 in three layers:
+
+1. `verify_eq_valid` splits a `valid` verdict into the steps.
+2. One lemma per step turns its check into the proposition it establishes
+   about registry and snapshot (`*_of_*Ok`).
+3. One lemma per premise of § 4.3 names the steps it rests on (`*_of_steps`).
+
+`verify_admitDerivable` only assembles the layer-3 facts.
+
+The checks in `Verify.lean` return `Bool`; a proof meets them as
+`check … = true`, and `simp` turns `&&`, `==`, `.all` and `.contains` into
+`∧`, `=`, `∀` and `∈`. The executable model works on lists, the calculus on
+sets: a list `L` enters the calculus as the set of its elements, `{b | b ∈ L}`.
 -/
 
 namespace KomkiSpec
 
+open Set
+
+/-- Γ as the calculus sees it (R.5.1). -/
+def Registry.rules (Γ : Registry) : Rules String String where
+  observers := {o | o ∈ Γ.observers}
+  readers b := {o | o ∈ Γ.readersOf b}
+
+theorem Registry.rules_wellFormed {Γ : Registry} (wf : Γ.WellFormed) : Γ.rules.WellFormed :=
+  fun b _ h => wf b _ h
+
+/-- λ(x), the label of the object, as a set of bindings. -/
+abbrev Snapshot.xLabel (S : Snapshot) : Set String := {l | l ∈ S.objectLabels}
+
+/-- B_W, the bindings of the workspace, as a set. -/
+abbrev Snapshot.wBindings (S : Snapshot) : Set String := {b | b ∈ S.workspaceBindings}
+
 /-- Admit is derivable (CONTRACT.md § 4.3), stated without `verify`: every
-premise is recomputed from registry and snapshot, nothing from the tree. -/
-def AdmitDerivable (Γ : Registry) (S : Snapshot) : Prop :=
-  S.classification = "classified" ∧
-  S.workspaceValid = true ∧
-  (∀ n ∈ admitBaseFacts, S.fact? n = some (.bool true)) ∧
-  (∀ l ∈ S.objectLabels, l ∈ S.workspaceBindings) ∧
-  (∃ env, Γ.environment? S.environment = some env ∧
-    ∀ o ∈ env, recipients Γ.rules (· ∈ S.workspaceBindings) o) ∧
-  (∀ b ∈ S.workspaceBindings, ∃ j e, Γ.ruleExpr? b "admit" = some j ∧
-    Expr.ofJVal j = some e ∧ eval S.fact? e = .true)
+premise is recomputed from registry and snapshot, nothing from the tree.
+One field per premise of § 4.3. -/
+structure AdmitDerivable (Γ : Registry) (S : Snapshot) : Prop where
+  /-- § 4.3.1 `not_quarantine`. -/
+  notQuarantine : S.classification = "classified"
+  /-- § 4.3.2 `workspace_contract_valid`: Gültig_Γ(W). -/
+  workspaceValid : S.workspaceValid = true
+  /-- § 4.3.3–6: the base facts of § 4.2 are present and `true`. -/
+  baseFacts : ∀ n ∈ admitBaseFacts, S.fact? n = some (.bool true)
+  /-- § 4.3.7 `label_inclusion`: λ(x) ⊆ B_W. -/
+  labelInclusion : S.xLabel ⊆ S.wBindings
+  /-- § 4.3.8 `recipient_inclusion`: the environment is known, and its
+  observers ρ_Γ(c) lie in R_Γ(B_W). -/
+  recipientInclusion : ∃ env, Γ.environment? S.environment = some env ∧
+    {o | o ∈ env} ⊆ recipients Γ.rules S.wBindings
+  /-- § 4.3.9 `binding_condition(b)`: every b ∈ B_W has an admit expression,
+  and it evaluates to `true`. -/
+  bindingConditions : ∀ b ∈ S.workspaceBindings, ∃ j e, Γ.ruleExpr? b "admit" = some j ∧
+    Expr.ofJVal j = some e ∧ eval S.fact? e = .true
+
+/-- Γ;S ⊢ a (A.7): the operation `a` is derivable from registry and snapshot.
+Each modelled rule branch adds its case; any other operation is not derivable
+in this model. -/
+def Derivable (Γ : Registry) (S : Snapshot) : String → Prop
+  | "admit" => AdmitDerivable Γ S
+  | _ => False
+
+/-! ## Lists in the calculus -/
 
 theorem mem_sortStrings {xs : List String} {a : String} : a ∈ sortStrings xs ↔ a ∈ xs := by
   unfold sortStrings; exact List.mem_mergeSort
 
-/-- The computed list lies inside R_Γ(L); 𝒪 needs the registry invariant. -/
-theorem allowedRecipients_sound (Γ : Registry) (wf : Γ.WellFormed) (L : List String) (o : String)
-    (h : o ∈ allowedRecipients Γ L) : recipients Γ.rules (· ∈ L) o := by
+/-- `allowedRecipients` computes R_Γ(L) exactly; the registry invariant
+supplies the intersection with 𝒪 for a non-empty label. -/
+theorem allowedRecipients_eq {Γ : Registry} (wf : Γ.WellFormed) (L : List String) :
+    {o | o ∈ allowedRecipients Γ L} = recipients Γ.rules {b | b ∈ L} := by
+  ext o
   cases L with
-  | nil => exact ⟨h, fun _ hb => absurd hb List.not_mem_nil⟩
+  | nil => simp [allowedRecipients, recipients, Registry.rules]
   | cons b bs =>
-    simp only [allowedRecipients, mem_sortStrings, List.mem_filter, List.all_eq_true,
-      List.contains_iff_mem] at h
-    obtain ⟨hb, hbs⟩ := h
-    refine ⟨wf b o hb, fun b' hb' => ?_⟩
-    rcases List.mem_cons.1 hb' with rfl | hb'
-    · exact hb
-    · exact hbs b' hb'
+    simp [allowedRecipients, recipients, Registry.rules, mem_sortStrings]
+    -- the only step that is not propositional logic: R_b ⊆ 𝒪
+    have := wf b o
+    tauto
 
-/-- Every fixed slot is filled by a premise that fits it and passes its check. -/
-theorem fixed_slot {Γ : Registry} {S : Snapshot} {ps : List Premise} {n k : String}
-    (hreq : requiredSetOk S.workspaceBindings ps = true)
-    (hall : ps.all (premiseOk Γ S) = true)
-    (hn : n ∈ admitFixed) (hk : kindTable.lookup n = some k) :
+/-! ## Layer 1: a `valid` verdict, split into the steps of CONTRACT.md § 5 -/
+
+section Steps
+
+variable {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof}
+
+/-- `verify` accepts exactly when every step passes. -/
+theorem verify_eq_valid :
+    verify Γ S I P = .valid ↔
+      referencesOk Γ S I P = true ∧                          -- step 1
+      P.rule = "admit" ∧                                     -- the modelled branch
+      sortStrings P.checkedLabel = S.workspaceBindings ∧     -- step 2
+      requiredSetOk S.workspaceBindings P.premises = true ∧  -- step 3
+      P.premises.all (premiseOk Γ S) = true ∧                -- steps 4–8
+      P.conclusion = "permit" := by                          -- step 9
+  unfold verify
+  split_ifs <;> simp_all
+
+/-! ## Layer 2: what each step establishes -/
+
+/-- Step 1: the tree names exactly these inputs, and its rule is the intent's operation. -/
+theorem referencesOk_iff :
+    referencesOk Γ S I P = true ↔
+      P.snapshotRef = S.snapshotId ∧ P.registryRef = Γ.registryId ∧
+      P.intentRef = I.intentId ∧ P.rule ∈ proofRules ∧ P.rule = I.operation := by
+  grind [referencesOk]
+
+/-- Step 3: every fixed slot is named, every binding has a condition, and
+every premise fits a slot. -/
+theorem requiredSetOk_iff {B : List String} {ps : List Premise} :
+    requiredSetOk B ps = true ↔
+      (∀ n ∈ admitFixed, ∃ p ∈ ps, p.name = n) ∧
+      (∀ b ∈ B, b ∈ conditionBindings ps) ∧
+      (∀ p ∈ ps, fitsSlot B p = true) := by
+  grind [requiredSetOk]
+
+theorem mem_conditionBindings {ps : List Premise} {b : String} :
+    b ∈ conditionBindings ps ↔
+      ∃ p ∈ ps, p.kind = "condition" ∧ p.name = "binding_condition" ∧
+        p.strField? "binding" = some b := by
+  grind [conditionBindings]
+
+/-- Step 3: a fitting premise has the kind the table assigns to its name. -/
+theorem kind_of_fitsSlot {B : List String} {p : Premise} (h : fitsSlot B p = true) :
+    kindTable.lookup p.name = some p.kind := by
+  simp_all [fitsSlot]
+
+/-- Step 3: a fitting fact premise names the fact its slot names (#479). -/
+theorem fact_of_fitsSlot {B : List String} {p : Premise} (h : fitsSlot B p = true)
+    (hk : p.kind = "fact") : p.strField? "fact" = some p.name := by
+  simp_all [fitsSlot]
+
+variable {p : Premise}
+
+/-- Step 4 for `workspace_contract_valid`: checked against `workspace.valid`. -/
+theorem workspaceValid_of_factPremiseOk
+    (hf : p.strField? "fact" = some "workspace_contract_valid")
+    (h : factPremiseOk S p = true) : S.workspaceValid = true := by
+  simp_all [factPremiseOk]
+
+/-- Step 4 for any other fact: present in the snapshot, and `true` (#480). -/
+theorem fact_of_factPremiseOk {n : String} (hf : p.strField? "fact" = some n)
+    (hn : n ≠ "workspace_contract_valid") (h : factPremiseOk S p = true) :
+    S.fact? n = some (.bool true) := by
+  cases hv : S.fact? n with
+  | none => simp_all [factPremiseOk]
+  | some v => cases v <;> simp_all [factPremiseOk]
+
+/-- Step 5. -/
+theorem classified_of_quarantineOk (h : quarantineOk S p = true) :
+    S.classification = "classified" := by
+  simp_all [quarantineOk]
+
+/-- Step 6: λ(x) ⊆ B_W, recomputed from the snapshot. -/
+theorem labelInclusion_of_labelInclusionOk (h : labelInclusionOk S p = true) :
+    S.xLabel ⊆ S.wBindings := by
+  intro l hl
+  simp_all [labelInclusionOk]
+
+/-- Step 7: ρ_Γ(c) ⊆ R_Γ(B_W), recomputed from registry and snapshot. -/
+theorem recipientInclusion_of_recipientInclusionOk (wf : Γ.WellFormed)
+    (h : recipientInclusionOk Γ S p = true) :
+    ∃ env, Γ.environment? S.environment = some env ∧
+      {o | o ∈ env} ⊆ recipients Γ.rules S.wBindings := by
+  cases henv : Γ.environment? S.environment with
+  | none => simp [recipientInclusionOk, henv] at h
+  | some env =>
+    refine ⟨env, rfl, ?_⟩
+    rw [← allowedRecipients_eq wf]
+    intro o ho
+    simp_all [recipientInclusionOk, mem_sortStrings]
+
+/-- Step 8: the registry has an admit expression for `b`, and it evaluates
+to `true` on the snapshot (#477). -/
+theorem condition_of_conditionOk {b : String} (hb : p.strField? "binding" = some b)
+    (h : conditionOk Γ S p = true) :
+    ∃ j e, Γ.ruleExpr? b "admit" = some j ∧ Expr.ofJVal j = some e ∧
+      eval S.fact? e = .true := by
+  cases hj : Γ.ruleExpr? b "admit" with
+  | none => simp [conditionOk, hb, hj] at h
+  | some j =>
+    cases he : Expr.ofJVal j with
+    | none => simp [conditionOk, hb, hj, he] at h
+    | some e => exact ⟨j, e, rfl, he, by simp_all [conditionOk]⟩
+
+end Steps
+
+/-- The table facts behind § 4.3.3–6, checked by evaluation. -/
+theorem baseFacts_slots : ∀ n ∈ admitBaseFacts,
+    n ∈ admitFixed ∧ kindTable.lookup n = some "fact" ∧ n ≠ "workspace_contract_valid" := by
+  decide
+
+/-! ## Layer 3: each premise of § 4.3, from the steps that check it
+
+Throughout this section, steps 3–8 have passed for the premises `ps`. -/
+
+section Premises
+
+variable {Γ : Registry} {S : Snapshot} {ps : List Premise}
+  (hreq : requiredSetOk S.workspaceBindings ps = true)
+  (hall : ps.all (premiseOk Γ S) = true)
+include hreq hall
+
+/-- Step 3 hands every fixed slot to steps 4–8: the slot holds a premise of
+its name, with the kind the table assigns, that passed its check. -/
+theorem fixed_slot {n k : String} (hn : n ∈ admitFixed) (hk : kindTable.lookup n = some k) :
     ∃ p ∈ ps, p.name = n ∧ p.kind = k ∧ fitsSlot S.workspaceBindings p = true ∧
       premiseOk Γ S p = true := by
-  simp only [requiredSetOk, Bool.and_eq_true, List.all_eq_true, List.any_eq_true,
-    beq_iff_eq] at hreq
-  obtain ⟨⟨hfixed, _⟩, hfit⟩ := hreq
+  obtain ⟨hfixed, -, hfit⟩ := requiredSetOk_iff.1 hreq
   obtain ⟨p, hp, hname⟩ := hfixed n hn
-  have hf := hfit p hp
   have hkind : p.kind = k := by
-    simp only [fitsSlot, Bool.and_eq_true, beq_iff_eq] at hf
-    rw [hname, hk] at hf
-    exact (Option.some.inj hf.1.1.2).symm
-  exact ⟨p, hp, hname, hkind, hf, List.all_eq_true.1 hall p hp⟩
+    have := kind_of_fitsSlot (hfit p hp)
+    rw [hname, hk] at this
+    exact (Option.some.inj this).symm
+  exact ⟨p, hp, hname, hkind, hfit p hp, List.all_eq_true.1 hall p hp⟩
 
-/-- A fitting fact premise names the fact its slot names (#479). -/
-theorem fact_of_fit {B : List String} {p : Premise} (hf : fitsSlot B p = true)
-    (hk : p.kind = "fact") : p.strField? "fact" = some p.name := by
-  simp only [fitsSlot, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hf
-  rcases hf.1.2 with h | h
-  · exact absurd hk h
-  · exact h
+/-- § 4.3.1, from steps 3 and 5. -/
+theorem notQuarantine_of_steps : S.classification = "classified" := by
+  obtain ⟨p, -, -, hk, -, hok⟩ :=
+    fixed_slot hreq hall (n := "not_quarantine") (by decide) rfl
+  exact classified_of_quarantineOk (p := p) (by simpa [premiseOk, hk] using hok)
 
-theorem base_fact {Γ : Registry} {S : Snapshot} {ps : List Premise} {n : String}
-    (hreq : requiredSetOk S.workspaceBindings ps = true)
-    (hall : ps.all (premiseOk Γ S) = true) (hn : n ∈ admitBaseFacts) :
+/-- § 4.3.2, from steps 3 and 4. -/
+theorem workspaceValid_of_steps : S.workspaceValid = true := by
+  obtain ⟨p, -, hn, hk, hfit, hok⟩ :=
+    fixed_slot hreq hall (n := "workspace_contract_valid") (by decide) rfl
+  exact workspaceValid_of_factPremiseOk (hn ▸ fact_of_fitsSlot hfit hk)
+    (by simpa [premiseOk, hk] using hok)
+
+/-- § 4.3.3–6, from steps 3 and 4. -/
+theorem baseFact_of_steps {n : String} (hn : n ∈ admitBaseFacts) :
     S.fact? n = some (.bool true) := by
-  have hfixed : n ∈ admitFixed := by
-    simp only [admitFixed, List.mem_append]; exact Or.inl (Or.inr hn)
-  have hk : kindTable.lookup n = some "fact" := by
-    simp only [admitBaseFacts, List.mem_cons, List.not_mem_nil, or_false] at hn
-    rcases hn with rfl | rfl | rfl | rfl <;> rfl
-  have hne : n ≠ "workspace_contract_valid" := by
-    simp only [admitBaseFacts, List.mem_cons, List.not_mem_nil, or_false] at hn
-    rcases hn with rfl | rfl | rfl | rfl <;> decide
-  obtain ⟨p, _, hname, hkind, hfit, hok⟩ := fixed_slot hreq hall hfixed hk
-  have hfact := fact_of_fit hfit hkind
-  rw [hname] at hfact
-  simp only [premiseOk, hkind, factPremiseOk, hfact] at hok
-  simp only [beq_self_eq_true, ite_true, beq_iff_eq, hne, ite_false] at hok
-  split at hok
-  · next b hb =>
-    simp only [Bool.and_eq_true, beq_iff_eq] at hok
-    rw [hb, hok.2]
-  · simp at hok
+  obtain ⟨hfixed, hslot, hne⟩ := baseFacts_slots n hn
+  obtain ⟨p, -, hname, hk, hfit, hok⟩ := fixed_slot hreq hall hfixed hslot
+  exact fact_of_factPremiseOk (hname ▸ fact_of_fitsSlot hfit hk) hne
+    (by simpa [premiseOk, hk] using hok)
 
-/-- Main theorem: `verify` accepts only trees whose decision is derivable. -/
-theorem verify_sound {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof}
-    (wf : Γ.WellFormed) (h : verify Γ S I P = .valid) :
-    I.operation = "admit" ∧ P.rule = "admit" ∧ P.conclusion = "permit" ∧
+/-- § 4.3.7, from steps 3 and 6. -/
+theorem labelInclusion_of_steps : S.xLabel ⊆ S.wBindings := by
+  obtain ⟨p, -, hn, hk, -, hok⟩ :=
+    fixed_slot hreq hall (n := "label_inclusion") (by decide) rfl
+  exact labelInclusion_of_labelInclusionOk (p := p) (by simpa [premiseOk, hk, hn] using hok)
+
+/-- § 4.3.8, from steps 3 and 7. -/
+theorem recipientInclusion_of_steps (wf : Γ.WellFormed) :
+    ∃ env, Γ.environment? S.environment = some env ∧
+      {o | o ∈ env} ⊆ recipients Γ.rules S.wBindings := by
+  obtain ⟨p, -, hn, hk, -, hok⟩ :=
+    fixed_slot hreq hall (n := "recipient_inclusion") (by decide) rfl
+  exact recipientInclusion_of_recipientInclusionOk (p := p) wf
+    (by simpa [premiseOk, hk, hn] using hok)
+
+/-- § 4.3.9, from steps 3 and 8. -/
+theorem condition_of_steps {b : String} (hb : b ∈ S.workspaceBindings) :
+    ∃ j e, Γ.ruleExpr? b "admit" = some j ∧ Expr.ofJVal j = some e ∧
+      eval S.fact? e = .true := by
+  obtain ⟨-, hcond, -⟩ := requiredSetOk_iff.1 hreq
+  obtain ⟨p, hp, hk, -, hbind⟩ := mem_conditionBindings.1 (hcond b hb)
+  exact condition_of_conditionOk hbind
+    (by simpa [premiseOk, hk] using List.all_eq_true.1 hall p hp)
+
+end Premises
+
+/-! ## Assembly -/
+
+variable {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof}
+
+/-- A tree `verify` accepts makes admit derivable: each premise of § 4.3
+from the steps that check it. Step 2 and `P.rule ∈ proofRules` are not
+needed for this. -/
+theorem verify_admitDerivable (wf : Γ.WellFormed) (h : verify Γ S I P = .valid) :
+    AdmitDerivable Γ S := by
+  obtain ⟨-, -, -, hreq, hall, -⟩ := verify_eq_valid.1 h
+  exact {
+    notQuarantine := notQuarantine_of_steps hreq hall
+    workspaceValid := workspaceValid_of_steps hreq hall
+    baseFacts := fun _ hn => baseFact_of_steps hreq hall hn
+    labelInclusion := labelInclusion_of_steps hreq hall
+    recipientInclusion := recipientInclusion_of_steps hreq hall wf
+    bindingConditions := fun _ hb => condition_of_steps hreq hall hb }
+
+/-- Main theorem (A.7): whatever tree is presented, if `verify` accepts it, the
+intent's operation is derivable from registry and snapshot alone. -/
+theorem verify_sound (wf : Γ.WellFormed) (h : verify Γ S I P = .valid) :
+    Derivable Γ S I.operation := by
+  obtain ⟨hrefs, hrule, -⟩ := verify_eq_valid.1 h
+  obtain ⟨-, -, -, -, hop⟩ := referencesOk_iff.1 hrefs
+  rw [← hop, hrule]
+  exact verify_admitDerivable wf h
+
+/-- What an accepted tree says about itself holds: it names exactly these
+inputs, its rule is the intent's operation, it concludes `permit`, and the
+label it checked is B_W. -/
+theorem verify_valid_tree (h : verify Γ S I P = .valid) :
     P.registryRef = Γ.registryId ∧ P.snapshotRef = S.snapshotId ∧
-    P.intentRef = I.intentId ∧ AdmitDerivable Γ S := by
-  unfold verify at h
-  by_cases hr : referencesOk Γ S I P = true
-  case neg => simp [hr] at h
-  by_cases hrule : P.rule = "admit"
-  case neg => simp [hr, hrule] at h
-  by_cases hlab : sortStrings P.checkedLabel = S.workspaceBindings
-  case neg => simp [hr, hrule, hlab] at h
-  by_cases hreq : requiredSetOk S.workspaceBindings P.premises = true
-  case neg => simp [hr, hrule, hlab, hreq] at h
-  simp only [hr, hrule, hlab, hreq, Bool.not_true, bne_self_eq_false, Bool.false_eq_true,
-    ite_false] at h
-  have hfinal : P.premises.all (premiseOk Γ S) = true ∧ P.conclusion = "permit" := by
-    split at h
-    · next hc => simpa only [Bool.and_eq_true, beq_iff_eq] using hc
-    · cases h
-  obtain ⟨hall, hconcl⟩ := hfinal
-  simp only [referencesOk, Bool.and_eq_true, beq_iff_eq] at hr
-  obtain ⟨⟨⟨⟨hsnap, hreg⟩, hint⟩, _⟩, hop⟩ := hr
-  refine ⟨hop ▸ hrule, hrule, hconcl, hreg, hsnap, hint, ?_⟩
-  -- not_quarantine
-  obtain ⟨pq, _, _, hkq, _, hokq⟩ := fixed_slot (n := "not_quarantine") (k := "object_check")
-    hreq hall (by decide) rfl
-  have hq : quarantineOk S pq = true := by simpa [premiseOk, hkq] using hokq
-  simp only [quarantineOk, Bool.and_eq_true, beq_iff_eq] at hq
-  -- workspace_contract_valid
-  obtain ⟨pw, _, hnw, hkw, hfw, hokw⟩ := fixed_slot (n := "workspace_contract_valid") (k := "fact")
-    hreq hall (by decide) rfl
-  have hfactw := fact_of_fit hfw hkw
-  rw [hnw] at hfactw
-  have hw : factPremiseOk S pw = true := by simpa [premiseOk, hkw] using hokw
-  simp only [factPremiseOk, hfactw, beq_self_eq_true, ite_true, Bool.and_eq_true] at hw
-  -- label_inclusion
-  obtain ⟨pl, _, hnl, hkl, _, hokl⟩ := fixed_slot (n := "label_inclusion") (k := "computed")
-    hreq hall (by decide) rfl
-  have hl : labelInclusionOk S pl = true := by simpa [premiseOk, hkl, hnl] using hokl
-  simp only [labelInclusionOk, Bool.and_eq_true] at hl
-  -- recipient_inclusion
-  obtain ⟨pr, _, hnr, hkr, _, hokr⟩ := fixed_slot (n := "recipient_inclusion") (k := "computed")
-    hreq hall (by decide) rfl
-  have hrc : recipientInclusionOk Γ S pr = true := by simpa [premiseOk, hkr, hnr] using hokr
-  refine ⟨hq.1, hw.2, fun n hn => base_fact hreq hall hn,
-    fun l hlm => List.contains_iff_mem.1 (List.all_eq_true.1 hl.1.1.1 l hlm), ?_, ?_⟩
-  · unfold recipientInclusionOk at hrc
-    split at hrc
-    · cases hrc
-    · next env henv =>
-      simp only [Bool.and_eq_true] at hrc
-      refine ⟨env, henv, fun o ho => ?_⟩
-      have hin := List.all_eq_true.1 hrc.1.1.1 o (mem_sortStrings.2 ho)
-      exact allowedRecipients_sound Γ wf _ o (List.contains_iff_mem.1 hin)
-  · intro b hb
-    have hcb : b ∈ conditionBindings P.premises := by
-      simp only [requiredSetOk, Bool.and_eq_true, List.all_eq_true] at hreq
-      exact List.contains_iff_mem.1 (hreq.1.2 b hb)
-    simp only [conditionBindings, List.mem_filterMap] at hcb
-    obtain ⟨p, hp, hsel⟩ := hcb
-    have hkc : p.kind = "condition" := by
-      by_cases hne : p.kind = "condition"
-      · exact hne
-      · simp [hne] at hsel
-    have hbind : p.strField? "binding" = some b := by
-      have hsel' : p.name = "binding_condition" ∧ p.strField? "binding" = some b := by
-        simpa [hkc] using hsel
-      exact hsel'.2
-    have hc : conditionOk Γ S p = true := by
-      simpa [premiseOk, hkc] using List.all_eq_true.1 hall p hp
-    unfold conditionOk at hc
-    rw [hbind] at hc
-    dsimp only at hc
-    split at hc
-    · cases hc
-    · next j hj =>
-      split at hc
-      · cases hc
-      · next e he =>
-        simp only [Bool.and_eq_true, beq_iff_eq] at hc
-        exact ⟨j, e, hj, he, hc.1.2⟩
+    P.intentRef = I.intentId ∧ P.rule = I.operation ∧ P.conclusion = "permit" ∧
+    {b | b ∈ P.checkedLabel} = S.wBindings := by
+  obtain ⟨hrefs, -, hlab, -, -, hconcl⟩ := verify_eq_valid.1 h
+  obtain ⟨hsnap, hreg, hint, -, hop⟩ := referencesOk_iff.1 hrefs
+  refine ⟨hreg, hsnap, hint, hop, hconcl, ?_⟩
+  ext b
+  simp [← hlab, mem_sortStrings]
+
+/-! ## From CONTRACT.md § 4.3 to the Aufnahme rule of R.5.4 -/
 
 /-- The Verarbeitungssituation Aufnahme(x, W) of R.5.4, read from the snapshot.
-The base requires a known environment: unknown recipients are missing
-evidence, not ∅ (R.5.1). -/
+Basis_Γ(c) collects what § 4.3 checks besides the recipient test and the
+conditions: x is not in quarantine (R.5.4), Gültig_Γ(W), the base facts of
+§ 4.2, and a known environment (unknown recipients are missing evidence,
+not ∅, R.5.1). ρ_Γ(c) is that environment's observers. P_b(c) evaluates b's
+admit expression to `true`; a binding without one fails (CONTRACT.md § 2.1). -/
 def admitSituation (Γ : Registry) (S : Snapshot) : Situation String String where
   base := S.classification = "classified" ∧ S.workspaceValid = true ∧
     (∀ n ∈ admitBaseFacts, S.fact? n = some (.bool true)) ∧
     ∃ env, Γ.environment? S.environment = some env
-  observers o := ∃ env, Γ.environment? S.environment = some env ∧ o ∈ env
+  actualRecipients := {o | ∃ env, Γ.environment? S.environment = some env ∧ o ∈ env}
   condition b := ∃ j e, Γ.ruleExpr? b "admit" = some j ∧ Expr.ofJVal j = some e ∧
     eval S.fact? e = .true
 
-/-- The § 4.3 premises are the Aufnahme rule of R.5.4:
-λ(x) ⊆ B_W ∧ Erlaubt_Γ(Aufnahme(x, W), B_W). -/
-theorem admitDerivable_permitted {Γ : Registry} {S : Snapshot} (h : AdmitDerivable Γ S) :
-    Sub (· ∈ S.objectLabels) (· ∈ S.workspaceBindings) ∧
-    Permitted Γ.rules (admitSituation Γ S) (· ∈ S.workspaceBindings) := by
-  obtain ⟨hc, hv, hbase, hlab, ⟨env, henv, hrec⟩, hcond⟩ := h
-  refine ⟨hlab, ⟨hc, hv, hbase, env, henv⟩, fun o ⟨env', henv', ho⟩ => ?_, hcond⟩
-  rw [henv] at henv'
-  cases henv'
-  exact hrec o ho
+/-- CONTRACT.md § 4.3 and the Aufnahme rule of R.5.4 say the same: admit is
+derivable exactly when W may take in x. -/
+theorem admitDerivable_iff_mayAdmit :
+    AdmitDerivable Γ S ↔
+      MayAdmit Γ.rules (S.workspaceValid = true) S.xLabel S.wBindings (admitSituation Γ S) := by
+  constructor
+  · intro h
+    obtain ⟨env, henv, hrec⟩ := h.recipientInclusion
+    refine ⟨h.workspaceValid, h.labelInclusion,
+      ⟨h.notQuarantine, h.workspaceValid, h.baseFacts, env, henv⟩,
+      fun o ⟨env', henv', ho⟩ => ?_, h.bindingConditions⟩
+    rw [henv] at henv'
+    cases henv'
+    exact hrec ho
+  · rintro ⟨-, hlab, ⟨hc, hv, hbase, env, henv⟩, hrec, hcond⟩
+    exact ⟨hc, hv, hbase, hlab, ⟨env, henv, fun o ho => hrec ⟨env, henv, ho⟩⟩, hcond⟩
 
-/-- A.7 for `admit`: a tree `verify` accepts proves the Aufnahme rule. -/
-theorem verify_sound_rfc {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof}
-    (wf : Γ.WellFormed) (h : verify Γ S I P = .valid) :
-    Sub (· ∈ S.objectLabels) (· ∈ S.workspaceBindings) ∧
-    Permitted Γ.rules (admitSituation Γ S) (· ∈ S.workspaceBindings) :=
-  admitDerivable_permitted (verify_sound wf h).2.2.2.2.2.2
+/-- A.7 for `admit`, through the checker: whatever tree is presented for an
+Aufnahme, if `verify` accepts it, W may take in x (R.5.4). -/
+theorem verify_sound_rfc (wf : Γ.WellFormed) (hop : I.operation = "admit")
+    (h : verify Γ S I P = .valid) :
+    MayAdmit Γ.rules (S.workspaceValid = true) S.xLabel S.wBindings (admitSituation Γ S) := by
+  have hd := verify_sound wf h
+  rw [hop] at hd
+  exact admitDerivable_iff_mayAdmit.1 hd
 
 end KomkiSpec

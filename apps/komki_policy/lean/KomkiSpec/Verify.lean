@@ -151,7 +151,9 @@ inductive Outcome where
   | outOfScope
   deriving DecidableEq, Repr
 
-/-- `verify` for one tree; step 9 is the conjunction itself plus `conclusion = permit`. -/
+/-- `Verify.check/4` for one tree: `valid` iff steps 1–9 pass; trees of other
+rules are `outOfScope` after step 1. Step 2 is the `checkedLabel` test
+(L = B_W for `admit`), step 9 the final `conclusion` test. -/
 def verify (Γ : Registry) (S : Snapshot) (I : Intent) (P : Proof) : Outcome :=
   if !referencesOk Γ S I P then .invalid
   else if P.rule != "admit" then .outOfScope

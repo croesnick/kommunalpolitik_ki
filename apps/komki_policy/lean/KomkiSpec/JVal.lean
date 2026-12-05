@@ -32,7 +32,8 @@ def JVal.get? : JVal → String → Option JVal
 /-- A list of strings as the JSON array Elixir compares against. -/
 def strs (xs : List String) : JVal := .arr (xs.map .str)
 
-/-- `Enum.sort/1` on strings: bytewise, which is code-point order. -/
+/-- `Enum.sort/1` on strings: bytewise, which is code-point order, Lean's `<` on
+`String`. `mergeSort` takes `≤` as a `Bool`; `!decide (b < a)` is `a ≤ b`. -/
 def sortStrings (xs : List String) : List String :=
   xs.mergeSort fun a b => !decide (b < a)
 

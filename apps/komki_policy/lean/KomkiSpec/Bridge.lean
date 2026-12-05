@@ -15,6 +15,8 @@ namespace KomkiSpec
 
 open Lean (Json)
 
+/-- `partial`: Lean cannot prove termination through `Array.toList`; no theorem
+unfolds this function. -/
 partial def JVal.ofJson : Json → JVal
   | .null => .null
   | .bool b => .bool b
@@ -23,6 +25,7 @@ partial def JVal.ofJson : Json → JVal
   | .arr xs => .arr (xs.toList.map JVal.ofJson)
   | .obj kvs => .obj (kvs.toList.map fun (k, v) => (k, JVal.ofJson v))
 
+/-- `abbrev`, so `do` sees through the name to `Except`'s `Monad` instance. -/
 abbrev Decode := Except String
 
 def field (j : JVal) (k : String) : Decode JVal :=

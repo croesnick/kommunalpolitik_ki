@@ -42,6 +42,8 @@ def Expr.fields : Expr → List String
   | .eq f _ | .member f _ | .subset f _ | .atMost f _ => [f]
   | .all cs | .any cs => (cs.map Expr.fields).flatten
 
+/-- The three verdicts of CONTRACT.md § 3, Elixir's `true | false | :unknown`.
+`.true` is `Verdict.true`, not `Bool`'s `true`. -/
 inductive Verdict where
   | true
   | false
@@ -75,8 +77,9 @@ def onFact (facts : Facts) (field : String) (k : JVal → Verdict) : Verdict :=
   | none => .unknown
   | some v => k v
 
-/-- Facts of the wrong type are `false` here. Elixir never sees them,
-because `Context.validate_snapshot/2` type-checks every fact. -/
+/-- Evaluation of a condition (CONTRACT.md § 3); a missing fact gives `unknown`.
+A fact of the wrong type gives `false`; Elixir never sees one, because
+`Context.validate_snapshot/2` type-checks every fact. -/
 def eval (facts : Facts) : Expr → Verdict
   | .tt => .true
   | .ff => .false
@@ -91,113 +94,82 @@ def eval (facts : Facts) : Expr → Verdict
   | .all cs => allVerdict (cs.map (eval facts))
   | .any cs => anyVerdict (cs.map (eval facts))
 
-/-- Information order: `unknown` may become anything, a known verdict stays. -/
+/-- Information order: `v ⊑ w` when `w` knows at least what `v` knows.
+`unknown` may become anything, a known verdict stays. -/
 def Refines (v w : Verdict) : Prop := v = .unknown ∨ v = w
 
-/-- `g` extends `f`: every fact present in `f` is in `g` with the same value. -/
+@[inherit_doc] scoped infix:50 " ⊑ " => Refines
+
+/-- Information order on facts: `f ⊑ g` when `g` has every fact of `f`, with
+the same value, and possibly more. -/
 def Extends (f g : Facts) : Prop := ∀ k v, f k = some v → g k = some v
 
-theorem onFact_mono {f g : Facts} (h : Extends f g) (field : String) (k : JVal → Verdict) :
-    Refines (onFact f field k) (onFact g field k) := by
+@[inherit_doc] scoped infix:50 " ⊑ " => Extends
+
+theorem onFact_mono {f g : Facts} (h : f ⊑ g) (field : String) (k : JVal → Verdict) :
+    onFact f field k ⊑ onFact g field k := by
   unfold onFact
   cases hf : f field with
   | none => exact Or.inl rfl
   | some v => rw [h field v hf]; exact Or.inr rfl
 
-theorem allVerdict_mono {α : Type} (cs : List α) (p q : α → Verdict)
-    (h : ∀ c ∈ cs, Refines (p c) (q c)) :
-    Refines (allVerdict (cs.map p)) (allVerdict (cs.map q)) := by
-  unfold allVerdict
-  by_cases hnil : cs = []
-  · subst hnil; exact Or.inr rfl
-  have hnp : cs.map p ≠ [] := by simpa using hnil
-  have hnq : cs.map q ≠ [] := by simpa using hnil
-  by_cases hf : Verdict.false ∈ cs.map p
-  · have hf' : Verdict.false ∈ cs.map q := by
-      obtain ⟨c, hc, hpc⟩ := List.mem_map.1 hf
-      rcases h c hc with hu | he
-      · rw [hpc] at hu; cases hu
-      · exact List.mem_map.2 ⟨c, hc, by rw [← he, hpc]⟩
-    simp only [hnp, hnq, hf, hf', ite_false, ite_true]
-    exact Or.inr rfl
-  by_cases hu : Verdict.unknown ∈ cs.map p
-  · simp only [hnp, hf, hu, ite_false, ite_true]
-    exact Or.inl rfl
-  have hq : ∀ c ∈ cs, q c = .true := by
-    intro c hc
-    have hpc : p c = .true := by
-      cases hp : p c with
-      | true => rfl
-      | false => exact absurd (List.mem_map.2 ⟨c, hc, hp⟩) hf
-      | unknown => exact absurd (List.mem_map.2 ⟨c, hc, hp⟩) hu
-    rcases h c hc with hu' | he
-    · rw [hpc] at hu'; cases hu'
-    · rw [← he, hpc]
-  have hf' : Verdict.false ∉ cs.map q := fun hm => by
-    obtain ⟨c, hc, hqc⟩ := List.mem_map.1 hm
-    rw [hq c hc] at hqc; cases hqc
-  have hu' : Verdict.unknown ∉ cs.map q := fun hm => by
-    obtain ⟨c, hc, hqc⟩ := List.mem_map.1 hm
-    rw [hq c hc] at hqc; cases hqc
-  simp only [hnp, hnq, hf, hu, hf', hu', ite_false]
-  exact Or.inr rfl
+section Connectives
 
-theorem anyVerdict_mono {α : Type} (cs : List α) (p q : α → Verdict)
-    (h : ∀ c ∈ cs, Refines (p c) (q c)) :
-    Refines (anyVerdict (cs.map p)) (anyVerdict (cs.map q)) := by
-  unfold anyVerdict
-  by_cases hnil : cs = []
-  · subst hnil; exact Or.inr rfl
-  have hnp : cs.map p ≠ [] := by simpa using hnil
-  have hnq : cs.map q ≠ [] := by simpa using hnil
-  by_cases ht : Verdict.true ∈ cs.map p
-  · have ht' : Verdict.true ∈ cs.map q := by
-      obtain ⟨c, hc, hpc⟩ := List.mem_map.1 ht
-      rcases h c hc with hu | he
-      · rw [hpc] at hu; cases hu
-      · exact List.mem_map.2 ⟨c, hc, by rw [← he, hpc]⟩
-    simp only [hnp, hnq, ht, ht', ite_false, ite_true]
-    exact Or.inr rfl
+variable {α : Type} {cs : List α} {p q : α → Verdict}
+
+/-- Where `p` knows every child, `q` agrees with it. -/
+theorem map_eq_of_known (h : ∀ c ∈ cs, p c ⊑ q c) (hk : Verdict.unknown ∉ cs.map p) :
+    cs.map p = cs.map q :=
+  List.map_congr_left fun c hc =>
+    (h c hc).resolve_left fun hu => hk (List.mem_map.2 ⟨c, hc, hu⟩)
+
+/-- A known child verdict of `p` is also a child verdict of `q`. -/
+theorem mem_map_of_known {v : Verdict} (hv : v ≠ .unknown) (h : ∀ c ∈ cs, p c ⊑ q c)
+    (hm : v ∈ cs.map p) : v ∈ cs.map q := by
+  obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hm
+  exact List.mem_map.2 ⟨c, hc, ((h c hc).resolve_left hv).symm⟩
+
+/-- `all` respects the information order. With every child known, both sides
+see the same children. Otherwise the left side is `unknown`, unless a known
+`false` decides both sides. -/
+theorem allVerdict_mono (h : ∀ c ∈ cs, p c ⊑ q c) :
+    allVerdict (cs.map p) ⊑ allVerdict (cs.map q) := by
   by_cases hu : Verdict.unknown ∈ cs.map p
-  · simp only [hnp, ht, hu, ite_false, ite_true]
-    exact Or.inl rfl
-  have hq : ∀ c ∈ cs, q c = .false := by
-    intro c hc
-    have hpc : p c = .false := by
-      cases hp : p c with
-      | false => rfl
-      | true => exact absurd (List.mem_map.2 ⟨c, hc, hp⟩) ht
-      | unknown => exact absurd (List.mem_map.2 ⟨c, hc, hp⟩) hu
-    rcases h c hc with hu' | he
-    · rw [hpc] at hu'; cases hu'
-    · rw [← he, hpc]
-  have ht' : Verdict.true ∉ cs.map q := fun hm => by
-    obtain ⟨c, hc, hqc⟩ := List.mem_map.1 hm
-    rw [hq c hc] at hqc; cases hqc
-  have hu' : Verdict.unknown ∉ cs.map q := fun hm => by
-    obtain ⟨c, hc, hqc⟩ := List.mem_map.1 hm
-    rw [hq c hc] at hqc; cases hqc
-  simp only [hnp, hnq, ht, hu, ht', hu', ite_false]
-  exact Or.inr rfl
+  · by_cases hf : Verdict.false ∈ cs.map p
+    · have hf' := mem_map_of_known (by decide) h hf
+      right
+      simp [allVerdict, hf, hf', List.ne_nil_of_mem hf, List.ne_nil_of_mem hf']
+    · left
+      simp [allVerdict, hf, hu, List.ne_nil_of_mem hu]
+  · right
+    rw [map_eq_of_known h hu]
+
+/-- `any` respects the information order, as `all` does, with a known `true`
+deciding both sides. -/
+theorem anyVerdict_mono (h : ∀ c ∈ cs, p c ⊑ q c) :
+    anyVerdict (cs.map p) ⊑ anyVerdict (cs.map q) := by
+  by_cases hu : Verdict.unknown ∈ cs.map p
+  · by_cases ht : Verdict.true ∈ cs.map p
+    · have ht' := mem_map_of_known (by decide) h ht
+      right
+      simp [anyVerdict, ht, ht', List.ne_nil_of_mem ht, List.ne_nil_of_mem ht']
+    · left
+      simp [anyVerdict, ht, hu, List.ne_nil_of_mem hu]
+  · right
+    rw [map_eq_of_known h hu]
+
+end Connectives
 
 /-- More facts never flip a known verdict (R.5.2: a missing fact is not true). -/
-theorem eval_mono {f g : Facts} (h : Extends f g) : ∀ e, Refines (eval f e) (eval g e)
-  | .tt => by simp only [eval]; exact Or.inr rfl
-  | .ff => by simp only [eval]; exact Or.inr rfl
-  | .eq _ _ => by simp only [eval]; exact onFact_mono h _ _
-  | .member _ _ => by simp only [eval]; exact onFact_mono h _ _
-  | .subset _ _ => by simp only [eval]; exact onFact_mono h _ _
-  | .atMost _ _ => by simp only [eval]; exact onFact_mono h _ _
-  | .all cs => by
-      simp only [eval]
-      exact allVerdict_mono cs _ _ fun c _ => eval_mono h c
-  | .any cs => by
-      simp only [eval]
-      exact anyVerdict_mono cs _ _ fun c _ => eval_mono h c
+theorem eval_mono {f g : Facts} (h : f ⊑ g) : ∀ e, eval f e ⊑ eval g e
+  | .tt | .ff => by simp only [eval]; exact Or.inr rfl
+  | .eq .. | .member .. | .subset .. | .atMost .. => by simp only [eval]; exact onFact_mono h _ _
+  | .all cs => by simp only [eval]; exact allVerdict_mono fun c _ => eval_mono h c
+  | .any cs => by simp only [eval]; exact anyVerdict_mono fun c _ => eval_mono h c
 
 /-- A `true` condition stays `true` under every extension of the facts: no
 permit rests on a fact that was missing. -/
-theorem eval_true_stable {f g : Facts} (h : Extends f g) {e : Expr}
+theorem eval_true_stable {f g : Facts} (h : f ⊑ g) {e : Expr}
     (ht : eval f e = .true) : eval g e = .true := by
   rcases eval_mono h e with hu | he
   · rw [ht] at hu; cases hu
