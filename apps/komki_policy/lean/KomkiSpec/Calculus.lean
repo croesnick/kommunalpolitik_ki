@@ -24,8 +24,9 @@ namespace KomkiSpec
 open Set
 
 /-- The parts of a fixed Regelstand Γ that R.5.1 needs: the observer space 𝒪
-and each binding's Empfängerkreis R_b. `B` plays the bindings ℬ; 𝒪 is a subset
-of `O`, so a recipient outside 𝒪 is never admitted. -/
+and each binding's Empfängerkreis R_b. `B` plays the bindings ℬ; 𝒪 is a set in
+the larger type `O`. `recipients` stays inside 𝒪, so Erlaubt fails for any
+situation with a recipient outside 𝒪. -/
 structure Rules (B O : Type*) where
   observers : Set O
   readers : B → Set O
@@ -177,8 +178,8 @@ theorem MayAdmit.visible {validW : Prop} {lx bw : Set B} {c : Situation B O} {o 
     (h : MayAdmit Γ validW lx bw c) (hv : bw ∈ visible Γ o) : lx ∈ visible Γ o :=
   isLowerSet_visible Γ o h.label hv
 
-/-- For o ∈ 𝒪, V_o is the power set of the bindings that admit o: o may see
-exactly the labels made of bindings whose Empfängerkreis contains o. -/
+/-- For o ∈ 𝒪, V_o is the power set of {b | o ∈ R_b}: o may see exactly the
+labels made of bindings whose Empfängerkreis contains o. -/
 theorem visible_eq_powerset (Γ : Rules B O) {o : O} (ho : o ∈ Γ.observers) :
     visible Γ o = 𝒫 {b | o ∈ Γ.readers b} := by
   ext L; simp [ho, subset_def]

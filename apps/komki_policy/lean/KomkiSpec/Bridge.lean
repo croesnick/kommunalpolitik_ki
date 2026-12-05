@@ -16,7 +16,9 @@ namespace KomkiSpec
 open Lean (Json)
 
 /-- `partial`: Lean cannot prove termination through `Array.toList`; no theorem
-unfolds this function. -/
+unfolds this function. A number is `int` when Lean's parser leaves exponent 0.
+The parser folds a written exponent into the mantissa, so `1e2` becomes
+`int 100` where Elixir reads the float `100.0` (#706). -/
 partial def JVal.ofJson : Json → JVal
   | .null => .null
   | .bool b => .bool b

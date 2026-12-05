@@ -3,8 +3,9 @@ import KomkiSpec.Soundness
 /-!
 # Examples: a tree `verify` accepts, and the audit's trees it rejects
 
-Every main theorem reads "if `verify` says `valid`, then …". A model that never
-says `valid` would satisfy all of them, so this file shows a tree it accepts.
+Every theorem about `verify` reads "if `verify` says `valid`, then …". A model
+that never says `valid` would satisfy all of them, so this file shows a tree it
+accepts.
 Against the same world it replays the forged trees of the audit (#477, #479,
 #480), built as in `lean_spec_test.exs`. `#guard` evaluates while `lake build`
 runs, and a failing guard fails the build. The last theorem shows that
@@ -41,7 +42,8 @@ def S₁ : Snapshot where
 
 def I₁ : Intent := { intentId := "i", operation := "admit" }
 
-/-- The tree `derive` builds for Γ₁, S₁ and I₁. -/
+/-- A tree for Γ₁, S₁ and I₁ with the premises `derive` writes; fields the
+model does not read are left out. -/
 def P₁ : Proof where
   rule := "admit"
   conclusion := "permit"
@@ -61,7 +63,7 @@ def P₁ : Proof where
 
 #guard verify Γ₁ S₁ I₁ P₁ == .valid
 
-/-- S₁ without the right to the operation. -/
+/-- S₁, with the right to the operation `false`. -/
 def S₂ : Snapshot :=
   { S₁ with facts := S₁.facts.map fun (n, v) =>
       if n == "has_operation_right" then (n, .bool false) else (n, v) }
@@ -72,7 +74,7 @@ def S₂ : Snapshot :=
       { p with fields := [("binding", .str "b"), ("expression", .null), ("fact_refs", strs [])] })
   == .invalid
 
--- #479: the right to the operation is missing; its slot checks another, true fact.
+-- #479: the right to the operation is `false`; its slot checks another, true fact.
 #guard verify Γ₁ S₂ I₁
     (withPremise P₁ "has_operation_right" fun p =>
       { p with fields := [("fact", .str "has_object_access_right")] })

@@ -13,9 +13,11 @@ to exactly this statement for the Elixir `verify`.
 The proof follows the steps of CONTRACT.md § 5 in three layers:
 
 1. `verify_eq_valid` splits a `valid` verdict into the steps.
-2. One lemma per step turns its check into the proposition it establishes
-   about registry and snapshot (`*_of_*Ok`).
-3. One lemma per premise of § 4.3 names the steps it rests on (`*_of_steps`).
+2. Lemmas per step turn its check into the proposition it establishes
+   about registry and snapshot: `*_iff` and `*_of_fitsSlot` for steps 1 and 3,
+   `*_of_*Ok` for steps 4–8.
+3. One lemma per premise of § 4.3 names the steps it rests on (`*_of_steps`);
+   the four base facts share `baseFact_of_steps`.
 
 `verify_admitDerivable` only assembles the layer-3 facts.
 
@@ -54,9 +56,9 @@ expression, and it evaluates to `true` on the snapshot. -/
 def AdmitCondition (Γ : Registry) (S : Snapshot) (b : String) : Prop :=
   ∃ j e, Γ.ruleExpr? b "admit" = some j ∧ Expr.ofJVal j = some e ∧ eval S.fact? e = .true
 
-/-- Admit is derivable (CONTRACT.md § 4.3), stated without `verify`: every
-premise is recomputed from registry and snapshot, nothing from the tree.
-One field per premise of § 4.3. -/
+/-- Admit is derivable (CONTRACT.md § 4.3), stated without `verify` and without
+a tree: every field speaks about registry and snapshot only. One field per
+premise of § 4.3; the four base facts share `baseFacts`. -/
 structure AdmitDerivable (Γ : Registry) (S : Snapshot) : Prop where
   /-- § 4.3.1 `not_quarantine`, as step 5 checks it: `classified`, the only
   value besides `quarantine` that § 2.2 allows. -/
@@ -346,7 +348,9 @@ theorem admitDerivable_iff_mayAdmit :
     exact ⟨hc, hv, hbase, hlab, ⟨env, henv, fun o ho => hrec ⟨env, henv, ho⟩⟩, hcond⟩
 
 /-- A.7 for `admit`, through the checker: whatever tree is presented for an
-Aufnahme, if `verify` accepts it, W may take in x (R.5.4). -/
+Aufnahme, if `verify` accepts it, W may take in x (R.5.4). While only `admit` is
+modelled, `h` already implies `hop`; `hop` stays so that the statement still
+holds once `emit`, `store` and `transfer` trees can be `valid`. -/
 theorem verify_sound_rfc (wf : Γ.WellFormed) (hop : I.operation = "admit")
     (h : verify Γ S I P = .valid) :
     MayAdmit Γ.rules (S.workspaceValid = true) S.xLabel S.wBindings (admitSituation Γ S) := by
