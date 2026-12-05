@@ -772,11 +772,12 @@ defmodule KomkiPolicy.Verify do
   end
 
   defp expression_check(premise, registry_expr, binding) do
-    # § 5 Schritt 8: fehlt der Registry-Eintrag, feuert der Befund immer —
-    # auch fuer eine behauptete null-Expression, deren nil == nil-Vergleich
-    # die fehlende Regel sonst kaschierte (#477). Die Eingabevalidierung
-    # lehnt null zusaetzlich ab; das hier ist die Tiefenabwehr.
-    if is_nil(registry_expr) or premise["expression"] != registry_expr,
+    # CONTRACT § 5 step 8: without a registry entry the finding always fires,
+    # also for a claimed null expression, whose nil == nil comparison would
+    # otherwise hide the missing rule (#477). Input validation rejects null
+    # as well; this is defence in depth. Strict (!==), because the contract
+    # asks for structural equality: 3.0 is not 3 (#626).
+    if is_nil(registry_expr) or premise["expression"] !== registry_expr,
       do: reason("expression_mismatch", binding, nil),
       else: nil
   end
