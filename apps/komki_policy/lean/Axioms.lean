@@ -11,6 +11,7 @@ fails on any `sorry`, since every warning is an error.
 open KomkiSpec
 
 #print axioms verify_sound
+#print axioms verify_admitDerivable
 #print axioms Examples.verify_sound_needs_wellFormed
 #print axioms verify_valid_tree
 #print axioms verify_sound_rfc

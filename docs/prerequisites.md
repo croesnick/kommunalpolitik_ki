@@ -660,7 +660,7 @@ Lean-Version. Vor dem ersten `lake build` die vorgebauten Mathlib-Dateien
 holen, sonst baut Lake Mathlib aus den Quellen:
 
 ```bash
-lake exe cache get   # klont die Pakete (rund 300 MB) und holt rund 450 MB von cache.mathlib.org nach ~/.cache/mathlib
+lake exe cache get   # klont die Pakete und holt rund 450 MB von cache.mathlib.org nach ~/.cache/mathlib
 lake build
 ```
 

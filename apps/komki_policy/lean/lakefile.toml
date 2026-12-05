@@ -3,7 +3,7 @@ name = "komki_spec"
 version = "0.1.0"
 defaultTargets = ["KomkiSpec", "komki-spec"]
 
-# Every warning fails the build; a `sorry` is a warning.
+# Every warning of the Lean compiler fails the build; a `sorry` is one.
 [leanOptions]
 warningAsError = true
 

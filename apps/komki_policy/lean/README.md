@@ -85,7 +85,7 @@ Lean ist eine funktionale Programmiersprache und zugleich ein Beweisassistent. W
 
 Den Kalkül aus RFC 0003 (R.5: Labels, Empfängerkreise und wann eine Verarbeitung erlaubt ist) schreiben wir mit Mathlib, der Mathematik-Bibliothek von Lean. Mathlib liefert Mengen mit ⊆, ∩ und ⋂ und Begriffe wie „antiton“ (eine Abbildung, die Inklusionen umkehrt) oder „nach unten abgeschlossen“ (eine Menge von Labels, die mit jedem Label auch dessen Teilmengen enthält). So lesen sich Definitionen und Sätze wie die Formeln im RFC. Das Programm `komki-spec`, das der Differenztest aufruft, importiert Mathlib nicht.
 
-Zwei Wege, einen Satz ohne Beweis durchzubringen, schließen wir aus. Das Schlüsselwort `sorry` steht anstelle eines Beweises, ähnlich einem TODO. Lean nimmt den Satz dann hin und warnt nur. Unser Build behandelt jede Warnung als Fehler, lokal wie in der CI. Ein `sorry` lässt ihn also scheitern. Mit `axiom` lässt sich eine beliebige Aussage als wahr annehmen, und der Build warnt dabei nicht. Dagegen prüft `check-axioms.sh`, dass die Hauptsätze, also die Sätze, die unter [Was bewiesen ist](#was-bewiesen-ist) genannt sind, nur auf Leans Standardaxiomen beruhen. Was das genau abdeckt, steht unter [CI](#ci).
+Zwei Wege, einen Satz ohne Beweis durchzubringen, schließen wir aus. Das Schlüsselwort `sorry` steht anstelle eines Beweises, ähnlich einem TODO. Lean nimmt den Satz dann hin und warnt nur. Unser Build behandelt jede Warnung des Lean-Compilers als Fehler, lokal wie in der CI. Ein `sorry` lässt ihn also scheitern. Mit `axiom` lässt sich eine beliebige Aussage als wahr annehmen, und der Build warnt dabei nicht. Dagegen prüft `check-axioms.sh`, dass die Hauptsätze, also die Sätze, die unter [Was bewiesen ist](#was-bewiesen-ist) genannt sind, nur auf Leans Standardaxiomen beruhen. Was das genau abdeckt, steht unter [CI](#ci).
 
 ## Was modelliert ist
 
@@ -119,7 +119,7 @@ Sätze und Kommentare verwenden die Schreibweise aus [RFC 0003](../../../docs/rf
 | ρ_Γ(c) | die Beobachter einer Verarbeitung c, also wer sie mitbekommen kann. Bei `admit` sind das die Beobachter der [Umgebung](../../../GLOSSARY.md#betreiber--und-laufzeitumgebung), in der der Raum läuft, etwa Betreiber, Logs und Backups |
 | Erlaubt_Γ(c, L) | die Verarbeitung c ist unter allen Bindungen in L erlaubt: Die Basis stimmt (bei `admit`: Objekt nicht in [Quarantäne](../../../GLOSSARY.md#quarantäne), Raum gültig, die [Basisfakten](../CONTRACT.md#42-basisfakten-durch-den-vertrag-festgelegt) wie das Recht zur Operation wahr, Umgebung bekannt), ρ_Γ(c) ⊆ R_Γ(L), und die Bedingung P_b(c) jeder Bindung b ist erfüllt (R.5.2) |
 | Gültig_Γ(W) | der Vertrag des Arbeitsraums W ist gültig |
-| Γ;S ⊢ a | die Operation a ist aus dem Regelstand Γ und dem Snapshot S ableitbar (A.7) |
+| Γ;S ⊢ a | die Operation a ist aus dem Regelstand Γ und dem Snapshot S ableitbar (A.7, dort mit einer beschriebenen Wirkung e, die das Modell nicht abbildet) |
 | v ⊑ w | Informationsordnung: w weiß mindestens so viel wie v. Bei Ergebnissen von Bedingungen kann „unbekannt“ zu wahr oder falsch werden, ein bekanntes Ergebnis bleibt. Bei Fakten hat w jeden Fakt von v mit demselben Wert und womöglich weitere |
 
 ## Was bewiesen ist
@@ -128,7 +128,7 @@ Die ersten drei Sätze betreffen `verify`, gemeint ist hier das Modell in `Komki
 
 ### Was `verify` annimmt, ist ableitbar (`verify_sound`)
 
-Liefert `verify` für einen Baum `valid`, dann ist die Operation des Intents allein aus Registry und Snapshot ableitbar. Was der Baum behauptet, spielt dafür keine Rolle. RFC 0003 schreibt dafür Γ;S ⊢ a (A.7), im Modell heißt es `Derivable`. Bisher kennt `Derivable` nur `admit`. Ableitbar heißt dort: Alle Prämissen aus CONTRACT.md § 4.3 sind erfüllt. Jede andere Operation ist im Modell nicht ableitbar. Für sie sagt der Satz also, dass `verify` keinen Baum annimmt.
+Liefert `verify` für einen Baum `valid`, dann ist die Operation des Intents allein aus Registry und Snapshot ableitbar. Was der Baum behauptet, spielt dafür keine Rolle. RFC 0003 schreibt dafür Γ;S ⊢ a (A.7), im Modell heißt es `Derivable`. Die Wirkung e, die A.7 dazuschreibt, bildet das Modell nicht ab. Bei `admit` ist sie die Aufnahme selbst. Bisher kennt `Derivable` nur `admit`. Ableitbar heißt dort: Alle Prämissen aus CONTRACT.md § 4.3 sind erfüllt. Jede andere Operation ist im Modell nicht ableitbar. Für sie sagt der Satz also, dass `verify` keinen Baum annimmt.
 
 Der Beweis folgt den Schritten von `verify` aus CONTRACT.md § 5. Für jede Prämisse aus § 4.3 zeigt ein Hilfssatz, aus welchen Schritten sie folgt, etwa „§ 4.3.8, aus den Schritten 3 und 7“. Die vier Basisfakten (§ 4.3.3–6) teilen sich einen Hilfssatz. `verify_admitDerivable` setzt die Hilfssätze nur noch zusammen. `verify_sound` ergänzt aus Schritt 1, dass die Regel des Baums die Operation des Intents ist.
 
