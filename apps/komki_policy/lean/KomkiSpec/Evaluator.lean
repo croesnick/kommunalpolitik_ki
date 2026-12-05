@@ -105,6 +105,7 @@ the same value, and possibly more. -/
 def Extends (f g : Facts) : Prop := ∀ k v, f k = some v → g k = some v
 
 @[inherit_doc] scoped infix:50 " ⊑ " => Extends
+-- `⊑` stands for both orders; Lean picks by type, so its operands need known types.
 
 theorem onFact_mono {f g : Facts} (h : f ⊑ g) (field : String) (k : JVal → Verdict) :
     onFact f field k ⊑ onFact g field k := by

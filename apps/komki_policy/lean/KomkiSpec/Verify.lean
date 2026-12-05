@@ -133,7 +133,9 @@ def conditionOk (Γ : Registry) (S : Snapshot) (p : Premise) : Bool :=
         eval S.fact? e == .true && p.value
 
 /-- Steps 4–8 for one premise, dispatched by kind as in `predicate_reasons/3`.
-`label_preservation` never holds for `admit`; step 3 already rejects it. -/
+As there, `label_assignment` (checked only in `emit` trees) passes and
+`label_preservation` (only `store`, `transfer`) fails; in an `admit` tree
+step 3 rejects both first. -/
 def premiseOk (Γ : Registry) (S : Snapshot) (p : Premise) : Bool :=
   if p.kind == "fact" then factPremiseOk S p
   else if p.kind == "object_check" then quarantineOk S p

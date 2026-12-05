@@ -2,7 +2,8 @@ defmodule KomkiPolicy.LeanSpecTest do
   @moduledoc false
 
   # Differential test of `Verify.check/4` against the proven Lean verifier
-  # (#625, lean/README.md). Needs the binary from `cd lean && lake build`;
+  # (#625, lean/README.md). Needs the binary from
+  # `cd lean && lake exe cache get && lake build`;
   # excluded by default, run with `mix test --only lean_spec`.
   #
   # Only cases inside the validated domain are compared: Elixir has to
@@ -202,7 +203,10 @@ defmodule KomkiPolicy.LeanSpecTest do
 
     if File.exists?(path),
       do: path,
-      else: flunk("komki-spec fehlt unter #{path}: erst `cd lean && lake build` (lean/README.md)")
+      else:
+        flunk(
+          "komki-spec fehlt unter #{path}: erst `cd lean && lake exe cache get && lake build` (lean/README.md)"
+        )
   end
 
   defp env_int(name, default) do

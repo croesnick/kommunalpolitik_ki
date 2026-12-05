@@ -30,6 +30,7 @@ structure Snapshot where
   workspaceBindings : List String
   workspaceValid : Bool
   environment : String
+  /-- `classified` or `quarantine` (CONTRACT.md § 2.2). -/
   classification : String
   /-- λ(x): sorted, unique, registered. -/
   objectLabels : List String

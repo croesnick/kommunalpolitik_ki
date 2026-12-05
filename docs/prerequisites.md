@@ -632,10 +632,11 @@ Apache-2.0, elan unter Apache-2.0 und MIT. Die Toolchain belegt rund 2,8 GB.
 Die Beweise bauen auf Mathlib auf, der Mathematik-Bibliothek von Lean
 (Tag `v4.35.0` passend zur Toolchain, gepinnt in
 `apps/komki_policy/lean/lake-manifest.json`). Mathlib bringt acht weitere
-Lean-Pakete mit. Alle stehen unter Apache-2.0, nur `Cli` unter MIT (geprüft
-am 2026-12-05 an den `LICENSE`-Dateien der Pakete). Lake legt sie samt
-vorgebauter Dateien unter `apps/komki_policy/lean/.lake/packages` ab, rund
-7,2 GB je Checkout. Das Programm `komki-spec` importiert Mathlib nicht.
+Lean-Pakete mit. Mathlib und sieben dieser Pakete stehen unter Apache-2.0,
+das Paket `Cli` unter MIT (geprüft am 2026-12-05 an den `LICENSE`-Dateien
+der Pakete). Lake legt Mathlib und die acht Pakete samt vorgebauter Dateien
+unter `apps/komki_policy/lean/.lake/packages` ab, rund 7,2 GB je Checkout,
+davon 6,8 GB Mathlib. Das Programm `komki-spec` importiert Mathlib nicht.
 
 **Install** (macOS mit Apple Silicon; dieselbe elan-Version wie die CI, mit
 Prüfsumme, nach `~/.cache/elan`, ohne Änderung an Shell-Profilen):
@@ -659,7 +660,7 @@ Lean-Version. Vor dem ersten `lake build` die vorgebauten Mathlib-Dateien
 holen, sonst baut Lake Mathlib aus den Quellen:
 
 ```bash
-lake exe cache get   # rund 450 MB von cache.mathlib.org, landet in ~/.cache/mathlib
+lake exe cache get   # klont die Pakete (rund 300 MB) und holt rund 450 MB von cache.mathlib.org nach ~/.cache/mathlib
 lake build
 ```
 

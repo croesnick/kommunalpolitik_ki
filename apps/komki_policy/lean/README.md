@@ -77,15 +77,15 @@ Von Hand lässt sich `verify` über die Kommandozeile `komki-policy verify` aufr
 
 Eine Begründung kann falsch sein, weil `derive` einen Fehler hat oder weil jemand einen Baum eigens baut, um `verify` zu täuschen. Deshalb ist `verify` unabhängig von `derive` gebaut: „Der Prüfer ruft `derive` niemals auf und glaubt kein `permit`“ (CONTRACT.md § 5). Das erinnert an redundante Rechner im Flugzeug, unterscheidet sich aber in einem Punkt: `verify` sucht keine Entscheidung, sondern prüft eine vorgelegte. Es rechnet die Prämissen nach, die der Baum nennt, Schritt für Schritt, so wie man in einer Klassenarbeit den Rechenweg nachprüft, statt die Aufgabe neu zu lösen. Was bei `deny` oder `indeterminate` fehlt und welcher Remedy-Plan passt, muss `verify` nicht ermitteln. Lean arbeitet nach demselben Prinzip: Ein kleiner Kernel prüft jeden Beweis (siehe [Was Lean ist](#was-lean-ist)).
 
-Unabhängigkeit allein genügt aber nicht. Der Audit hat `verify` mit eigens gebauten Bäumen getäuscht. In einem davon verwies die Prämisse `has_operation_right` auf den Fakt `has_object_access_right`, der wahr war. Dass das Recht zur Operation fehlte, fiel `verify` damals nicht auf (#479). `verify` darf also auch nichts annehmen, was nicht aus den Regeln folgt. Das beweisen wir für unser Lean-Modell von `verify`. Es verwirft auch den Baum aus #479.
+Unabhängigkeit allein genügt aber nicht. Der Audit hat `verify` mit eigens gebauten Bäumen getäuscht. In einem davon verwies die Prämisse `has_operation_right` auf den Fakt `has_object_access_right`, der wahr war. Dass das Recht zur Operation fehlte, fiel `verify` damals nicht auf (#479). `verify` darf also auch nichts annehmen, was nicht aus den Regeln folgt. Das beweisen wir für unser Lean-Modell von `verify`. Es verwirft auch den Baum aus #479, ebenso die übrigen Bäume aus dem Audit (`KomkiSpec/Examples.lean`).
 
 ## Was Lean ist
 
 Lean ist eine funktionale Programmiersprache und zugleich ein Beweisassistent. Wir schreiben darin Funktionen und Sätze über diese Funktionen, etwa „liefert `verify` `valid`, dann ist `admit` ableitbar“. Aus dem Beweis, den wir schreiben, erzeugt Lean einen formalen Beweisterm, eine maschinell prüfbare Fassung des Beweises, und den prüft der Lean-Kernel. Vertrauen müssen wir nur diesem kleinen, bewusst einfach gehaltenen Programmteil, nicht dem Beweistext.
 
-Den Kalkül aus RFC 0003 schreiben wir mit Mathlib, der Mathematik-Bibliothek von Lean. Sie bringt Mengen mit ⊆, ∩ und ⋂ mit und Begriffe wie „antiton“ (eine Abbildung, die Inklusionen umkehrt) oder „nach unten abgeschlossen“. So lesen sich Definitionen und Sätze wie die Formeln im RFC. Das Programm `komki-spec`, das der Differenztest aufruft, importiert Mathlib nicht.
+Den Kalkül aus RFC 0003 (R.5: Labels, Empfängerkreise und wann eine Verarbeitung erlaubt ist) schreiben wir mit Mathlib, der Mathematik-Bibliothek von Lean. Mathlib liefert Mengen mit ⊆, ∩ und ⋂ und Begriffe wie „antiton“ (eine Abbildung, die Inklusionen umkehrt) oder „nach unten abgeschlossen“ (eine Menge von Labels, die mit jedem Label auch dessen Teilmengen enthält). So lesen sich Definitionen und Sätze wie die Formeln im RFC. Das Programm `komki-spec`, das der Differenztest aufruft, importiert Mathlib nicht.
 
-Zwei Wege, einen Satz ohne Beweis durchzubringen, schließen wir aus. Das Schlüsselwort `sorry` steht anstelle eines Beweises, ähnlich einem TODO. Lean nimmt den Satz dann hin und warnt nur. Unser Build behandelt jede Warnung als Fehler, lokal wie in der CI, ein `sorry` lässt ihn also scheitern. Mit `axiom` lässt sich eine beliebige Aussage als wahr annehmen, und der Build warnt dabei nicht. Dagegen prüft `check-axioms.sh`, dass die Hauptsätze, also die Sätze unter [Was bewiesen ist](#was-bewiesen-ist), nur auf Leans Standardaxiomen beruhen. Was das genau abdeckt, steht unter [CI](#ci).
+Zwei Wege, einen Satz ohne Beweis durchzubringen, schließen wir aus. Das Schlüsselwort `sorry` steht anstelle eines Beweises, ähnlich einem TODO. Lean nimmt den Satz dann hin und warnt nur. Unser Build behandelt jede Warnung als Fehler, lokal wie in der CI, ein `sorry` lässt ihn also scheitern. Mit `axiom` lässt sich eine beliebige Aussage als wahr annehmen, und der Build warnt dabei nicht. Dagegen prüft `check-axioms.sh`, dass die Hauptsätze, also die Sätze, die unter [Was bewiesen ist](#was-bewiesen-ist) genannt sind, nur auf Leans Standardaxiomen beruhen. Was das genau abdeckt, steht unter [CI](#ci).
 
 ## Was modelliert ist
 
@@ -101,12 +101,13 @@ Die Dateien und was sie enthalten:
 | `KomkiSpec/Calculus.lean` | der Kalkül aus RFC 0003 auf Mathlib: Empfängerkreise (R.5.1), „Erlaubt“ (R.5.2), die Aufnahmeregel (R.5.4) und die Sätze zu A.2, A.3 und A.5 |
 | `KomkiSpec/Verify.lean` | `verify` für `admit` |
 | `KomkiSpec/Soundness.lean` | der Beweis, dass `verify` nur Bäume annimmt, zu denen `admit` ableitbar ist, entlang der Schritte aus CONTRACT.md § 5, und die Verbindung von CONTRACT.md § 4.3 zur Aufnahmeregel |
+| `KomkiSpec/Examples.lean` | ein Baum, den `verify` annimmt, die Bäume aus dem Audit, die es verwirft, und ein Beispiel, warum `verify_sound` `Registry.WellFormed` braucht |
 | `KomkiSpec/Bridge.lean` | liest die JSON-Eingaben ins Modell ein (unbewiesen) |
 | `Main.lean` | das Programm `komki-spec`, das der Differenztest aufruft |
 | `Axioms.lean`, `check-axioms.sh` | Axiom-Prüfung der Hauptsätze |
 | `SYNC.sha256` | Prüfsummen der nachgebildeten Elixir-Module |
 
-Sätze und Kommentare verwenden die Schreibweise aus [RFC 0003](../../../docs/rfcs/0003-vertrauliche-ki-arbeitsraeume.md):
+Sätze und Kommentare verwenden die Schreibweise aus [RFC 0003](../../../docs/rfcs/0003-vertrauliche-ki-arbeitsraeume.md). Nur ⊑ stammt aus dem Modell (`KomkiSpec/Evaluator.lean`):
 
 | Zeichen | Bedeutung |
 |---|---|
@@ -123,27 +124,29 @@ Sätze und Kommentare verwenden die Schreibweise aus [RFC 0003](../../../docs/rf
 
 ## Was bewiesen ist
 
-Die ersten drei Sätze betreffen `verify`, gemeint ist hier das Modell in `KomkiSpec/Verify.lean`. Der erste ist das Ziel dieses Verzeichnisses. Der zweite hält fest, was ein angenommener Baum über sich selbst sagt, der dritte verbindet den ersten mit der Aufnahmeregel des RFC. Die übrigen betreffen nicht `verify` selbst, sondern die Regeln aus RFC 0003, wie das Modell sie umsetzt: wie Bedingungen ausgewertet werden und wie Bindungen den Empfängerkreis begrenzen.
+Die ersten drei Sätze betreffen `verify`, gemeint ist hier das Modell in `KomkiSpec/Verify.lean`. Der erste ist das Ziel dieses Verzeichnisses. Der zweite zeigt, dass stimmt, was ein angenommener Baum über sich selbst sagt. Der dritte verbindet den ersten mit der Aufnahmeregel des RFC. Die übrigen betreffen nicht `verify` selbst, sondern die Regeln aus RFC 0003, wie das Modell sie umsetzt: wie Bedingungen ausgewertet werden und wie Bindungen den Empfängerkreis begrenzen.
 
 ### Was `verify` annimmt, ist ableitbar (`verify_sound`)
 
-Liefert `verify` für einen Baum `valid`, dann ist die Operation des Intents allein aus Registry und Snapshot ableitbar, im Sinne von CONTRACT.md § 4.3. Was der Baum behauptet, spielt dafür keine Rolle. RFC 0003 schreibt dafür Γ;S ⊢ a (A.7), im Modell heißt es `Derivable`. Bisher kennt `Derivable` nur `admit`, für jede andere Operation ist nichts ableitbar. Für sie sagt der Satz also, dass `verify` keinen Baum annimmt.
+Liefert `verify` für einen Baum `valid`, dann ist die Operation des Intents allein aus Registry und Snapshot ableitbar. Was der Baum behauptet, spielt dafür keine Rolle. RFC 0003 schreibt dafür Γ;S ⊢ a (A.7), im Modell heißt es `Derivable`. Bisher kennt `Derivable` nur `admit`. Ableitbar heißt dort: Alle Prämissen aus CONTRACT.md § 4.3 sind erfüllt. Jede andere Operation ist im Modell nicht ableitbar. Für sie sagt der Satz also, dass `verify` keinen Baum annimmt.
 
-Der Beweis folgt den Schritten von `verify` aus CONTRACT.md § 5. Für jede Prämisse aus § 4.3 gibt es einen Hilfssatz, der nennt, welche Schritte sie sichern, etwa „§ 4.3.8, aus den Schritten 3 und 7“. `verify_sound` setzt diese Hilfssätze nur noch zusammen.
+Der Beweis folgt den Schritten von `verify` aus CONTRACT.md § 5. Für jede Prämisse aus § 4.3 zeigt ein Hilfssatz, aus welchen Schritten sie folgt, etwa „§ 4.3.8, aus den Schritten 3 und 7“. Die vier Basisfakten (§ 4.3.3–6) teilen sich einen Hilfssatz. `verify_sound` setzt die Hilfssätze nur noch zusammen.
 
-Der Satz setzt eine Registry voraus, wie `Registry.compile/1` sie liefert. Im Modell heißt diese Voraussetzung `Registry.WellFormed`: Alle zulässigen Empfänger einer Bindung stehen auch in 𝒪. `Registry.compile/1` setzt das durch und lehnt eine Registry mit unbekanntem Empfänger ab (`unknown_observer`). Ohne die Voraussetzung gilt der Satz nicht. Ein Beispiel: 𝒪 enthält nur Alice, eine Bindung nennt nur Bob als Empfänger, und Bob beobachtet die Umgebung des Raums. Dann nimmt `verify` einen Baum an, obwohl Bob nicht in 𝒪 liegt und `admit` deshalb nicht ableitbar ist.
+Der Satz setzt eine Registry voraus, wie `Registry.compile/1` sie liefert. Im Modell heißt diese Voraussetzung `Registry.WellFormed`: Alle zulässigen Empfänger einer Bindung stehen auch in 𝒪. `Registry.compile/1` setzt das durch und lehnt eine Registry mit unbekanntem Empfänger ab (`unknown_observer`). Ohne die Voraussetzung gilt der Satz nicht. Das zeigt `verify_sound_needs_wellFormed` an einem Beispiel: 𝒪 enthält nur Alice. Der Raum steht unter einer einzigen Bindung, die nur Bob als Empfänger nennt, und die Umgebung des Raums beobachtet nur Bob. Dann nimmt `verify` einen sonst korrekten Baum an, obwohl Bob nicht in 𝒪 liegt und `admit` deshalb nicht ableitbar ist.
 
 ### Was der Baum über sich sagt, stimmt (`verify_valid_tree`)
 
-Nimmt `verify` einen Baum an, dann nennt er genau diese Registry, diesen Snapshot und diesen Intent. Seine Regel ist die Operation des Intents, er schließt auf `permit`, und das Label, das er geprüft hat, sind die Bindungen des Raums (B_W).
+Nimmt `verify` einen Baum an, dann verweist der Baum auf genau die Registry, den Snapshot und den Intent, gegen die `verify` ihn geprüft hat. Seine Regel ist die Operation des Intents, er schließt auf `permit`, und sein geprüftes Label besteht genau aus den Bindungen des Raums (B_W).
 
-### Daraus folgt die Aufnahmeregel des RFC (`verify_sound_rfc`)
+### Aus `verify_sound` folgt die Aufnahmeregel des RFC (`verify_sound_rfc`)
 
-Aus `verify_sound` folgt die Aufnahmeregel aus RFC 0003 R.5.4 mit ihren drei Prämissen: Der Vertrag des Raums ist gültig (Gültig_Γ(W)), das Label des Objekts liegt in den Bindungen des Raums (λ(x) ⊆ B_W), und die Aufnahme ist unter allen Raumbindungen erlaubt. Dass CONTRACT.md § 4.3 und die Regel des RFC im Modell dasselbe sagen, zeigt `admitDerivable_iff_mayAdmit`: Die eine Seite gilt genau dann, wenn die andere gilt.
+Aus `verify_sound` folgt für einen Intent mit der Operation `admit` die Aufnahmeregel aus RFC 0003 R.5.4 mit ihren drei Prämissen: Der Vertrag des Raums ist gültig (Gültig_Γ(W)), das Label des Objekts liegt in den Bindungen des Raums (λ(x) ⊆ B_W), und die Aufnahme ist unter allen Raumbindungen erlaubt.
+
+Dass CONTRACT.md § 4.3 und die Regel des RFC im Modell dasselbe sagen, zeigt `admitDerivable_iff_mayAdmit`: Die eine Seite gilt genau dann, wenn die andere gilt. Viel zu beweisen ist dabei nicht. Die eigentliche Aussage steckt in der Definition `admitSituation`: Sie legt fest, was bei `admit` zur Basis gehört, welche Beobachter ρ_Γ(c) bilden und wann die Bedingung P_b(c) einer Bindung erfüllt ist. Ob diese Lesart R.5.2 trifft, prüft das Review.
 
 ### Neue Fakten ändern kein bekanntes Ergebnis (`eval_mono`)
 
-Der Auswerter für Bedingungen kennt drei Ergebnisse: wahr, falsch und unbekannt. Unbekannt heißt, dass ein benötigter Fakt im Snapshot fehlt. Kommen Fakten hinzu, kann aus „unbekannt“ noch wahr oder falsch werden. Ein bekanntes Ergebnis bleibt, wie es ist (R.5.2, CONTRACT.md § 3). Für ein `permit` heißt das: Eine Bedingung, die schon mit unvollständigen Fakten wahr ist, bleibt wahr, welche Fakten auch hinzukommen. Mit der Informationsordnung ⊑ geschrieben: Aus f ⊑ g folgt eval f e ⊑ eval g e für jede Bedingung e.
+Der Auswerter für Bedingungen kennt drei Ergebnisse: wahr, falsch und unbekannt. Unbekannt heißt, dass ein benötigter Fakt im Snapshot fehlt. Kommen Fakten hinzu, kann aus „unbekannt“ noch wahr oder falsch werden. Ein bekanntes Ergebnis bleibt, wie es ist (R.5.2, CONTRACT.md § 3). Für ein `permit` heißt das: Eine Bedingung, die schon mit unvollständigen Fakten wahr ist, bleibt wahr, welche Fakten auch hinzukommen. Mit der Informationsordnung ⊑ geschrieben: Sind f und g die Fakten zweier Snapshots und gilt f ⊑ g, dann gilt `eval f e` ⊑ `eval g e` für jede Bedingung e. `eval` ist der Auswerter.
 
 ### Mehr Bindungen, kein größerer Empfängerkreis (`recipients_antitone`, `permitted_antitone`)
 
@@ -155,11 +158,11 @@ Daraus folgt `permitted_antitone`: Ist eine Verarbeitung unter einem Label erlau
 
 Gehört ein Beobachter nicht zum Empfängerkreis von λ(x), erlauben die Regeln keine Verarbeitung, die er mitbekommt, weder von x noch von Daten, die aus x hervorgehen. Ein Beispiel: Steht x unter einer Bindung, die nur Alice als Empfängerin nennt, ist keine Verarbeitung erlaubt, die Bob mitbekommt, auch nicht die einer Zusammenfassung von x. Das gilt, solange keine [Lockerung](../../../GLOSSARY.md#lockerung-und-lockerungsbefugnis) Bindungen entfernt (Kern von A.3). Eine Lockerung ist der einzige vorgesehene Weg dazu: Sie erzeugt aus einer Ausgabe eine neue mit weniger Bindungen und braucht eine Offenlegungsfreigabe, die Ausgabeart und Ziellabel der Lockerung nennt.
 
-Die Verarbeitungsschritte modellieren wir dabei nur über ihre Wirkung auf Labels. Wird x in einen Raum W aufgenommen und erzeugt W eine Ausgabe y, trägt y mindestens die Bindungen des Raums (λ(x) ⊆ B_W ⊆ λ(y)). Speichern und Übergabe entfernen keine Bindung. Eine Lockerung kommt im Modell bewusst nicht vor. Auf Labels betrachtet ist ein Schritt damit nichts anderes, als dass das Label wächst (`step_iff_subset`). Der Gehalt von A.3 liegt in den Regeln dahinter: Aufnahme, Erzeugen, Speichern und Übergabe lassen jede für sich das Label höchstens wachsen. Der Satz zeigt also, dass die Regeln des RFC keinen verbotenen Empfänger zulassen, nicht aber, dass komkis Operationen diese Regeln einhalten. Für das Modell von `verify` deckt `verify_sound_rfc` einen Teil davon ab: Es nimmt nur Bäume an, die die Aufnahmeregel erfüllen. Ob `verify.ex` ebenso urteilt, prüft der Differenztest.
+Die Verarbeitungsschritte modellieren wir dabei nur über ihre Wirkung auf Labels. Wird x in einen Raum W aufgenommen und erzeugt W eine Ausgabe y, trägt y mindestens die Bindungen des Raums (λ(x) ⊆ B_W ⊆ λ(y)). Speichern und Übergabe entfernen keine Bindung. Eine Lockerung kommt im Modell bewusst nicht vor. Auf Labels betrachtet ist ein Schritt damit genau eine Inklusion: Das Label danach enthält das Label davor (`step_iff_subset`). Der eigentliche Gehalt von A.3 steckt deshalb in der Modellierung. `Step` bildet Aufnahme, Erzeugen sowie Speichern und Übergabe je durch einen eigenen Fall ab, und keiner davon entfernt eine Bindung. Für die Aufnahme verlangt der Fall die ganze Aufnahmeregel aus R.5.4. `no_forbidden_recipient` zeigt also, dass die Regeln des RFC keinen verbotenen Empfänger zulassen, nicht aber, dass komkis Operationen diese Regeln einhalten. Für das Modell von `verify` deckt `verify_step` einen Teil davon ab: Eine Aufnahme, die `verify` annimmt, ist ein solcher Schritt. Ob `verify.ex` ebenso urteilt, prüft der Differenztest.
 
 ### Wer ein Label sehen darf, darf jedes kleinere sehen (`isLowerSet_visible`)
 
-V_o sind die Labels, deren Daten der Beobachter o sehen darf. Mit jedem Label enthält V_o auch jede Teilmenge davon (RFC 0003 A.5). Für einen Beobachter aus 𝒪 lässt sich V_o genau angeben: Es sind alle Labels aus Bindungen, deren Empfängerkreis o enthält (`visible_eq_powerset`).
+V_o sind die Labels, deren Daten der Beobachter o sehen darf. Mit jedem Label enthält V_o auch jede Teilmenge davon (RFC 0003 A.5). Ein Raum, dessen Label o sehen darf, nimmt deshalb nur Objekte auf, deren Label o ebenfalls sehen darf (`MayAdmit.visible`). Für einen Beobachter aus 𝒪 lässt sich V_o genau angeben: Es sind alle Labels aus Bindungen, deren Empfängerkreis o enthält (`visible_eq_powerset`).
 
 ## Was nicht bewiesen ist
 
@@ -170,7 +173,7 @@ Was das Modell nicht abdeckt:
 - **Nur das Urteil.** Für `admit` sagt das Modell nur `valid` oder `invalid`. Welche Befunde `verify.ex` dazu meldet (Codes wie `expression_mismatch`) und in welcher Reihenfolge, bildet es nicht ab.
 - **Nur geprüfte Eingaben.** Das Modell setzt voraus, was die Eingabeprüfung in Elixir durchsetzt, `Registry.compile/1` für die Registry, das Modul `Context` für Snapshot und Intent und `validate_proof/1` in `verify.ex` für den Baum: sortierte, eindeutige Mengen, Fakten vom richtigen Typ, zulässige Empfänger ⊆ 𝒪. Die Eingabeprüfung selbst ist nicht modelliert. Die Beweise brauchen davon nur die letzte Voraussetzung, `Registry.WellFormed`. Die übrigen braucht das Modell, damit es urteilt wie `verify.ex`, und das prüft der Differenztest.
 - **Intent und Snapshot gehören zusammen.** Dass Objekt, Version und Raum des Intents zum Snapshot passen, prüft `Verify.check/4` mit `Context.ensure_coherence/2`, bevor die nachgebildeten Schritte beginnen. Das Modell kennt Objekt und Raum des Intents nicht. Seine Sätze sprechen über Objekt und Raum des Snapshots.
-- **Keine Nichtinterferenz.** Aus A.5 beweisen wir nur, dass V_o nach unten abgeschlossen ist, nicht den Satz selbst.
+- **Keine Nichtinterferenz.** Der Satz aus A.5 besagt: Ohne Lockerung kann geschützte Information nicht verändern, was ein unberechtigter Beobachter sieht. Davon beweisen wir nur einen Baustein: V_o ist nach unten abgeschlossen.
 - **Das Einlesen ist unbewiesen.** `KomkiSpec/Bridge.lean` liest JSON ins Modell ein und gehört nicht zu den Beweisen. Gleitkommazahlen hält es von Ganzzahlen getrennt (`3.0` ist nicht `3`).
 
 ## Wie Modell und Elixir-Code zusammenhängen

@@ -43,11 +43,23 @@ abbrev Snapshot.xLabel (S : Snapshot) : Set String := {l | l ∈ S.objectLabels}
 /-- B_W, the bindings of the workspace, as a set. -/
 abbrev Snapshot.wBindings (S : Snapshot) : Set String := {b | b ∈ S.workspaceBindings}
 
+/-- § 4.3.8 `recipient_inclusion`: the environment is registered, and its
+observers ρ_Γ(c) lie in R_Γ(B_W). -/
+def RecipientsIncluded (Γ : Registry) (S : Snapshot) : Prop :=
+  ∃ env, Γ.environment? S.environment = some env ∧
+    {o | o ∈ env} ⊆ recipients Γ.rules S.wBindings
+
+/-- § 4.3.9 `binding_condition(b)`, the P_b(c) of R.5.2: b has an admit
+expression, and it evaluates to `true` on the snapshot. -/
+def AdmitCondition (Γ : Registry) (S : Snapshot) (b : String) : Prop :=
+  ∃ j e, Γ.ruleExpr? b "admit" = some j ∧ Expr.ofJVal j = some e ∧ eval S.fact? e = .true
+
 /-- Admit is derivable (CONTRACT.md § 4.3), stated without `verify`: every
 premise is recomputed from registry and snapshot, nothing from the tree.
 One field per premise of § 4.3. -/
 structure AdmitDerivable (Γ : Registry) (S : Snapshot) : Prop where
-  /-- § 4.3.1 `not_quarantine`. -/
+  /-- § 4.3.1 `not_quarantine`, as step 5 checks it: `classified`, the only
+  value besides `quarantine` that § 2.2 allows. -/
   notQuarantine : S.classification = "classified"
   /-- § 4.3.2 `workspace_contract_valid`: Gültig_Γ(W). -/
   workspaceValid : S.workspaceValid = true
@@ -55,14 +67,10 @@ structure AdmitDerivable (Γ : Registry) (S : Snapshot) : Prop where
   baseFacts : ∀ n ∈ admitBaseFacts, S.fact? n = some (.bool true)
   /-- § 4.3.7 `label_inclusion`: λ(x) ⊆ B_W. -/
   labelInclusion : S.xLabel ⊆ S.wBindings
-  /-- § 4.3.8 `recipient_inclusion`: the environment is known, and its
-  observers ρ_Γ(c) lie in R_Γ(B_W). -/
-  recipientInclusion : ∃ env, Γ.environment? S.environment = some env ∧
-    {o | o ∈ env} ⊆ recipients Γ.rules S.wBindings
-  /-- § 4.3.9 `binding_condition(b)`: every b ∈ B_W has an admit expression,
-  and it evaluates to `true`. -/
-  bindingConditions : ∀ b ∈ S.workspaceBindings, ∃ j e, Γ.ruleExpr? b "admit" = some j ∧
-    Expr.ofJVal j = some e ∧ eval S.fact? e = .true
+  /-- § 4.3.8 `recipient_inclusion`: ρ_Γ(c) ⊆ R_Γ(B_W). -/
+  recipientInclusion : RecipientsIncluded Γ S
+  /-- § 4.3.9 `binding_condition(b)` for every b ∈ B_W. -/
+  bindingConditions : ∀ b ∈ S.wBindings, AdmitCondition Γ S b
 
 /-- Γ;S ⊢ a (A.7): the operation `a` is derivable from registry and snapshot.
 Each modelled rule branch adds its case; any other operation is not derivable
@@ -105,7 +113,7 @@ theorem verify_eq_valid :
       P.premises.all (premiseOk Γ S) = true ∧                -- steps 4–8
       P.conclusion = "permit" := by                          -- step 9
   unfold verify
-  split_ifs <;> simp_all
+  split_ifs <;> grind
 
 /-! ## Layer 2: what each step establishes -/
 
@@ -170,13 +178,11 @@ theorem labelInclusion_of_labelInclusionOk (h : labelInclusionOk S p = true) :
 
 /-- Step 7: ρ_Γ(c) ⊆ R_Γ(B_W), recomputed from registry and snapshot. -/
 theorem recipientInclusion_of_recipientInclusionOk (wf : Γ.WellFormed)
-    (h : recipientInclusionOk Γ S p = true) :
-    ∃ env, Γ.environment? S.environment = some env ∧
-      {o | o ∈ env} ⊆ recipients Γ.rules S.wBindings := by
+    (h : recipientInclusionOk Γ S p = true) : RecipientsIncluded Γ S := by
   cases henv : Γ.environment? S.environment with
   | none => simp [recipientInclusionOk, henv] at h
   | some env =>
-    refine ⟨env, rfl, ?_⟩
+    refine ⟨env, henv, ?_⟩
     rw [← allowedRecipients_eq wf]
     intro o ho
     simp_all [recipientInclusionOk, mem_sortStrings]
@@ -184,15 +190,13 @@ theorem recipientInclusion_of_recipientInclusionOk (wf : Γ.WellFormed)
 /-- Step 8: the registry has an admit expression for `b`, and it evaluates
 to `true` on the snapshot (#477). -/
 theorem condition_of_conditionOk {b : String} (hb : p.strField? "binding" = some b)
-    (h : conditionOk Γ S p = true) :
-    ∃ j e, Γ.ruleExpr? b "admit" = some j ∧ Expr.ofJVal j = some e ∧
-      eval S.fact? e = .true := by
+    (h : conditionOk Γ S p = true) : AdmitCondition Γ S b := by
   cases hj : Γ.ruleExpr? b "admit" with
   | none => simp [conditionOk, hb, hj] at h
   | some j =>
     cases he : Expr.ofJVal j with
     | none => simp [conditionOk, hb, hj, he] at h
-    | some e => exact ⟨j, e, rfl, he, by simp_all [conditionOk]⟩
+    | some e => exact ⟨j, e, hj, he, by simp_all [conditionOk]⟩
 
 end Steps
 
@@ -253,9 +257,7 @@ theorem labelInclusion_of_steps : S.xLabel ⊆ S.wBindings := by
   exact labelInclusion_of_labelInclusionOk (p := p) (by simpa [premiseOk, hk, hn] using hok)
 
 /-- § 4.3.8, from steps 3 and 7. -/
-theorem recipientInclusion_of_steps (wf : Γ.WellFormed) :
-    ∃ env, Γ.environment? S.environment = some env ∧
-      {o | o ∈ env} ⊆ recipients Γ.rules S.wBindings := by
+theorem recipientInclusion_of_steps (wf : Γ.WellFormed) : RecipientsIncluded Γ S := by
   obtain ⟨p, -, hn, hk, -, hok⟩ :=
     fixed_slot hreq hall (n := "recipient_inclusion") (by decide) rfl
   exact recipientInclusion_of_recipientInclusionOk (p := p) wf
@@ -263,8 +265,7 @@ theorem recipientInclusion_of_steps (wf : Γ.WellFormed) :
 
 /-- § 4.3.9, from steps 3 and 8. -/
 theorem condition_of_steps {b : String} (hb : b ∈ S.workspaceBindings) :
-    ∃ j e, Γ.ruleExpr? b "admit" = some j ∧ Expr.ofJVal j = some e ∧
-      eval S.fact? e = .true := by
+    AdmitCondition Γ S b := by
   obtain ⟨-, hcond, -⟩ := requiredSetOk_iff.1 hreq
   obtain ⟨p, hp, hk, -, hbind⟩ := mem_conditionBindings.1 (hcond b hb)
   exact condition_of_conditionOk hbind
@@ -277,8 +278,8 @@ end Premises
 variable {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof}
 
 /-- A tree `verify` accepts makes admit derivable: each premise of § 4.3
-from the steps that check it. Step 2 and `P.rule ∈ proofRules` are not
-needed for this. -/
+from the steps that check it. Only steps 3–8 are needed; step 1 serves
+`verify_sound` (rule = operation), steps 2 and 9 serve `verify_valid_tree`. -/
 theorem verify_admitDerivable (wf : Γ.WellFormed) (h : verify Γ S I P = .valid) :
     AdmitDerivable Γ S := by
   obtain ⟨-, -, -, hreq, hall, -⟩ := verify_eq_valid.1 h
@@ -325,8 +326,7 @@ def admitSituation (Γ : Registry) (S : Snapshot) : Situation String String wher
     (∀ n ∈ admitBaseFacts, S.fact? n = some (.bool true)) ∧
     ∃ env, Γ.environment? S.environment = some env
   actualRecipients := {o | ∃ env, Γ.environment? S.environment = some env ∧ o ∈ env}
-  condition b := ∃ j e, Γ.ruleExpr? b "admit" = some j ∧ Expr.ofJVal j = some e ∧
-    eval S.fact? e = .true
+  condition := AdmitCondition Γ S
 
 /-- CONTRACT.md § 4.3 and the Aufnahme rule of R.5.4 say the same: admit is
 derivable exactly when W may take in x. -/
@@ -353,5 +353,10 @@ theorem verify_sound_rfc (wf : Γ.WellFormed) (hop : I.operation = "admit")
   have hd := verify_sound wf h
   rw [hop] at hd
   exact admitDerivable_iff_mayAdmit.1 hd
+
+/-- An Aufnahme that `verify` accepts is a regular step of A.3, from λ(x) to B_W. -/
+theorem verify_step (wf : Γ.WellFormed) (hop : I.operation = "admit")
+    (h : verify Γ S I P = .valid) : Step Γ.rules S.xLabel S.wBindings :=
+  .admit (verify_sound_rfc wf hop h)
 
 end KomkiSpec

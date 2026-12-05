@@ -1,4 +1,5 @@
--- Mathlib is built for Lean's module system, so a file that imports it is a `module`.
+-- Mathlib is built for Lean's module system; Lake warns about every file that
+-- imports it without being a `module` itself.
 module
 
 public import Mathlib.Data.Set.Lattice.Bounded
@@ -112,33 +113,38 @@ structure MayAdmit (Γ : Rules B O) (validW : Prop) (lx bw : Set B)
 
 /-! ## Preservation (A.3) -/
 
-/-- The label effect of one regular step on a modelled path (A.3), one
-constructor per rule. There is deliberately no Lockerung step. -/
-inductive Step : Set B → Set B → Prop
-  /-- Aufnahme of x into W (R.5.4): λ(x) ⊆ B_W. -/
-  | admit {lx bw : Set B} : lx ⊆ bw → Step lx bw
+/-- One regular step on a modelled path (A.3), from the label of its input to
+the label of its output, one constructor per RFC rule. There is deliberately
+no Lockerung step. -/
+inductive Step (Γ : Rules B O) : Set B → Set B → Prop
+  /-- Aufnahme of x into W, as R.5.4 allows it: from λ(x) to B_W. -/
+  | admit {validW : Prop} {lx bw : Set B} {c : Situation B O} :
+      MayAdmit Γ validW lx bw c → Step Γ lx bw
   /-- Erzeugen of y in W (R.5.5): B_W ⊆ λ(y). -/
-  | emit {bw ly : Set B} : bw ⊆ ly → Step bw ly
+  | emit {bw ly : Set B} : bw ⊆ ly → Step Γ bw ly
   /-- Speicherung and Übergabe remove no binding (R.5.6). -/
-  | keep {l : Set B} : Step l l
+  | keep {l : Set B} : Step Γ l l
 
-/-- Every regular step keeps all bindings. -/
-theorem Step.subset {l₁ l₂ : Set B} : Step l₁ l₂ → l₁ ⊆ l₂
-  | .admit h | .emit h => h
+variable {Γ : Rules B O}
+
+/-- Every regular step keeps all bindings: the A.3 proof, one rule at a time. -/
+theorem Step.subset {l₁ l₂ : Set B} : Step Γ l₁ l₂ → l₁ ⊆ l₂
+  | .admit h => h.label
+  | .emit h => h
   | .keep => subset_rfl
 
-/-- On labels alone, a step is nothing but label growth. The content of A.3
-lies in the constructors: each RFC rule behind one grows the label. -/
-theorem step_iff_subset {l₁ l₂ : Set B} : Step l₁ l₂ ↔ l₁ ⊆ l₂ :=
-  ⟨Step.subset, .admit⟩
+/-- On labels alone, a step is label growth and nothing more: Erzeugen may
+assign any superset of B_W (R.5.5). The content of A.3 lies in the rules. -/
+theorem step_iff_subset {l₁ l₂ : Set B} : Step Γ l₁ l₂ ↔ l₁ ⊆ l₂ :=
+  ⟨Step.subset, .emit⟩
 
 /-- A modelled path: any number of regular steps, the reflexive-transitive
 closure of `Step`. `induction` on a path gives `refl` (no step) and `tail`
 (a path, then one more step). -/
-abbrev Path : Set B → Set B → Prop := Relation.ReflTransGen Step
+abbrev Path (Γ : Rules B O) : Set B → Set B → Prop := Relation.ReflTransGen (Step Γ)
 
 /-- A.3: without Lockerung, λ(x) ⊆ λ(y) along every path. -/
-theorem preservation {lx ly : Set B} (p : Path lx ly) : lx ⊆ ly := by
+theorem preservation {lx ly : Set B} (p : Path Γ lx ly) : lx ⊆ ly := by
   induction p with
   | refl => exact subset_rfl
   | tail _ s ih => exact ih.trans s.subset
@@ -150,7 +156,7 @@ on labels, so this shows that the RFC's rules admit no forbidden recipient,
 not that komki's operations follow those rules. -/
 theorem no_forbidden_recipient (Γ : Rules B O) (c : Situation B O)
     {lx ly : Set B} {o : O}
-    (hno : o ∉ recipients Γ lx) (p : Path lx ly) (hobs : o ∈ c.actualRecipients) :
+    (hno : o ∉ recipients Γ lx) (p : Path Γ lx ly) (hobs : o ∈ c.actualRecipients) :
     ¬ Permitted Γ c ly :=
   fun ⟨_, hRec, _⟩ => hno (recipients_antitone Γ (preservation p) (hRec hobs))
 
@@ -165,6 +171,11 @@ def visible (Γ : Rules B O) (o : O) : Set (Set B) := {L | o ∈ recipients Γ L
 /-- A.5: V_o is downward closed. -/
 theorem isLowerSet_visible (Γ : Rules B O) (o : O) : IsLowerSet (visible Γ o) :=
   fun _ _ h hv => recipients_antitone Γ h hv
+
+/-- A.5: a room whose label o may see takes in only labels o may see. -/
+theorem MayAdmit.visible {validW : Prop} {lx bw : Set B} {c : Situation B O} {o : O}
+    (h : MayAdmit Γ validW lx bw c) (hv : bw ∈ visible Γ o) : lx ∈ visible Γ o :=
+  isLowerSet_visible Γ o h.label hv
 
 /-- For o ∈ 𝒪, V_o is the power set of the bindings that admit o: o may see
 exactly the labels made of bindings whose Empfängerkreis contains o. -/
