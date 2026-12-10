@@ -126,8 +126,7 @@ erreicht ist.
 ### 8. Sync und Abschluss
 
 Zum Schluss die finalen `.mmd`-Inhalte zurück in die Zieldatei (nur die
-Diagramm-Blöcke ersetzen), neue Prosa durch den humanizer-de-Skill
-schicken, committen — und den HTTP-Server stoppen:
+Diagramm-Blöcke ersetzen), committen — und den HTTP-Server stoppen:
 
 ```sh
 pkill -f "http.server <port>"
@@ -136,8 +135,7 @@ pkill -f "http.server <port>"
 `.playwright-mcp/` ist gitignored, die Renders müssen nicht aufgeräumt
 werden.
 
-Erledigt, wenn: Zieldatei synchron ist, der humanizer-Audit sauber ist
-und der Server aus ist.
+Erledigt, wenn: Zieldatei synchron ist und der Server aus ist.
 
 ## Fallen
 

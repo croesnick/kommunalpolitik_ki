@@ -329,4 +329,4 @@ Die ursprüngliche Widerlegung beruhte auf einem Suchwerkzeug-Artefakt: Das eing
 1. Alle Sprach-Sweeps sind ausgeführt und doppelt verifiziert — Paket 1+2, A–G, AI→KI in Code-Kommentaren und die Rest-Sweeps: RFC0003 Nutzlast→der Payload (neun Stellen), Kanonizitäts-Tripwire im CONTRACT, Validierungslabel-Reste inkl. evaluator.ex-Docstring. Schlusszählung 2026-10-14: Nutzlast, Prüflabel und Kanonität im aktiven Korpus je null; Payload 9×, Validierungslabel 12×; `mix format` fehlerfrei.
 2. RFC0000/0001-Nachextraktion abgeschlossen; RFC0000-Begriffswelt und RFC0001-Vokabular inventiert (siehe Korrektur und historische Funde oben).
 3. Glossar-Lücken sind gefüllt (Paket 3); neue Begriffe wandern bei Ersteinführung ins GLOSSARY.
-4. Vor Veröffentlichung/Commit: humanizer-de-Pass über neue deutsche Textpassagen (Repo-Regel) und Spot-Check der Beleg-URLs.
+4. Vor Veröffentlichung/Commit: Spot-Check der Beleg-URLs.
