@@ -2,17 +2,23 @@ import Lean.Data.Json
 import KomkiSpec.Verify
 
 /-!
-# Bridge: the CLI's JSON into the model
+# Bridge: decoding the CLI's JSON into the model
 
-Unverified and deliberately thin. It reads the records `komki-policy verify`
-reads and assumes they passed Elixir's input validation; anything else is a
-decoding error, never a verdict. Sorting mirrors `Registry.compile/1`.
+Reads the records `komki-policy verify` reads and turns them into the
+structures of `Model.lean`. It assumes they passed Elixir's input
+validation; any other input is a decoding error, never a verdict. Sorting
+mirrors `Registry.compile/1`. Kept deliberately thin, because no theorem
+covers it.
 -/
 
 namespace KomkiSpec
 
 open Lean (Json)
 
+/-- `partial`: Lean cannot prove termination through `Array.toList`; no theorem
+unfolds this function. A number is `int` when Lean's parser leaves exponent 0.
+The parser folds a written exponent into the mantissa, so `1e2` becomes
+`int 100` where Elixir reads the float `100.0` (#706). -/
 partial def JVal.ofJson : Json → JVal
   | .null => .null
   | .bool b => .bool b
@@ -21,6 +27,7 @@ partial def JVal.ofJson : Json → JVal
   | .arr xs => .arr (xs.toList.map JVal.ofJson)
   | .obj kvs => .obj (kvs.toList.map fun (k, v) => (k, JVal.ofJson v))
 
+/-- `abbrev`, so `do` sees through the name to `Except`'s `Monad` instance. -/
 abbrev Decode := Except String
 
 def field (j : JVal) (k : String) : Decode JVal :=

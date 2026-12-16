@@ -10,9 +10,12 @@ if ! out=$(lake env lean Axioms.lean 2>&1); then
   exit 1
 fi
 printf '%s\n' "$out"
-for theorem in verify_sound verify_sound_rfc derivable_permitted handover_within_admitted \
-  verify_emit_assigns \
-  eval_mono recipients_antitone permitted_antitone no_forbidden_recipient; do
+for theorem in verify_sound verify_admitDerivable verify_emitDerivable verify_handoverDerivable \
+  Examples.verify_sound_needs_wellFormed verify_valid_tree verify_emit_assigns \
+  verify_sound_rfc admitDerivable_iff_mayAdmit emitDerivable_iff_mayEmit \
+  handoverDerivable_iff_mayHandover derivable_iff_mayPerform eval_mono recipients_antitone \
+  permitted_antitone no_forbidden_recipient step_iff_subset verify_step handover_within_admitted \
+  isLowerSet_visible MayAdmit.visible MayEmit.visible visible_eq_powerset; do
   if ! printf '%s\n' "$out" | grep -q "^'KomkiSpec\.$theorem' "; then
     echo "Axioms.lean gibt den Hauptsatz $theorem nicht aus." >&2
     exit 1

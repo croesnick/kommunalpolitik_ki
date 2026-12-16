@@ -4,3 +4,4 @@ import KomkiSpec.Calculus
 import KomkiSpec.Model
 import KomkiSpec.Verify
 import KomkiSpec.Soundness
+import KomkiSpec.Examples
