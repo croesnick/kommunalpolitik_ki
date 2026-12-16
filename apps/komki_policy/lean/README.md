@@ -241,7 +241,7 @@ Auf jeder Eingabe reicht die Fuel des Parsers (`4 · Größe + 4`): `parse` antw
 
 ### Der Parser liefert nur endliche Gleitkommazahlen (`Json.finiteDouble_iff`, `Json.parse_floatsOk`)
 
-Eine Gleitkommazahl, die als Double unendlich wäre, weist der Parser ab. Er entscheidet das über eine Abkürzung nach der Stellenzahl: ab 310 Stellen abweisen, bis 308 annehmen, dazwischen rechnen. Diese Abkürzung ist genau der Vergleich von `m · 10^e` mit `overflowBound`, per Definition der Mitte zwischen größtem Double und 2^1024 (`Json.finiteDouble_iff`). Jede Gleitkommazahl, die `parse` liefert, liegt darunter (`Json.parse_floatsOk`). Dass `binary_to_float/1` genau dort kippt, ist nicht bewiesen. Das hält der Differenztest (`@overflow_cases`: Grenze und eins darunter).
+Eine Gleitkommazahl, die als Double unendlich wäre, weist der Parser ab (CONTRACT.md § 6). Er entscheidet das über eine Abkürzung nach der Stellenzahl: ab 310 Stellen abweisen, bis 308 annehmen, dazwischen rechnen. Diese Abkürzung ist genau der Vergleich von `m · 10^e` mit `overflowBound`, per Definition der Mitte zwischen größtem Double und 2^1024 (`Json.finiteDouble_iff`). Jede Gleitkommazahl, die `parse` liefert, liegt darunter (`Json.parse_floatsOk`). Dass `binary_to_float/1` genau dort kippt, ist nicht bewiesen. Das hält der Differenztest (`@overflow_cases`: Grenze und eins darunter).
 
 ### SHA-256 liefert die bekannten Digests (`Sha256.known_answers`)
 
