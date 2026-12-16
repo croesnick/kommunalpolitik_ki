@@ -56,7 +56,7 @@ theorem planned_ascending {ts : List Transition} (h : Ascending ts) (p : Transit
   split
   · exact List.Pairwise.cons (by simp) List.Pairwise.nil
   · apply List.pairwise_append.2
-    refine ⟨h.filter _, pairwise_of_all fun a ha b hb => by rw [hx a ha, hx b hb]; exact Nat.le_refl 4, ?_⟩
+    refine ⟨h.filter _, pairwise_of_all fun a ha b hb => by rw [hx a ha, hx b hb], ?_⟩
     intro a _ b hb
     rw [hx b hb]
     exact rank_le_four a
@@ -234,7 +234,7 @@ theorem decideRule_indeterminate {Γ : Registry} {S : Snapshot} {I : Intent}
     · cases h
 
 theorem rule_not_release {r : String} (h : proofRules.contains r = true) : r ≠ "release" := by
-  rcases rule_cases h with rfl | rfl | rfl | rfl <;> decide
+  rcases proofRules_cases (List.contains_iff_mem.1 h) with rfl | rfl | rfl | rfl <;> decide
 
 /-- No bare `deny` (§ 2.8, APPA theorem 5): every blocker gets a continuation. -/
 theorem derive_deny_remedied {Γ : Registry} {S : Snapshot} {I : Intent} {bs : List Blocker}
