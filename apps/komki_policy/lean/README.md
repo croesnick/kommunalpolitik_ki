@@ -114,6 +114,7 @@ Die Dateien und was sie enthalten:
 | `KomkiSpec/Release.lean` | die Freigabe-Zweige von `derive`, `advance` und die GO-Angebote des Remedy-Katalogs |
 | `KomkiSpec/ReleaseSound.lean` | der Beweis, was eine Freigabe nicht überbrückt und dass sie nur einmal wirkt |
 | `KomkiSpec/CatalogSound.lean` | der Beweis, dass jedes GO-Angebot des Katalogs zu einer Freigabe führt, die der Freigabe-Zweig erlaubt |
+| `KomkiSpec/ReleaseCatalogSound.lean` | der Beweis, dass auch nach einer abgelehnten Freigabe jedes GO-Angebot des Katalogs zu einer Freigabe führt, die der Freigabe-Zweig erlaubt |
 | `KomkiSpec/Remedies.lean` | der ganze Remedy-Katalog: alle Fortsetzungen samt Payload, ihre Ordnung und die GO-Planung |
 | `KomkiSpec/RemediesSound.lean` | der Beweis, dass der Katalog geordnet ist und jeder Befund eine Fortsetzung bekommt |
 | `KomkiSpec/CatalogAgree.lean` | der Beweis, dass der ganze Katalog dieselben GO-Angebote macht wie `catalogGos` |
