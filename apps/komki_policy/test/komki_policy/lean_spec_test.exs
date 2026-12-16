@@ -3,8 +3,8 @@ defmodule KomkiPolicy.LeanSpecTest do
 
   # Differential tests of `Verify.check/4` and `Derive.decide/3` against the
   # proven Lean model (#625, #629, lean/README.md). Needs the binary from
-  # `cd lean && lake build`; excluded by default, run with
-  # `mix test --only lean_spec`.
+  # `cd lean && lake exe cache get && lake build`; excluded by default, run
+  # with `mix test --only lean_spec`.
   #
   # Only cases inside the validated domain are compared: Elixir has to
   # return a verdict, a decision or a modelled input error, which is every
@@ -700,7 +700,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     assert stats.input_errors["invalid_record"] == 2
   end
 
-  test "Generierte Welten und geschmiedete Bäume: Elixir und Lean urteilen gleich" do
+  test "Generierte Szenarien und manipulierte Bäume: Elixir und Lean urteilen gleich" do
     seed = env_int("KOMKI_SPEC_SEED", 20_261_123)
     runs = env_int("KOMKI_SPEC_RUNS", 8_000)
 
@@ -1314,7 +1314,10 @@ defmodule KomkiPolicy.LeanSpecTest do
 
     if File.exists?(path),
       do: path,
-      else: flunk("komki-spec fehlt unter #{path}: erst `cd lean && lake build` (lean/README.md)")
+      else:
+        flunk(
+          "komki-spec fehlt unter #{path}: erst `cd lean && lake exe cache get && lake build` (lean/README.md)"
+        )
   end
 
   defp env_int(name, default) do

@@ -42,10 +42,13 @@ theorem advance_ledger {St St' : Stand} {P : Proposal} (hl : St.Ledger)
   rw [hc, List.map_cons, List.nodup_cons]
   exact ⟨lookup_none hfresh, hl⟩
 
-theorem advances_ledger {St St' : Stand} (h : Advances St St') (hl : St.Ledger) : St'.Ledger := by
+theorem advances_ledger {St St' : Stand} (h : Relation.ReflTransGen Advance St St')
+    (hl : St.Ledger) : St'.Ledger := by
   induction h with
   | refl => exact hl
-  | step ha _ ih => exact ih (advance_ledger hl ha)
+  | tail _ ha ih =>
+    obtain ⟨_, ha⟩ := ha
+    exact advance_ledger ih ha
 
 theorem get?_strict {j v : JVal} {k : String} (hj : j.Strict) (h : j.get? k = some v) :
     v.Strict := by
@@ -143,7 +146,7 @@ covers the CLI's stand file and the `stand` field of a case alike. The
 output of a stand (`Stand.toJson`) is not covered; that stays with the
 differential test. -/
 theorem advances_ledger_decoded {j : JVal} {St St' : Stand}
-    (hj : j.Strict) (hd : decodeStand j = .ok St) (ha : Advances St St') :
+    (hj : j.Strict) (hd : decodeStand j = .ok St) (ha : Relation.ReflTransGen Advance St St') :
     St'.Ledger ∧ ∀ n r, St'.consumed.lookup n = some r ↔ (n, r) ∈ St'.consumed :=
   have hl := advances_ledger ha (decodeStand_ledger hj hd)
   ⟨hl, fun _ _ => ledger_lookup hl⟩
