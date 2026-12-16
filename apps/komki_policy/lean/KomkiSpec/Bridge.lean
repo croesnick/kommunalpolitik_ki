@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import KomkiSpec.Derive
 import KomkiSpec.Domain
 import KomkiSpec.Input
 import KomkiSpec.CallHash
@@ -7,21 +8,23 @@ import KomkiSpec.RegistryInput
 import KomkiSpec.JsonPath
 
 /-!
-# Bridge: the CLI's JSON into the model
+# Bridge: decoding the CLI's JSON into the model
 
-Unverified and deliberately thin. It reads the records `komki-policy verify`
-and `decide` read and assumes they passed Elixir's input validation;
-anything else is a decoding error, never a verdict. Sorting mirrors
-`Registry.compile/1`. A registry or snapshot outside the domain the
-theorems assume (`Registry.wellFormed`, `Snapshot.wellFormed`) is a decoding
-error too. On the way out it writes `derive`'s decision in the
-shape of `Derive.decide/3`, without the remedies.
+Reads the records `komki-policy verify` and `decide` read and turns them
+into the structures of `Model.lean`. It assumes they passed Elixir's input
+validation; any other input is a decoding error, never a verdict. Sorting
+mirrors `Registry.compile/1`. A registry or snapshot outside the domain the
+theorems assume (`Registry.wellFormed`, `Snapshot.wellFormed`) is a
+decoding error too. On the way out it writes `derive`'s decision in the
+shape of `Derive.decide/3`, without the remedies. Kept deliberately thin,
+because no theorem covers it.
 -/
 
 namespace KomkiSpec
 
 open Lean (Json)
 
+/-- `abbrev`, so `do` sees through the name to `Except`'s `Monad` instance. -/
 abbrev Decode := Except String
 
 def field (j : JVal) (k : String) : Decode JVal :=
@@ -173,6 +176,7 @@ def verifyCase (j : JVal) : Decode Report := do
 
 /-! ## `derive`'s decision as JSON -/
 
+/-- `partial`: no theorem unfolds this function. -/
 partial def JVal.toJson : JVal → Json
   | .null => .null
   | .bool b => .bool b
