@@ -244,7 +244,7 @@ Das SHA-256 des Modells, mit dem die Brücke den Call-Hash rechnet (CONTRACT.md 
 
 ### Die kanonische Form ist ein Fixpunkt der Brücke (`jsonCase_canonical`)
 
-Der JSON-Pfad der Brücke (`json-batch`) parst die Bytes, maskiert Gleitkommazahlen, kodiert kanonisch und hasht. Auf den Bytes der kanonischen Form eines Werts mit streng sortierten Schlüsseln antwortet er mit genau diesem Text und seinem SHA-256 (`jsonCase_canonical`). Die kanonische Form ist also ein Fixpunkt. Über andere Eingaben sagt der Satz nichts.
+Der JSON-Pfad der Brücke (`json-batch`) parst die Bytes, maskiert Gleitkommazahlen, kodiert kanonisch (CONTRACT.md § 6) und hasht. Auf den Bytes der kanonischen Form eines Werts mit streng sortierten Schlüsseln antwortet er mit genau diesem Text und seinem SHA-256 (`jsonCase_canonical`). Die kanonische Form ist also ein Fixpunkt. Über andere Eingaben sagt der Satz nichts.
 
 ### Die Brücke antwortet mit dem Modell (`deriveCase_decides`, `deriveCase_unsupported`, `releaseCase_decides`, `advanceCase_decides`, `verifyCase_decides`, `verifyCase_verdict`, `verifyCase_outputError`, `cliCase_verify`, `cliCase_decide`, `cliCase_decide_release`, `cliCase_advance`)
 
@@ -306,7 +306,7 @@ Drei Fragen zu Freigaben sind offen. Was der Vertrag heute erlaubt und RFC 0003 
 
 - Die Grenze von `enginePath_handover`: Für `emit` und `transfer` gibt es Registry und Snapshot, bei denen der normale Zweig mit `recipient_not_allowed` ablehnt und eine Aktionsfreigabe für denselben Aufruf zulässt (CONTRACT.md § 2.8, § 4.6, `ReleaseGap.aktion_bridges_recipient`). Der Beobachter liegt außerhalb von R_Γ(λ(x)). RFC 0003 A.3 (Korollar) und R.5.7 verlangen anderes, und eine Aktionsfreigabe ist nach R.6.1 keine Lockerung. Entschieden wird in #354.
 - Eine Offenlegungsfreigabe entfernt beim `store` eine Bindung aus dem Label, ohne dass ihre Stelle die Befugnis hat, weil die Leser der Bindung den Speicher ohnehin abdecken (CONTRACT.md § 4.9 Schritt 6, `ReleaseGap638.offenlegung_drops_without_befugnis`). Mit der Bindung entfallen auch ihre Operationsregeln (§ 4.9 Schritt 8). Die Fixture `case_offenlegung_permit` ist schon ein solcher Fall: `web-oeffentlich-fall@1` entfällt ohne Befugnis. R.5.7 verlangt die Befugnis für jede entfernte Bindung. Entschieden wird in #638.
-- Der Call-Hash bindet die Zielumgebung nicht (`callHashOf_environment`), und der Freigabe-Zweig liest ihn nur als Vergleich (`permits_callHash`). Im validierten Bereich lehnt der normale Zweig das `emit` in zwei Umgebungen ab (`basis_right_false`). Eine Aktionsfreigabe, gebunden an das `emit` in die eine, lässt es in beide zu (`ReleaseGap673.release_any_environment`). Beide Umgebungen sind erlaubte Empfänger, der Satz hängt also nicht an #354. R.6.2 verlangt, dass eine Freigabe ihr Ziel festlegt. Entschieden wird in #673.
+- Der Call-Hash bindet die Zielumgebung nicht (CONTRACT.md § 2.6, `callHashOf_environment`), und der Freigabe-Zweig liest ihn nur als Vergleich (`permits_callHash`). Im validierten Bereich lehnt der normale Zweig das `emit` in zwei Umgebungen ab (`basis_right_false`). Eine Aktionsfreigabe, gebunden an das `emit` in die eine, lässt es in beide zu (`ReleaseGap673.release_any_environment`). Beide Umgebungen sind erlaubte Empfänger, der Satz hängt also nicht an #354. R.6.2 verlangt, dass eine Freigabe ihr Ziel festlegt. Entschieden wird in #673.
 
 ### Wer ein Label sehen darf, darf jedes kleinere sehen (`isLowerSet_visible`)
 
