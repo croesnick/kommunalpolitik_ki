@@ -127,6 +127,9 @@ theorem factState_unknown {S : Snapshot} {n : String} (h : factState S n = .unkn
   · assumption
   all_goals cases h
 
+-- `first` tries one alternative per premise kind; Mathlib's linter flags the
+-- alternatives a branch never needs.
+set_option linter.unusedTactic false in
 /-- The premises `premiseFindings` lists, by kind. -/
 theorem premise_cases {Γ : Registry} {S : Snapshot} {rule : String} {g : Findings}
     (hg : g ∈ premiseFindings Γ S rule) :
@@ -567,6 +570,17 @@ theorem catalog_neuerRaum {Γ : Registry} {c : CatalogCtx} {fs : List Finding}
     obtain ⟨⟨_, _, _⟩, _, h⟩ := List.mem_map.1 h
     cases h
 
+/-- The recipient premise of every branch, under the branch's checked label. -/
+theorem Derivable.recipientsIncluded {Γ : Registry} {S : Snapshot} {a : String}
+    (h : Derivable Γ S a) : RecipientsIncluded Γ S {b | b ∈ checkedLabel a S} := by
+  rcases proofRules_cases h.mem_proofRules with rfl | rfl | rfl | rfl
+  · rw [checkedLabel_admit]; exact (h : AdmitDerivable Γ S).recipientInclusion
+  · rw [checkedLabel_emit]; exact (h : EmitDerivable Γ S).recipientInclusion
+  · rw [checkedLabel_handover (by decide)]
+    exact (h : HandoverDerivable Γ S "transfer").recipientInclusion
+  · rw [checkedLabel_handover (by decide)]
+    exact (h : HandoverDerivable Γ S "store").recipientInclusion
+
 /-- `neuer_raum.required_bindings` is necessary (§ 2.8, B.7): every room in
 which `derive` admits x under the same Γ has all of them. -/
 theorem neuer_raum_necessary {Γ : Registry} {S S' : Snapshot} {I' : Intent} {P : Proof}
@@ -579,10 +593,9 @@ theorem neuer_raum_necessary {Γ : Registry} {S S' : Snapshot} {I' : Intent} {P 
   intro b hb
   rw [hrb] at hb
   simp only [requiredBindingsFor, normalCatalogCtx, beq_self_eq_true, ite_true] at hb
-  have hd := (derive_sound wf hS' hp).1.labels
+  have hd := (derive_sound wf hS' hp).1
   rw [hI] at hd
-  simp only [LabelDuty, ite_true] at hd
-  exact hd b (hx ▸ mem_sortStrings.1 hb)
+  exact (hd : AdmitDerivable Γ S').labelInclusion (show b ∈ S'.objectLabels from hx ▸ mem_sortStrings.1 hb)
 
 /-- `neuer_raum.required_recipients` is necessary against the current
 environment (§ 2.8): a room in the same environment in which `derive`
@@ -593,14 +606,14 @@ theorem neuer_raum_recipients_necessary {Γ : Registry} {S S' : Snapshot} {I' : 
     (he : e ∈ catalog Γ (normalCatalogCtx Γ S I'.operation h) fs)
     (ht : Transition.neuerRaum rb rr ∈ e) (henv : S'.environment = S.environment)
     (hp : derive Γ S' I' = .decision (.permit P)) :
-    ∀ o ∈ rr, recipients Γ.rules (· ∈ checkedLabel I'.operation S') o := by
-  obtain ⟨hr, _, _, _⟩ := derive_decision hp
+    {o | o ∈ rr} ⊆ recipients Γ.rules {b | b ∈ checkedLabel I'.operation S'} := by
   obtain ⟨_, hrr⟩ := catalog_neuerRaum he ht
-  obtain ⟨env, hgot, hrec⟩ := (derive_sound wf hS' hp).1.recipients
+  obtain ⟨env, hgot, hrec⟩ := (derive_sound wf hS' hp).1.recipientsIncluded
   intro o ho
+  change o ∈ rr at ho
   rw [hrr] at ho
   simp only [normalCatalogCtx, actualRecipients, ← henv, hgot, Option.getD_some] at ho
-  exact hrec o (mem_sortStrings.1 ho)
+  exact hrec (mem_sortStrings.1 ho)
 
 /-! ## The entry of one finding -/
 
