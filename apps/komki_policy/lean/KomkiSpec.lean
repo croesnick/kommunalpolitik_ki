@@ -5,9 +5,9 @@ import KomkiSpec.Model
 import KomkiSpec.Verify
 import KomkiSpec.Soundness
 import KomkiSpec.Derive
+import KomkiSpec.Domain
 import KomkiSpec.DeriveSound
 import KomkiSpec.DeriveVerify
-import KomkiSpec.Domain
 import KomkiSpec.Release
 import KomkiSpec.ReleaseSound
 import KomkiSpec.CatalogSound
@@ -18,3 +18,4 @@ import KomkiSpec.CatalogAgree
 import KomkiSpec.RemediesPayload
 import KomkiSpec.CallHash
 import KomkiSpec.ReleaseCatalogSound
+import KomkiSpec.Examples
