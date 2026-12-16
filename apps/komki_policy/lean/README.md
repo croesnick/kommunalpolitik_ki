@@ -246,7 +246,7 @@ Eine Gleitkommazahl, die als Double unendlich wäre, weist der Parser ab (CONTRA
 
 ### Der Parser nimmt nur gültiges UTF-8 an (`Json.parse_validUTF8`)
 
-`parse` nimmt nur Eingaben an, die als Ganzes gültiges UTF-8 im Sinne von Leans `ByteArray.IsValidUTF8` sind (RFC 3629): keine Überlänge, kein Surrogat, nichts über U+10FFFF, keine abgeschnittene Folge, kein loses Folgebyte, in Strings wie außerhalb (`Json.parse_validUTF8`). Die Spezifikation ist die der Lean-Bibliothek, nicht die eigene Prüfung `utf8Len`.
+`parse` nimmt nur Eingaben an, die als Ganzes gültiges UTF-8 im Sinne von Leans `ByteArray.IsValidUTF8` sind (RFC 3629, CONTRACT.md § 6): keine Überlänge, kein Surrogat, nichts über U+10FFFF, keine abgeschnittene Folge, kein loses Folgebyte, in Strings wie außerhalb (`Json.parse_validUTF8`). Die Spezifikation ist die der Lean-Bibliothek, nicht die eigene Prüfung `utf8Len`.
 
 ### SHA-256 liefert die bekannten Digests (`Sha256.known_answers`)
 
