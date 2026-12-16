@@ -187,7 +187,10 @@ def conditionOk (Γ : Registry) (S : Snapshot) (rule : String) (p : Premise) : B
         eval S.fact? e == .true && p.value
 
 /-- Steps 4–8 for one premise of a tree for `rule`, dispatched by kind and
-name as in `predicate_reasons/3`. -/
+name as in `predicate_reasons/3`. As there, `label_assignment` is checked
+only in `emit` trees and passes in others, and `label_preservation` holds
+only in `store` and `transfer` trees; step 3 rejects a premise the rule has
+no slot for before. -/
 def premiseOk (Γ : Registry) (S : Snapshot) (rule : String) (p : Premise) : Bool :=
   if p.kind == "fact" then factPremiseOk S p
   else if p.kind == "object_check" then quarantineOk S p
@@ -211,7 +214,10 @@ inductive Outcome where
   | inputError
   deriving DecidableEq, Repr
 
-/-- `verify` for one tree; step 9 is the conjunction itself plus `conclusion = permit`. -/
+/-- `Verify.check/4` for one tree: `inputError` if the snapshot of an output
+operation lacks its prerequisites (#628), otherwise `valid` iff steps 1–9
+pass. Step 2 is the `checkedLabel` test (B_W for `admit` and `emit`, λ(y) for
+`store` and `transfer`), step 9 the final `conclusion` test. -/
 def verify (Γ : Registry) (S : Snapshot) (I : Intent) (P : Proof) : Outcome :=
   if outputOperations.contains I.operation && !outputInputOk S then .inputError
   else if !referencesOk Γ S I P then .invalid
