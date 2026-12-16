@@ -228,7 +228,7 @@ Jeder Wert, den der strenge Parser aus `Json.lean` liefert, führt die Schlüsse
 
 ### Der Parser liest die kanonische Form zurück (`Json.parse_canonical`, `Json.parse_canonical_iff`)
 
-Der strenge Parser liest die kanonische Form jedes Werts mit streng sortierten Schlüsseln (`JVal.Strict`) zurück: `parse (canonical v).toUTF8 = v` (`Json.parse_canonical`). Bewiesen ist das auf Byte-Ebene, also mit UTF-8 (2 bis 4 Byte nach RFC 3629), allen Escapes, die der Encoder schreibt, Zahlen, Literalen, Einrückung und Fuel. Mit `Json.parse_strict` kehrt `parse` den kanonischen Encoder auf allen Werten des Parsers um, die sich kodieren lassen (keine Gleitkommazahl, Tiefe ≤ 128). `JVal.Strict` ist dafür genau die richtige Voraussetzung (`Json.parse_canonical_iff`).
+Der strenge Parser liest die kanonische Form (CONTRACT.md § 6) jedes Werts mit streng sortierten Schlüsseln (`JVal.Strict`) zurück: `parse (canonical v).toUTF8 = v` (`Json.parse_canonical`). Bewiesen ist das auf Byte-Ebene, also mit UTF-8 (2 bis 4 Byte nach RFC 3629), allen Escapes, die der Encoder schreibt, Zahlen, Literalen, Einrückung und Fuel. Mit `Json.parse_strict` kehrt `parse` den kanonischen Encoder auf allen Werten des Parsers um, die sich kodieren lassen (keine Gleitkommazahl, Tiefe ≤ 128). `JVal.Strict` ist dafür genau die richtige Voraussetzung (`Json.parse_canonical_iff`).
 
 ### Die Brücke antwortet mit dem Modell (`deriveCase_decides`, `deriveCase_unsupported`, `releaseCase_decides`, `advanceCase_decides`, `verifyCase_decides`, `verifyCase_verdict`, `verifyCase_outputError`, `cliCase_verify`, `cliCase_decide`, `cliCase_decide_release`, `cliCase_advance`)
 
