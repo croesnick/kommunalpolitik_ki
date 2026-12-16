@@ -1,4 +1,4 @@
-import KomkiSpec.DeriveSound
+import KomkiSpec.Verify
 
 /-!
 # The validated domain, checked at runtime
@@ -6,14 +6,28 @@ import KomkiSpec.DeriveSound
 The theorems assume what `Registry.compile/1` and `Context` enforce
 (`Registry.WellFormed`, `Snapshot.WellFormed`). The bridge checks both on
 every case of the differential test, so an input Elixir lets through outside
-that domain turns the test red instead of slipping past the theorems.
+that domain turns the test red instead of slipping past the theorems. The
+executable `komki-spec` imports this file, so it stays free of Mathlib.
 -/
 
 namespace KomkiSpec
 
+/-- What `Context.validate_snapshot/2` guarantees and the theorems about
+`derive` use. -/
+structure Snapshot.WellFormed (S : Snapshot) : Prop where
+  classification : S.classification = "classified" ∨ S.classification = "quarantine"
+  baseFactsBoolean : ∀ n ∈ admitBaseFacts, ∀ v, S.fact? n = some v → ∃ b, v = .bool b
+  /-- B_W and λ(x) are sorted and unique (§ 2.2). -/
+  bindingsSorted : sortStrings S.workspaceBindings = S.workspaceBindings
+  bindingsUnique : sortDedup S.workspaceBindings = S.workspaceBindings
+  labelsSorted : sortStrings S.objectLabels = S.objectLabels
+  labelsUnique : sortDedup S.objectLabels = S.objectLabels
+
+/-- `Registry.WellFormed`, as a check. -/
 def Registry.wellFormed (Γ : Registry) : Bool :=
   Γ.bindings.all fun (_, bd) => bd.readers.all Γ.observers.contains
 
+/-- `Snapshot.WellFormed`, as a check. -/
 def Snapshot.wellFormed (S : Snapshot) : Bool :=
   (S.classification == "classified" || S.classification == "quarantine") &&
   admitBaseFacts.all (fun n => match S.fact? n with
