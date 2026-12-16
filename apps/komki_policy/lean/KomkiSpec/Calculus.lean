@@ -117,8 +117,9 @@ structure MayAdmit (Γ : Rules B O) (validW : Prop) (lx bw : Set B)
 
 /-- W may produce y (R.5.5): λ(y) ⊇ B_W, and Erzeugen is permitted under B_W.
 R.5.5 itself states only the label; the normal assignment is λ(y) = B_W.
-Erlaubt_Γ(Erzeugen(y, W), B_W) is the premise CONTRACT.md § 4.5 adds, since
-Erzeugen is a regular step like any other (R.5.2). -/
+Erlaubt_Γ(Erzeugen(y, W), B_W) is the premise CONTRACT.md § 4.5 adds: every
+step uses the permission check with its own situation and validation label
+(CONTRACT.md § 4.5; RFC 0003 § 9). -/
 structure MayEmit (Γ : Rules B O) (bw ly : Set B) (c : Situation B O) : Prop where
   label : bw ⊆ ly
   permitted : Permitted Γ c bw
