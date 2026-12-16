@@ -47,13 +47,13 @@ theorem recipient_code {Γ : Registry} {rho checked : List String}
 
 theorem workspace_mem {Γ : Registry} {S : Snapshot} {rule : String}
     (hr : proofRules.contains rule = true) : workspaceFindings S ∈ premiseFindings Γ S rule := by
-  rcases rule_cases hr with rfl | rfl | rfl | rfl <;> simp [premiseFindings]
+  rcases proofRules_cases (List.contains_iff_mem.1 hr) with rfl | rfl | rfl | rfl <;> simp [premiseFindings]
 
 theorem recipient_mem {Γ : Registry} {S : Snapshot} {rule : String}
     (hr : proofRules.contains rule = true) :
     recipientFindings Γ (actualRecipients Γ S) (checkedLabel rule S) ∈
       premiseFindings Γ S rule := by
-  rcases rule_cases hr with rfl | rfl | rfl | rfl <;> simp [premiseFindings]
+  rcases proofRules_cases (List.contains_iff_mem.1 hr) with rfl | rfl | rfl | rfl <;> simp [premiseFindings]
 
 theorem preservation_mem {Γ : Registry} {S : Snapshot} {rule : String}
     (hh : handoverOperations.contains rule = true) :
@@ -131,9 +131,7 @@ theorem catalog_aktion_effective {Γ : Registry} {S : Snapshot} {I : Intent} {bs
   obtain ⟨hany, hobs, hcall, houtop⟩ := catalog_aktion_mem hrel hm
   simp only [normalCatalogCtx] at hany hobs hcall houtop
   have hh : h = c := by rw [houtop] at hcall; simp at hcall; exact hcall.symm
-  have hna : I.operation ≠ "admit" := by
-    intro he; rw [he] at houtop; exact absurd houtop (by decide)
-  obtain ⟨hdig, hcls⟩ := hout hna
+  obtain ⟨hdig, hcls⟩ := hout (List.contains_iff_mem.1 houtop)
   have hblocked : ∀ f ∈ premiseFindings Γ S I.operation, ∀ code,
       (∃ b ∈ f.blockers, b.code = code) → unbridgeableFor I.operation code = false :=
     fun f hf code hc => hany code (hbs ▸ code_of hf hc)
