@@ -257,7 +257,7 @@ Eine Gleitkommazahl, die als Double unendlich wäre, weist der Parser ab (CONTRA
 
 ### Der Parser meldet den Pfad eines Fehlers (`Json.parseP_fst`, `Json.parseP_ok`, `Json.parseP_error`)
 
-`parseP` ist `parse` mit dem Pfad, den `JSON.parse/1` zu einem Fehler meldet: `$`, dazu `.key` für jeden Objekt-Eintrag, dessen Wert gerade gelesen wird, und für einen doppelten Schlüssel. Array-Elemente behalten den Pfad des Arrays, Fehler im Schlüssel selbst den des Objekts. `parseP` liefert denselben Wert und Fehlercode wie `parse` (`Json.parseP_fst`). Aussagen über Wert und Fehlercode von `parse` übertragen sich so auf `parseP` (`Json.parseP_ok`). `errorPath` ist der Pfad genau des Fehlers, den `parse` meldet (`Json.parseP_error`). Dass es der Pfad von Elixir ist, hält der Differenztest.
+`parseP` ist `parse` mit dem Pfad, den `JSON.parse/1` zu einem Fehler meldet (CONTRACT.md § 6): `$`, dazu `.key` für jeden Objekt-Eintrag, dessen Wert gerade gelesen wird, und für einen doppelten Schlüssel. Array-Elemente behalten den Pfad des Arrays, Fehler im Schlüssel selbst den des Objekts. `parseP` liefert denselben Wert und Fehlercode wie `parse` (`Json.parseP_fst`). Aussagen über Wert und Fehlercode von `parse` übertragen sich so auf `parseP` (`Json.parseP_ok`). `errorPath` ist der Pfad genau des Fehlers, den `parse` meldet (`Json.parseP_error`). Dass es der Pfad von Elixir ist, hält der Differenztest.
 
 ### SHA-256 liefert die bekannten Digests (`Sha256.known_answers`)
 
