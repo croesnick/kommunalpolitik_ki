@@ -3,13 +3,17 @@ import KomkiSpec.Soundness
 /-!
 # A.3 along a path of rooms, at the engine
 
-`Calculus.lean` proves preservation for label effects (`preservation`);
-`handover_within_admitted` ties one hop to verified trees. Here every hop of
-a path is verified trees: x is admitted into a room, and an output leaves
-the same room, by `emit` or by `store` or `transfer`. What links the hops is
-the mediator's duty, stated as the hypotheses of a hop: the admitting
-snapshot names λ(x), B_W stays fixed in the room (RFC 4.1), and an emitted
-object carries the label its tree assigns (R.5.5).
+`Calculus.lean` proves A.3 for paths of the calculus (`preservation`,
+`no_forbidden_recipient`); `handover_within_admitted` ties one room to
+verified trees. Here every hop of a path is verified trees: x is admitted into
+a room, and an output leaves the same room, by `emit` or by `store` or
+`transfer`. Each accepted tree is a regular step (`verify_step`), so a hop is
+two steps of the calculus (`Hop.path`), a path of hops is a path of the
+calculus (`EnginePath.path`), and A.3 at the engine is A.3 of the calculus on
+that path. What links the hops is the mediator's duty, stated as the
+hypotheses of a hop: the admitting snapshot names λ(x), B_W stays fixed in the
+room (RFC 4.1), and an emitted object carries the label its tree assigns
+(R.5.5).
 
 Only the normal branch with a proof tree is covered. A release decides
 without a tree and still bridges `recipient_not_allowed` for `emit` and
@@ -19,6 +23,8 @@ the one-room case of `enginePath_handover`.
 -/
 
 namespace KomkiSpec
+
+open Set
 
 /-- The label an output leaves its room with: the `assigned_label` of an
 `emit` tree, the object's labels for `store` and `transfer`. The mediator
@@ -43,97 +49,115 @@ def Exits (Γ : Registry) (bw ly : List String) : Prop :=
     S.workspaceBindings = bw ∧ ExitLabel S P ly
 
 /-- One hop: in through `admit`, out of the same room. -/
-inductive Hop (Γ : Registry) (lx ly : List String) : Prop
-  | mk (bw : List String) : Admits Γ bw lx → Exits Γ bw ly → Hop Γ lx ly
+def Hop (Γ : Registry) (lx ly : List String) : Prop :=
+  ∃ bw, Admits Γ bw lx ∧ Exits Γ bw ly
 
-/-- A path of hops through rooms; no Lockerung step exists. -/
-inductive EnginePath (Γ : Registry) : List String → List String → Prop
-  | refl {l : List String} : EnginePath Γ l l
-  | hop {lx ly lz : List String} : Hop Γ lx ly → EnginePath Γ ly lz → EnginePath Γ lx lz
+/-- A path of hops through rooms, the reflexive-transitive closure of `Hop`;
+no Lockerung step exists. -/
+abbrev EnginePath (Γ : Registry) : List String → List String → Prop :=
+  Relation.ReflTransGen (Hop Γ)
+
+variable {Γ : Registry}
 
 /-- Every `label_assignment` premise of a valid `emit` tree assigns B_W, not
 only the one `verify_emit_assigns` names: each premise fits its slot, so its
 kind is `computed`, and each premise holds. -/
-theorem emit_assignment {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof}
+theorem emit_assignment {S : Snapshot} {I : Intent} {P : Proof}
     (h : verify Γ S I P = .valid) (he : P.rule = "emit") {p : Premise} (hp : p ∈ P.premises)
     (hn : p.name = "label_assignment") :
     ∃ xs ls, p.get? "assigned_label" = some (.arr xs) ∧ strings? xs = some ls ∧
-      ∀ l, l ∈ ls ↔ l ∈ S.workspaceBindings := by
-  obtain ⟨_, _, _, hreq, hall, _⟩ := verify_valid h
-  simp only [requiredSetOk, Bool.and_eq_true, List.all_eq_true] at hreq
-  have hf := hreq.2 p hp
+      {l | l ∈ ls} = S.wBindings := by
+  obtain ⟨-, -, -, hreq, hall, -⟩ := verify_eq_valid.1 h
   have hk : p.kind = "computed" := by
-    simp only [fitsSlot, Bool.and_eq_true, beq_iff_eq] at hf
-    rw [hn] at hf
-    exact (Option.some.inj hf.1.1.2).symm
-  have hla : labelAssignmentOk S p = true := by
-    simpa [premiseOk, hk, hn, he] using List.all_eq_true.1 hall p hp
-  unfold labelAssignmentOk at hla
-  simp only [Bool.and_eq_true] at hla
-  have hassign := hla.1.1
-  split at hassign
-  · next xs hxs =>
-    split at hassign
-    · next ls hls =>
-      refine ⟨xs, ls, hxs, hls, fun l => ?_⟩
-      rw [beq_iff_eq] at hassign
-      rw [← hassign, sortDedup, List.mem_eraseDups, mem_sortStrings]
-    · cases hassign
-  · cases hassign
+    have := kind_of_fitsSlot ((requiredSetOk_iff.1 hreq).2.2 p hp)
+    rw [hn] at this
+    exact (Option.some.inj this).symm
+  exact assigned_of_labelAssignmentOk
+    (by simpa [premiseOk, hk, hn, he] using List.all_eq_true.1 hall p hp)
 
-/-- B_W ⊆ the label an output leaves its room with. -/
-theorem exit_label {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof} {ly : List String}
-    (wf : Γ.WellFormed) (h : verify Γ S I P = .valid)
+/-- The label an output leaves its room with is the label its step leads to
+(`Snapshot.labelAfter`): B_W for `emit`, λ(y) for `store` and `transfer`. -/
+theorem exitLabel_eq {S : Snapshot} {I : Intent} {P : Proof} {ly : List String}
+    (h : verify Γ S I P = .valid)
     (hr : P.rule = "emit" ∨ handoverOperations.contains P.rule = true)
-    (hl : ExitLabel S P ly) : ∀ l ∈ S.workspaceBindings, l ∈ ly := by
+    (hl : ExitLabel S P ly) : {l | l ∈ ly} = S.labelAfter I.operation := by
+  rw [← (verify_rule h).1]
   unfold ExitLabel at hl
   by_cases he : P.rule = "emit"
   · simp only [he, ite_true] at hl
-    obtain ⟨p, hp, hn, xs, hxs, hls⟩ := hl
-    obtain ⟨xs', ls, hxs', hls', hiff⟩ := emit_assignment h he hp hn
+    obtain ⟨p, hp, hn, xs, hxs, hly⟩ := hl
+    obtain ⟨xs', ls, hxs', hls, heq⟩ := emit_assignment h he hp hn
     rw [hxs] at hxs'
     cases hxs'
-    rw [hls] at hls'
-    cases hls'
-    exact fun l hl => (hiff l).2 hl
+    rw [hly] at hls
+    cases hls
+    rw [he, heq]
+    rfl
   · simp only [he, ite_false] at hl
-    have hho : handoverOperations.contains P.rule = true := hr.resolve_left he
-    obtain ⟨_, hna, hne, _⟩ := handover_rules P.rule (List.contains_iff_mem.1 hho)
-    have ⟨hduty, _⟩ := verify_sound_rfc wf h
-    simp only [LabelDuty, hna, hne, ite_false] at hduty
-    exact fun l hl' => hl ▸ hduty l hl'
+    have hho := List.contains_iff_mem.1 (hr.resolve_left he)
+    subst hl
+    rcases List.mem_cons.1 hho with ho | ho
+    · rw [ho]; rfl
+    · rw [List.mem_singleton.1 ho]; rfl
+
+/-- An output starts from B_W (`Snapshot.labelBefore`). -/
+theorem labelBefore_output {S : Snapshot} {a : String}
+    (hr : a = "emit" ∨ handoverOperations.contains a = true) :
+    S.labelBefore a = S.wBindings := by
+  rcases hr with rfl | ha
+  · rfl
+  · rcases List.mem_cons.1 (List.contains_iff_mem.1 ha) with rfl | ha
+    · rfl
+    · rw [List.mem_singleton.1 ha]; rfl
+
+/-- One hop is two steps of the calculus: the Aufnahme from λ(x) to B_W
+(R.5.4), then the output from B_W to the label it leaves with (R.5.5,
+R.5.6). -/
+theorem Hop.path (wf : Γ.WellFormed) {lx ly : List String} (h : Hop Γ lx ly) :
+    Path Γ.rules {l | l ∈ lx} {l | l ∈ ly} := by
+  obtain ⟨bw, ⟨S, I, P, hv, hr, hx, hb⟩, ⟨S', I', P', hv', hr', hb', hl⟩⟩ := h
+  have hin := verify_step wf hv
+  rw [← (verify_rule hv).1, hr] at hin
+  have hout := verify_step wf hv'
+  rw [← exitLabel_eq hv' hr' hl, labelBefore_output ((verify_rule hv').1 ▸ hr')] at hout
+  subst hx hb
+  rw [Snapshot.wBindings, hb'] at hout
+  exact .tail (.single hin) hout
+
+/-- A path of hops is a path of the calculus. -/
+theorem EnginePath.path (wf : Γ.WellFormed) {lx ly : List String} (p : EnginePath Γ lx ly) :
+    Path Γ.rules {l | l ∈ lx} {l | l ∈ ly} := by
+  induction p with
+  | refl => exact .refl
+  | tail _ h ih => exact ih.trans (h.path wf)
 
 /-- A.3 at the engine: along every path of verified hops, λ(x) ⊆ λ(y). -/
-theorem enginePath_preservation {Γ : Registry} (wf : Γ.WellFormed) {lx ly : List String}
-    (p : EnginePath Γ lx ly) : ∀ l ∈ lx, l ∈ ly := by
-  induction p with
-  | refl => exact fun _ h => h
-  | hop h _ ih =>
-    obtain ⟨bw, ⟨S, I, P, hv, hr, hx, hb⟩, ⟨S', I', P', hv', hr', hb', hl⟩⟩ := h
-    have ⟨hduty, _⟩ := verify_sound_rfc wf hv
-    simp only [LabelDuty, hr, ite_true] at hduty
-    have hexit := exit_label wf hv' hr' hl
-    exact fun l hl' => ih l (hexit l (hb' ▸ hb ▸ hduty l (hx ▸ hl')))
+theorem enginePath_preservation (wf : Γ.WellFormed) {lx ly : List String}
+    (p : EnginePath Γ lx ly) : {l | l ∈ lx} ⊆ {l | l ∈ ly} :=
+  preservation (p.path wf)
 
 /-- A.3, corollary at the engine: a verified `store` or `transfer` of an
 object at the end of a path reaches only observers in R_Γ(λ(x)). -/
-theorem enginePath_handover {Γ : Registry} (wf : Γ.WellFormed) {lx ly : List String}
+theorem enginePath_handover (wf : Γ.WellFormed) {lx ly : List String}
     (p : EnginePath Γ lx ly) {S : Snapshot} {I : Intent} {P : Proof}
     (h : verify Γ S I P = .valid) (hr : handoverOperations.contains P.rule = true)
     (hy : S.objectLabels = ly) {env : List String} (henv : Γ.environment? S.environment = some env)
-    {o : String} (ho : o ∈ env) : recipients Γ.rules (· ∈ lx) o := by
-  have ⟨_, _, hrec, _⟩ := verify_sound_rfc wf h
-  simp only [checkedLabel, hr, ite_true] at hrec
-  exact recipients_antitone Γ.rules (fun l hl => hy ▸ enginePath_preservation wf p l hl) o
-    (hrec o ⟨env, henv, ho⟩)
+    {o : String} (ho : o ∈ env) : o ∈ recipients Γ.rules {l | l ∈ lx} := by
+  have hop : I.operation ∈ handoverOperations :=
+    (verify_rule h).1 ▸ List.contains_iff_mem.1 hr
+  have hhand := handoverDerivable_iff_mayHandover.1 (verify_handoverDerivable wf hop h)
+  subst hy
+  by_contra hno
+  exact no_forbidden_recipient Γ.rules (outputSituation Γ S I.operation) hno (p.path wf)
+    ⟨env, henv, ho⟩ hhand.permitted
 
 /-- Hence no verified `store` or `transfer` of anything that depends on x
 reaches an observer outside R_Γ(λ(x)) without a Lockerung. -/
-theorem enginePath_no_forbidden {Γ : Registry} (wf : Γ.WellFormed) {lx ly : List String}
+theorem enginePath_no_forbidden (wf : Γ.WellFormed) {lx ly : List String}
     (p : EnginePath Γ lx ly) {S : Snapshot} {I : Intent} {P : Proof}
     (hr : handoverOperations.contains P.rule = true) (hy : S.objectLabels = ly)
     {env : List String} (henv : Γ.environment? S.environment = some env) {o : String}
-    (ho : o ∈ env) (hno : ¬ recipients Γ.rules (· ∈ lx) o) : verify Γ S I P ≠ .valid :=
+    (ho : o ∈ env) (hno : o ∉ recipients Γ.rules {l | l ∈ lx}) : verify Γ S I P ≠ .valid :=
   fun h => hno (enginePath_handover wf p h hr hy henv ho)
 
 end KomkiSpec
