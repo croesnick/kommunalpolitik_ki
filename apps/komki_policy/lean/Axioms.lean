@@ -1,24 +1,40 @@
 import KomkiSpec
 
 /-!
-The main theorems and the axioms they rest on. CI fails if `sorryAx`
-appears; `lake build` already fails on any `sorry` warning.
+Prints the axioms each main theorem rests on. `check-axioms.sh` runs this
+file and fails unless every theorem below depends only on Lean's standard
+axioms (`propext`, `Classical.choice`, `Quot.sound`): a `sorry` shows up as
+`sorryAx`, a home-made `axiom` under its own name. `lake build` already
+fails on any `sorry`, since every warning is an error.
 -/
 
 open KomkiSpec
 
 #print axioms verify_sound
-#print axioms verify_sound_rfc
-#print axioms derivable_permitted
-#print axioms handover_within_admitted
+#print axioms verify_admitDerivable
+#print axioms verify_emitDerivable
+#print axioms verify_handoverDerivable
+#print axioms Examples.verify_sound_needs_wellFormed
+#print axioms verify_valid_tree
 #print axioms verify_emit_assigns
-#print axioms derive_sound
-#print axioms derive_complete
-#print axioms derive_permit_stable
-#print axioms derive_deny_stable
-#print axioms derive_verifies
 #print axioms verifyReport_verdict
 #print axioms proofError_decodes
+#print axioms verify_sound_rfc
+#print axioms admitDerivable_iff_mayAdmit
+#print axioms emitDerivable_iff_mayEmit
+#print axioms handoverDerivable_iff_mayHandover
+#print axioms derivable_iff_mayPerform
+#print axioms derive_sound
+#print axioms derive_complete
+#print axioms derive_verifies
+#print axioms verify_complete
+#print axioms derive_permit_stable
+#print axioms derive_deny_stable
+#print axioms Registry.wellFormed_sound
+#print axioms Snapshot.wellFormed_sound
+#print axioms Registry.wellFormed_authorities
+#print axioms Registry.compiledOk_sound
+#print axioms Snapshot.validated_sound
 #print axioms snapshotError_validated
 #print axioms registryError_compiledOk
 #print axioms Json.canonical_injective
@@ -55,5 +71,10 @@ open KomkiSpec
 #print axioms recipients_antitone
 #print axioms permitted_antitone
 #print axioms no_forbidden_recipient
-#print axioms Registry.compiledOk_sound
-#print axioms Snapshot.validated_sound
+#print axioms step_iff_subset
+#print axioms verify_step
+#print axioms handover_within_admitted
+#print axioms isLowerSet_visible
+#print axioms MayAdmit.visible
+#print axioms MayEmit.visible
+#print axioms visible_eq_powerset
