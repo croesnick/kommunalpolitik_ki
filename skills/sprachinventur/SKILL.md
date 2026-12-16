@@ -50,4 +50,4 @@ Für ein Einzelverdikt („Ist dieser Begriff okay?“) genügen die Schritte 3 
 
 ## Nach dem Sweep
 
-`mix format` muss grün sein, die Schlusszählung steht im Inventur-Dokument, und neue deutsche Textpassagen gehen vor dem Commit durch den humanizer-de-Pass (Repo-Regel). Beleg-URLs vor Veröffentlichung stichprobenartig prüfen.
+`mix format` muss grün sein, und die Schlusszählung steht im Inventur-Dokument. Beleg-URLs vor Veröffentlichung stichprobenartig prüfen.

@@ -103,12 +103,10 @@ insbesondere die längste Zeile und den Footer.
 
 ### 6. Einbetten
 
-Relativer Pfad in die README, aussagekräftiger Alt-Text, neue Prosa durch den
-humanizer-de-Skill. Aussagen über das Bild müssen zum Bildinhalt stimmen
-(Claim-Lock).
+Relativer Pfad in die README, aussagekräftiger Alt-Text. Aussagen über das
+Bild müssen zum Bildinhalt stimmen (Claim-Lock).
 
-**Erledigt, wenn**: README-Text und Bildinhalt zusammenpassen und der
-humanizer-Audit für den neuen Abschnitt sauber ist.
+**Erledigt, wenn**: README-Text und Bildinhalt zusammenpassen.
 
 ## tmux-Fallen
 
