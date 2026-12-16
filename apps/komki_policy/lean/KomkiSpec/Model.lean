@@ -1,4 +1,3 @@
-import KomkiSpec.Calculus
 import KomkiSpec.Evaluator
 
 /-!
@@ -35,8 +34,10 @@ structure Snapshot where
   workspaceBindings : List String
   workspaceValid : Bool
   environment : String
+  /-- `classified` or `quarantine` (CONTRACT.md § 2.2). -/
   classification : String
-  /-- λ(x): sorted, unique, registered. -/
+  /-- λ(x), or λ(y) in a `store` or `transfer` snapshot (CONTRACT.md § 4.7):
+  sorted, unique, registered. -/
   objectLabels : List String
   /-- Fact name → `value`. -/
   facts : List (String × JVal)
@@ -83,11 +84,6 @@ def Registry.readersOf (Γ : Registry) (b : String) : List String :=
 /-- The invariant `Registry.compile/1` enforces: readers ⊆ 𝒪. -/
 def Registry.WellFormed (Γ : Registry) : Prop :=
   ∀ b o, o ∈ Γ.readersOf b → o ∈ Γ.observers
-
-/-- Γ as the calculus sees it (R.5.1). -/
-def Registry.rules (Γ : Registry) : Rules String String where
-  observers o := o ∈ Γ.observers
-  readers b o := o ∈ Γ.readersOf b
 
 def Snapshot.fact? (S : Snapshot) : Facts := fun n => S.facts.lookup n
 
