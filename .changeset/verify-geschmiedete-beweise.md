@@ -2,9 +2,9 @@
 komki: patch
 ---
 
-# komki-policy verify verwirft weitere geschmiedete Beweise
+# komki-policy verify verwirft weitere gefälschte Beweisbäume
 
-Drei Klassen geschmiedeter Permit-Bäume, die `komki-policy verify` (und die Bibliotheksprüfung `KomkiPolicy.Verify.check/4`) fälschlich als gültig bescheinigt hat, werden jetzt verworfen:
+Drei Arten gefälschter Permit-Bäume, die `komki-policy verify` (und die Bibliotheksprüfung `KomkiPolicy.Verify.check/4`) fälschlich als gültig bescheinigt hat, werden jetzt verworfen:
 
 - Eine `binding_condition`-Prämisse mit `"expression": null` kann eine fehlende Operationsregel nicht mehr kaschieren: Die Eingabevalidierung lehnt `null` als Ausdruck ab (Eingabefehler, Exit 2), und ohne Registry-Eintrag feuert `expression_mismatch` immer — unabhängig vom behaupteten Wert.
 - Eine Fakt-Prämisse entlädt ihren Slot nur noch mit der Tatsache, die ihr Name benennt (`fact == name`); eine auf eine andere, wahre Tatsache umgelenkte Prämisse ist eine unbekannte Prämisse (Exit 1).
