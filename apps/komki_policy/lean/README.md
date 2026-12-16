@@ -233,7 +233,7 @@ Der strenge Parser liest die kanonische Form (CONTRACT.md § 6) jedes Werts mit 
 
 ### Dem Parser geht die Fuel nicht aus (`Json.parse_noFuel`)
 
-Auf jeder Eingabe reicht die Fuel des Parsers (`4 · Größe + 4`): `parse` antwortet nie `fuel`, sondern immer nach der strengen Grammatik des Modells, wie `JSON.parse/1`, das keine Fuel kennt (`Json.parse_noFuel`). Dass die Antworten übereinstimmen, hält der Differenztest (siehe [Was nicht bewiesen ist](#was-nicht-bewiesen-ist)).
+Auf jeder Eingabe reicht die Fuel des Parsers (`4 · Größe + 4`): `parse` antwortet nie `fuel`, sondern immer nach der strengen Grammatik des Modells (CONTRACT.md § 6), wie `JSON.parse/1`, das keine Fuel kennt (`Json.parse_noFuel`). Dass die Antworten übereinstimmen, hält der Differenztest (siehe [Was nicht bewiesen ist](#was-nicht-bewiesen-ist)).
 
 ### Die Brücke antwortet mit dem Modell (`deriveCase_decides`, `deriveCase_unsupported`, `releaseCase_decides`, `advanceCase_decides`, `verifyCase_decides`, `verifyCase_verdict`, `verifyCase_outputError`, `cliCase_verify`, `cliCase_decide`, `cliCase_decide_release`, `cliCase_advance`)
 
