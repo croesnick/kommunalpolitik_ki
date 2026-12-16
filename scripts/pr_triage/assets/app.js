@@ -148,6 +148,9 @@ function listen() {
 
 // -- what a group needs next ----------------------------------------------------
 
+// A failed job is over: it blocks nothing, and its step is offered again.
+const running = (c) => !!(c.job && !c.job.error);
+
 // The one step the detail puts first. Everything else stays quiet.
 function primaryStep(c) {
   const a = c.actions;
@@ -156,7 +159,8 @@ function primaryStep(c) {
   if (c.done) return { kind: "done", label: "Wieder öffnen" };
   if (c.verdict === "drop") return { kind: "close", label: c.stack ? `#${c.root} schließen` : "Schließen" };
   if (mergeable && ["go", "read", "ask"].includes(c.verdict)) return { kind: "merge", label: c.stack ? `#${c.root} mergen` : "Mergen" };
-  if (!fresh && !c.job && !c.automation) return { kind: "assess", label: c.assessment ? "Neu bewerten" : "Bewerten lassen" };
+  if (!fresh && !running(c) && !c.automation)
+    return { kind: "assess", label: c.job?.kind === "assess" ? "Nochmal bewerten" : c.assessment ? "Neu bewerten" : "Bewerten lassen" };
   if (a.update) return { kind: "update", label: "Auf main aktualisieren" };
   if (a.rerun) return { kind: "rerun", label: "CI neu starten" };
   return { kind: "open", label: "Auf GitHub öffnen" };
@@ -166,7 +170,7 @@ function run(kind, c) {
   if (!c) return;
   if (kind === "merge") return merge(c.root);
   if (kind === "close") return closePr(c.root);
-  if (kind === "assess" && !(c.job && !c.job.error)) return act("assess:" + c.id, `/api/assess/${encodeURIComponent(c.id)}`, {}, "Bewertung gestartet");
+  if (kind === "assess" && !running(c)) return act("assess:" + c.id, `/api/assess/${encodeURIComponent(c.id)}`, {}, "Bewertung gestartet");
   if (kind === "update" && c.actions.update) return act("update:" + c.root, `/api/pr/${c.root}/update`, {}, "Auf main aktualisiert");
   if (kind === "rerun" && c.actions.rerun) return act("rerun:" + c.root, `/api/pr/${c.root}/rerun`, {}, "CI neu gestartet");
   if (kind === "open") return window.open(c.url, "_blank", "noopener");
@@ -230,7 +234,7 @@ function render() {
   $("assess-all").textContent = `${plural(todo, "unbewerteten Vorgang", "unbewertete Vorgänge")} bewerten …`;
 }
 
-const needsAssessment = (c) => (!c.assessment || c.assessment.stale) && !c.job && !["go", "drop"].includes(c.verdict) && !c.done && !c.automation;
+const needsAssessment = (c) => (!c.assessment || c.assessment.stale) && !running(c) && !["go", "drop"].includes(c.verdict) && !c.done && !c.automation;
 
 function renderList(cards) {
   if (!cards.length) {
@@ -260,7 +264,7 @@ function rowHtml(c) {
 }
 
 function rowMeta(c) {
-  if (c.job && !c.job.error) return `<span class="spinner"></span>${{ verify: "Gegenprobe läuft", compare: "Wird verglichen" }[c.job.kind] || "Wird bewertet"}`;
+  if (running(c)) return `<span class="spinner"></span>${{ verify: "Gegenprobe läuft", compare: "Wird verglichen" }[c.job.kind] || "Wird bewertet"}`;
   if (c.job?.error) return `${{ verify: "Gegenprobe", compare: "Vergleich" }[c.job.kind] || "Bewertung"} gescheitert`;
   if (c.done) return "Erledigt";
   const parts = [];
@@ -336,11 +340,11 @@ function actionsHtml(c, step) {
   if (step.kind !== "merge" && c.verdict !== "drop" && !c.done) visible.push(btn("merge", mergeLabel, "", a.merge.blockers.length > 0, a.merge.blockers.join("; ")));
 
   const more = [];
-  if (step.kind !== "assess") more.push(item("assess", c.assessment ? "Neu bewerten" : "Bewerten lassen", "A", "", !!(c.job && !c.job.error)));
+  if (step.kind !== "assess") more.push(item("assess", c.assessment ? "Neu bewerten" : "Bewerten lassen", "A", "", running(c)));
   if (a.update && step.kind !== "update") more.push(item("update", "Auf main aktualisieren", "U"));
   if (a.rerun && step.kind !== "rerun") more.push(item("rerun", "Fehlgeschlagene CI neu starten"));
   if (step.kind !== "open") more.push(item("open", "Auf GitHub öffnen", "O"));
-  more.push(item("compare-pick", "Mit anderem Vorgang vergleichen …", "", "", !!(c.job && !c.job.error)));
+  more.push(item("compare-pick", "Mit anderem Vorgang vergleichen …", "", "", running(c)));
   if (step.kind !== "close") more.push(`<hr>${item("close", c.stack ? `#${c.root} schließen …` : "Schließen …", "", "danger")}`);
   const menu = `<details class="menu"><summary class="btn quiet" aria-label="Weitere Aktionen">Mehr</summary><div class="menu-list">${more.join("")}</div></details>`;
 
@@ -354,7 +358,7 @@ function actionsHtml(c, step) {
   }
 
   return `<div class="actions">
-      ${btn(step.kind, `${esc(step.label)}<kbd class="key">↩</kbd>`, "primary", step.kind === "assess" && !!c.job)}
+      ${btn(step.kind, `${esc(step.label)}<kbd class="key">↩</kbd>`, "primary", step.kind === "assess" && running(c))}
       ${visible.join("")}${menu}
       ${note ? `<span class="note">${note}</span>` : ""}
     </div>`;
@@ -363,7 +367,20 @@ function actionsHtml(c, step) {
 function jobHtml(c) {
   if (!c.job) return "";
   const kind = { verify: "Gegenprobe", compare: "Vergleich" }[c.job.kind] || "Bewertung";
-  if (c.job.error) return `<p class="job err">${kind} gescheitert: ${esc(c.job.error)}</p>`;
+  if (c.job.error) {
+    // Claude Code's wording when the account's limit is used up, e.g.
+    // "You've hit your session limit · resets 9:40pm (Europe/Berlin)".
+    // A bare clock time becomes 24-hour time; anything else ("Dec 4, 9am")
+    // is shown as it came.
+    const limit = /hit your .*limit/i.test(c.job.error);
+    const resets = c.job.error.match(/resets\s+([^(]+)/i)?.[1].trim();
+    const clock = resets?.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
+    const at = clock
+      ? `, wieder frei ab ${(Number(clock[1]) % 12) + (clock[3].toLowerCase() === "pm" ? 12 : 0)}:${clock[2] || "00"} Uhr`
+      : resets ? `, wieder frei: ${esc(resets)}` : "";
+    const text = limit ? `Das Claude-Limit ist erreicht${at}. Danach neu starten.` : esc(c.job.error);
+    return `<p class="job err" title="${esc(c.job.error)}">${kind} gescheitert: ${text}</p>`;
+  }
   if (c.job.started) return `<p class="job"><span class="spinner"></span>${kind} läuft seit ${time(c.job.started)} Uhr, meist einige Minuten. Du kannst solange weitermachen.</p>`;
   return `<p class="job"><span class="spinner"></span>${kind} wartet auf einen freien Platz.</p>`;
 }
@@ -405,7 +422,7 @@ function pointHtml(c, p, i, checkable) {
       p.diff ? `<a href="${esc(p.diff)}" target="_blank" rel="noopener">Im Diff</a>` : "",
       `<a href="${esc(p.blob)}" target="_blank" rel="noopener">Datei</a>`,
       checkable && !checks[p.check]
-        ? `<button type="button" class="link" data-verify="${esc(c.id)}" data-index="${i}" ${busy.has(verifyKey) || c.job ? "disabled" : ""} title="Eine zweite Session versucht, diese Stelle zu widerlegen">Gegenprobe</button>`
+        ? `<button type="button" class="link" data-verify="${esc(c.id)}" data-index="${i}" ${busy.has(verifyKey) || running(c) ? "disabled" : ""} title="Eine zweite Session versucht, diese Stelle zu widerlegen">Gegenprobe</button>`
         : "",
     ];
     body = `<div class="point-body">
@@ -476,7 +493,7 @@ function moreHtml(c, a) {
       `<ol class="points">${a.elsewhere.map((p, i) => pointHtml(c, p, i, false)).join("")}</ol>`);
   }
   if (c.overlaps.length) {
-    const busyJob = !!(c.job && !c.job.error);
+    const busyJob = running(c);
     const compared = new Set(c.comparisons.filter((x) => !x.stale).map((x) => x.other));
     h += details(`${c.id}-overlaps`, `Gleiche Dateien wie ${plural(c.overlaps.length, "anderer Vorgang", "andere Vorgänge")}`,
       `<ul class="overlaps">${c.overlaps
