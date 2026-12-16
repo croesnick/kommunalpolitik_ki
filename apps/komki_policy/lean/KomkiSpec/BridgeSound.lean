@@ -75,8 +75,9 @@ theorem firstUnknown_none {kvs : List (String × JVal)} {allowed : List String} 
     allowed.contains k = true := by
   apply Classical.byContradiction
   intro hc
-  have hm : k ∈ sortStrings ((kvs.map (·.1)).filter fun k => !allowed.contains k) :=
-    mem_sortStrings.2 (List.mem_filter.2 ⟨lookup_mem_keys hk, by simpa using hc⟩)
+  have hm : k ∈ sortStrings ((kvs.map (·.1)).filter fun k => !allowed.contains k) := by
+    unfold sortStrings
+    exact List.mem_mergeSort.2 (List.mem_filter.2 ⟨lookup_mem_keys hk, by simpa using hc⟩)
   simp only [firstUnknown, List.head?_eq_none_iff] at h
   rw [h] at hm
   simp at hm
