@@ -238,7 +238,7 @@ Auf jeder Eingabe reicht die Fuel des Parsers (`4 · Größe + 4`): `parse` antw
 
 ### SHA-256 liefert die bekannten Digests (`Sha256.known_answers`)
 
-Das SHA-256 des Modells liefert denselben Digest wie `shasum -a 256` auf den gängigen Testnachrichten (`""`, `"abc"`, 448 und 896 Bit), an den Padding-Grenzen (55, 56 und 64 Byte), auf einer UTF-8-Nachricht und auf einem Call-Hash-Eingang in kanonischer Form über vier Blöcke (`Sha256.known_answers`). Der Kernel rechnet nach (`decide +kernel`, ohne `native_decide`). Das prüft die Implementierung auf diesen Eingaben, nicht für jede.
+Das SHA-256 des Modells, mit dem die Brücke den Call-Hash rechnet (CONTRACT.md § 2.6), liefert denselben Digest wie `shasum -a 256` auf den gängigen Testnachrichten (`""`, `"abc"`, 448 und 896 Bit), an den Padding-Grenzen (55, 56 und 64 Byte), auf einer UTF-8-Nachricht und auf einem Call-Hash-Eingang in kanonischer Form über vier Blöcke (`Sha256.known_answers`). Der Kernel rechnet nach (`decide +kernel`, ohne `native_decide`). Das prüft die Implementierung auf diesen Eingaben, nicht für jede.
 
 ### Die Brücke antwortet mit dem Modell (`deriveCase_decides`, `deriveCase_unsupported`, `releaseCase_decides`, `advanceCase_decides`, `verifyCase_decides`, `verifyCase_verdict`, `verifyCase_outputError`, `cliCase_verify`, `cliCase_decide`, `cliCase_decide_release`, `cliCase_advance`)
 
