@@ -16,9 +16,11 @@ step 4), so `verify` has nothing to check, and the proofs read
    `offenlegung_permit` assemble them.
 
 A third layer to a rule of RFC 0003 is missing on purpose. An
-Aktionsfreigabe replaces Erlaubt by the release (R.6.1), and a Lockerung
-(R.5.7) is not a regular `Step`, because A.3 holds only without one. Which
-bindings a Lockerung needs a Befugnis for is open (#638).
+Aktionsfreigabe bridges the basis and the conditions of the bindings, for
+`emit` and `transfer` also the recipient check (CONTRACT.md § 4.6). RFC 0003
+gives it no rule with a formula (R.6.1), and `Step` has one case per rule. A
+Lockerung (R.5.7) is not a regular `Step`, because A.3 holds only without one.
+Which bindings a Lockerung needs a Befugnis for is open (#638).
 
 `release_single_use`: once `advance` has committed the planned consumption,
 the same release never permits again, at that stand or any later one (B.8,
