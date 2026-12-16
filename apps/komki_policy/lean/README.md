@@ -448,7 +448,7 @@ Lokal laufen dieselben Prüfungen wie in der CI. Einmalig elan installieren, die
    KOMKI_SPEC_BIN=<pfad> mix test --only lean_spec                      # anderes komki-spec
    ```
 
-   Die Mindestzahlen gelten unabhängig von `KOMKI_SPEC_RUNS`. Mit 500 Szenarien etwa entstehen nur 113 gültige `admit`-Bäume, und der Differenztest von `verify` scheitert.
+   Die Mindestzahlen gelten unabhängig von `KOMKI_SPEC_RUNS`. Mit 500 Szenarien etwa entstehen nur 112 gültige `admit`-Bäume, und der Differenztest von `verify` scheitert.
 
 3. Meldet ein Differenztest Abweichungen, die Fälle einzeln prüfen. Der Test schreibt sie als JSONL-Datei ins Temp-Verzeichnis. Die Fehlermeldung nennt den Pfad und für die ersten fünf Fälle beide Urteile. Die Datei im Verzeichnis `apps/komki_policy/lean` an `komki-spec` übergeben:
 
