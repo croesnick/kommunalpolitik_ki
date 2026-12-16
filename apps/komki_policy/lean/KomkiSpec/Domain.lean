@@ -1,21 +1,35 @@
-import KomkiSpec.DeriveSound
 import KomkiSpec.Release
 
 /-!
 # The validated domain, checked at runtime
 
 The theorems assume what `Registry.compile/1` and `Context` enforce
-(`Registry.WellFormed`, `Snapshot.WellFormed`). The bridge checks both on
-every case of the differential test, so an input Elixir lets through outside
-that domain turns the test red instead of slipping past the theorems.
+(`Registry.WellFormed`, `Registry.AuthoritiesKnown`, `Snapshot.WellFormed`).
+The bridge checks them on every case of the differential test, so an input
+Elixir lets through outside that domain turns the test red instead of
+slipping past the theorems. The executable `komki-spec` imports this file,
+so it stays free of Mathlib.
 -/
 
 namespace KomkiSpec
 
+/-- What `Context.validate_snapshot/2` guarantees and the theorems about
+`derive` use. -/
+structure Snapshot.WellFormed (S : Snapshot) : Prop where
+  classification : S.classification = "classified" ∨ S.classification = "quarantine"
+  baseFactsBoolean : ∀ n ∈ admitBaseFacts, ∀ v, S.fact? n = some v → ∃ b, v = .bool b
+  /-- B_W and λ(x) are sorted and unique (§ 2.2). -/
+  bindingsSorted : sortStrings S.workspaceBindings = S.workspaceBindings
+  bindingsUnique : sortDedup S.workspaceBindings = S.workspaceBindings
+  labelsSorted : sortStrings S.objectLabels = S.objectLabels
+  labelsUnique : sortDedup S.objectLabels = S.objectLabels
+
+/-- `Registry.WellFormed` and `Registry.AuthoritiesKnown`, as a check. -/
 def Registry.wellFormed (Γ : Registry) : Bool :=
   Γ.bindings.all fun (_, bd) =>
     bd.readers.all Γ.observers.contains && bd.befugnisse.all fun x => Γ.observers.contains x.1
 
+/-- `Snapshot.WellFormed`, as a check. -/
 def Snapshot.wellFormed (S : Snapshot) : Bool :=
   (S.classification == "classified" || S.classification == "quarantine") &&
   admitBaseFacts.all (fun n => match S.fact? n with
@@ -52,6 +66,7 @@ theorem Registry.wellFormed_sound {Γ : Registry} (h : Γ.wellFormed = true) : �
     exact List.contains_iff_mem.1 (List.all_eq_true.1 this.1 o ho)
   · cases ho
 
+/-- The check also establishes `Registry.AuthoritiesKnown`. -/
 theorem Registry.wellFormed_authorities {Γ : Registry} (h : Γ.wellFormed = true) :
     Γ.AuthoritiesKnown := by
   intro b bd hbd x hx
