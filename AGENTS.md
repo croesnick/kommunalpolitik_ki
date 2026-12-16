@@ -133,7 +133,7 @@ Pro Tool unter `tools/`: `uv sync`, `uv run ruff check`, `uv run ruff format --c
 
 ### Lean
 
-Die Lean-Spezifikation unter `apps/komki_policy/lean/` beweist `derive` samt Freigabe-Zweigen, `verify`, den Remedy-Katalog und `advance` und gleicht sie samt JSON-Schicht und Call-Hash per Differenztest ab. Sie ist ein Prüforakel, kein Tool im Sinne von § 1 (GO in #625). Ändert ein PR ein Modul, das `apps/komki_policy/lean/SYNC.sha256` pinnt, zieht er das Lean-Modell nach: [README](apps/komki_policy/lean/README.md).
+`apps/komki_policy/lean/` enthält ein Lean-Modell von `derive` (normaler Zweig und Freigabe-Zweige), von `verify`, dem Prüfer für Beweisbäume (Regelzweige `admit`, `emit`, `store` und `transfer`), des Remedy-Katalogs und von `advance`: Beweise über das Modell und Differenztests, die `derive.ex`, `verify.ex`, `remedies.ex` und `stand.ex` samt JSON-Schicht und Call-Hash mit dem Modell vergleichen. Es prüft nur in Repo und CI und ist deshalb kein Tool im Sinne von § 1 (GO in #625). Ändert ein PR ein Elixir-Modul, dessen Prüfsumme in `apps/komki_policy/lean/SYNC.sha256` steht, prüft er das Lean-Modell gegen die Änderung, passt es bei Bedarf an und erneuert die Prüfsummen: [README](apps/komki_policy/lean/README.md#wenn-sich-der-elixir-code-ändert).
 
 ### Versionen
 
