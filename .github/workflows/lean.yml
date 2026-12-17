@@ -38,7 +38,8 @@ jobs:
   lean:
     name: Lean-Spezifikation und Differenztest
     runs-on: ubuntu-latest
-    # Grün dauert der Job 4 bis 5 Minuten. Ohne Grenze liefe ein hängender
+    # Grün dauert der Job mit Mathlib rund 7 Minuten (6:34 bis 7:08 am
+    # 17.12.2026 auf #683, #684 und #686). Ohne Grenze liefe ein hängender
     # roter Lauf bis zum GitHub-Standard von 6 Stunden (#682).
     timeout-minutes: 30
     env:
