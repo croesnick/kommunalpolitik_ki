@@ -144,6 +144,31 @@ keine Herabstufungsbefugnis: `assigned_label` bleibt B_W.
 
 ## Architektur
 
+So läuft ein Aufruf der CLI durch die Engine. Jeder Befehl ist ein eigener
+Einstieg, die Kästen sind Module aus der Tabelle unten. `verify` prüft den
+Beweisbaum eines `permit` nur, wenn jemand es aufruft. Im komki-Lauf tut das
+der Vermittler in Gate 2 ([komki_mediator](../komki_mediator/README.md#gate-1--gate-2--pdr)).
+`plan` antwortet immer `unsupported` (Exit 3).
+
+```mermaid
+flowchart TB
+  IN["JSON-Dateien"] --> EP["Eingabeprüfung<br/>JSON.parse · Registry.compile/1 · Context"]
+  EP -->|"Verstoß"| E2["Eingabefehler · Exit 2"]
+  EP -->|"validate"| VAL["Registry gültig · Exit 0"]
+  EP -->|"decide"| D["Derive.decide/3"]
+  EP -->|"decide --release --stand"| DR["Derive.decide_with_release/5"]
+  EP -->|"verify"| V["Verify.check/4"]
+  EP -->|"advance"| A["Stand.advance/2"]
+  D --> DEC["Decision · Exit 0<br/>permit mit Beweisbaum,<br/>deny oder indeterminate mit Remedy-Katalog"]
+  DR --> DECR["Decision · Exit 0<br/>permit mit release-Vorschlag,<br/>deny mit Remedy-Katalog"]
+  D -->|"Regelzweig fehlt"| U["unsupported · Exit 3"]
+  DR -->|"Regelzweig oder Freigabeart fehlt"| U
+  DECR -.->|"release-Objekt als --proposal"| A
+  A --> AR["neuer Stand · Exit 0<br/>refused · Exit 1"]
+  V --> VR["valid · Exit 0<br/>invalid · Exit 1"]
+  DEC -.->|"Beweisbaum, im komki-Lauf durch den Vermittler"| V
+```
+
 | Modul | Aufgabe |
 |---|---|
 | `KomkiPolicy.JSON` | Strenger JSON-Parser (keine doppelten Schlüssel, kein `NaN`) + kanonischer Encoder (§ 6) |
