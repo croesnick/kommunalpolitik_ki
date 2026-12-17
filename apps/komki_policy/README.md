@@ -165,13 +165,13 @@ flowchart TB
   DR -->|"Operation oder kind nicht unterstützt"| U
   V --> VR["valid · Exit 0<br/>invalid · Exit 1"]
   A --> AR["neuer Stand · Exit 0<br/>refused · Exit 1"]
-  VAL & D & DR & V & A --> E2["Eingabefehler · Exit 2"]
+  C & VAL & D & DR & V & A --> E2["Eingabefehler · Exit 2"]
   DECR -.->|"release-Objekt als --proposal"| A
 ```
 
 Die gestrichelte Kante ist kein Aufruf der Engine. Der Aufrufer gibt das
-`release`-Objekt einer Freigabe-Permit-Decision an `advance` weiter. Ebenso
-ruft niemand `verify` automatisch auf. Im komki-Lauf prüft der Vermittler in
+`release`-Objekt einer Freigabe-Permit-Decision an `advance` weiter. Die
+Engine ruft `verify` nie von sich aus auf. Im komki-Lauf prüft der Vermittler in
 Gate 2 den Beweisbaum eines `admit`-Permits mit `Verify.check/4`
 ([komki_mediator](../komki_mediator/README.md#gate-1--gate-2--pdr)).
 
