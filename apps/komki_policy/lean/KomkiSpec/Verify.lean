@@ -110,7 +110,7 @@ def allowedRecipients (registry : Registry) : List String → List String
     sortStrings ((registry.readersOf b).filter fun o => bs.all fun b' =>
       (registry.readersOf b').contains o)
 
-/-- Step 7: ρ_Γ(c) ⊆ R_Γ(B_W), claims as computed. -/
+/-- Step 7: ρ_Γ(σ) ⊆ R_Γ(B_W), claims as computed. -/
 def recipientInclusionOk (registry : Registry) (snapshot : Snapshot) (p : Premise) : Bool :=
   match registry.environment? snapshot.environment with
   | none => false

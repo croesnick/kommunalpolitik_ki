@@ -116,8 +116,8 @@ Der Kalkül (`KomkiSpec/Calculus.lean`) und die Kommentare verwenden die Schreib
 | B_W | die Bindungen des Arbeitsraums W. Ein Objekt darf nur hinein, wenn sein Label darin liegt |
 | R_Γ(L) | der Empfängerkreis des Labels L: wer Daten erhalten darf, die unter allen Bindungen in L stehen, also die Schnittmenge der zulässigen Empfänger dieser Bindungen |
 | 𝒪 | alle Beobachter, die die Registry kennt, zugleich der Empfängerkreis des leeren Labels |
-| ρ_Γ(c) | die Beobachter einer Verarbeitung c, also wer sie mitbekommen kann. Bei `admit` sind das die Beobachter der [Umgebung](../../../GLOSSARY.md#betreiber--und-laufzeitumgebung), in der der Raum läuft, etwa Betreiber, Logs und Backups |
-| Erlaubt_Γ(c, L) | die Verarbeitung c ist unter allen Bindungen in L erlaubt: Die Basis stimmt (bei `admit`: Objekt nicht in [Quarantäne](../../../GLOSSARY.md#quarantäne), Raum gültig, die [Basisfakten](../CONTRACT.md#42-basisfakten-durch-den-vertrag-festgelegt) wie das Recht zur Operation wahr, Umgebung bekannt), ρ_Γ(c) ⊆ R_Γ(L), und die Bedingung P_b(c) jeder Bindung b ist erfüllt (R.5.2) |
+| ρ_Γ(σ) | die Beobachter der Situation σ, also wer sie mitbekommen kann. Bei `admit` sind das die Beobachter der [Umgebung](../../../GLOSSARY.md#betreiber--und-laufzeitumgebung), in der der Raum läuft, etwa Betreiber, Logs und Backups |
+| Erlaubt_Γ(σ, L) | die Situation σ ist unter allen Bindungen in L erlaubt: Die Basis stimmt (bei `admit`: Objekt nicht in [Quarantäne](../../../GLOSSARY.md#quarantäne), Raum gültig, die [Basisfakten](../CONTRACT.md#42-basisfakten-durch-den-vertrag-festgelegt) wie das Recht zur Operation wahr, Umgebung bekannt), ρ_Γ(σ) ⊆ R_Γ(L), und die Bedingung P_b(σ) jeder Bindung b ist erfüllt (R.5.2) |
 | Gültig_Γ(W) | der Vertrag des Arbeitsraums W ist gültig |
 | Γ;S ⊢ a | die Operation a ist aus dem Regelstand Γ und dem Snapshot S ableitbar (A.7, dort mit einer beschriebenen Wirkung e, die das Modell nicht abbildet) |
 | v ⊑ w | Informationsordnung: w weiß mindestens so viel wie v. Bei Ergebnissen von Bedingungen kann „unbekannt“ zu wahr oder falsch werden, ein bekanntes Ergebnis bleibt. Bei Fakten hat w jeden Fakt von v mit demselben Wert und womöglich weitere |
@@ -142,7 +142,7 @@ Nimmt `verify` einen Baum an, dann verweist der Baum auf genau die Registry, den
 
 Aus `verify_sound` folgt für einen Intent mit der Operation `admit`, dass die drei Prämissen der Aufnahmeregel aus RFC 0003 R.5.4 erfüllt sind: Der Vertrag des Raums ist gültig (Gültig_Γ(W)), das Label des Objekts liegt in den Bindungen des Raums (λ(x) ⊆ B_W), und die Aufnahme ist unter allen Raumbindungen erlaubt. W darf x also aufnehmen.
 
-Dass CONTRACT.md § 4.3 und die Regel des RFC im Modell dasselbe sagen, zeigt `admitDerivable_iff_mayAdmit`: Die eine Seite gilt genau dann, wenn die andere gilt. Viel zu beweisen ist dabei nicht. Die eigentliche Aussage steckt in der Definition `admitSituation`: Sie legt fest, was bei `admit` zur Basis gehört, welche Beobachter ρ_Γ(c) bilden und wann die Bedingung P_b(c) einer Bindung erfüllt ist. Ob diese Lesart R.5.2 trifft, prüft das Review.
+Dass CONTRACT.md § 4.3 und die Regel des RFC im Modell dasselbe sagen, zeigt `admitDerivable_iff_mayAdmit`: Die eine Seite gilt genau dann, wenn die andere gilt. Viel zu beweisen ist dabei nicht. Die eigentliche Aussage steckt in der Definition `admitSituation`: Sie legt fest, was bei `admit` zur Basis gehört, welche Beobachter ρ_Γ(σ) bilden und wann die Bedingung P_b(σ) einer Bindung erfüllt ist. Ob diese Lesart R.5.2 trifft, prüft das Review.
 
 ### Neue Fakten ändern kein bekanntes Ergebnis (`eval_mono`)
 
