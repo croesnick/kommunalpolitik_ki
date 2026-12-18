@@ -1,0 +1,22 @@
+# Lean specification of komki_policy (#625).
+name = "komki_spec"
+version = "0.1.0"
+defaultTargets = ["KomkiSpec", "komki-spec"]
+
+# Every warning of the Lean compiler fails the build; a `sorry` is one.
+[leanOptions]
+warningAsError = true
+
+# Mathlib for the calculus and the proofs. The tag matches lean-toolchain;
+# the executable komki-spec does not import it.
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.35.0"
+
+[[lean_lib]]
+name = "KomkiSpec"
+
+[[lean_exe]]
+name = "komki-spec"
+root = "Main"
