@@ -2,6 +2,8 @@ import KomkiSpec.ProofInputSound
 import KomkiSpec.RegistryInputSound
 import KomkiSpec.CallHashSound
 import KomkiSpec.ReleaseInput
+import KomkiSpec.VerifyReasons
+import KomkiSpec.JsonParseCanon
 
 /-!
 # The bridge decides every accepted case
@@ -14,8 +16,13 @@ not throw; it answers with `derive` resp. `deriveWithRelease` on the decoded
 input, and the call hash comes from a call that always encodes, so
 `callHashOf` never falls back to `""`. `deriveCase_unsupported` covers an
 unsupported operation, which Elixir answers before it checks the snapshot;
-`advanceCase_decides` covers `advance`. The order of the checks and the
-error a rejected case reports stay with the differential test.
+`advanceCase_decides` covers `advance`, `verifyCase_decides` the report of
+`verify`, whose verdict is then `verify`'s (`verifyCase_verdict`), and
+`verifyCase_outputError` the output rule's input error, which Elixir reports
+before it checks the proof tree. `decodeRegistry_transformations_sorted`:
+the bridge keeps the transformations sorted by id, the order the remedy
+catalog lists them in. The order of the checks and the error a rejected
+case reports stay with the differential test.
 -/
 
 namespace KomkiSpec
@@ -365,5 +372,133 @@ theorem releaseCase_decides {j r i s rel st : JVal} (hr : j.get? "registry" = so
     hΓ, hw, hI, hR, hSt, hctx, hre, hste, bind, Except.bind, pure, Except.pure, Option.or]
   cases deriveWithRelease registry snapshot intent release stand
       (callHashOf snapshot intent) <;> rfl
+
+/-- On every case whose context and proof tree the input checks accept,
+`verifyCase` answers with `verifyReport` on the decoded input; an output
+rule's input error comes from `verifyReport` as well. `registry` is the decoded
+registry. With a missing output prerequisite the proof tree need not be
+accepted (`verifyCase_outputError`). -/
+theorem verifyCase_decides {j r i s pr : JVal} (hr : j.get? "registry" = some r)
+    (hi : j.get? "intent" = some i) (hs : j.get? "snapshot" = some s)
+    (hp : j.get? "proof" = some pr) (hreg : registryError r = none) {registry : Registry}
+    (hΓ : decodeRegistry r = .ok registry) (hctx : contextError registry i s = none)
+    (hpe : proofError pr = none) :
+    ∃ snapshot intent proof, decodeSnapshot s = .ok snapshot ∧ decodeIntent i = .ok intent ∧
+      decodeProof pr = .ok proof ∧
+      snapshot.validated registry = true ∧
+        verifyCase j = .ok (verifyReport registry snapshot intent proof) := by
+  have hctx' := hctx
+  simp only [contextError, Option.or_eq_none_iff] at hctx'
+  obtain ⟨hie, hse, _⟩ := hctx'
+  obtain ⟨snapshot, hS, hval, hw⟩ := decodeWorld_ok hr hs hreg hΓ hse
+  obtain ⟨intent, hI⟩ := intentError_decodes hie
+  obtain ⟨proof, hP, _⟩ := proofError_decodes hpe
+  refine ⟨snapshot, intent, proof, hS, hI, hP, hval, ?_⟩
+  simp only [verifyCase, field_ok hr, field_ok hi, field_ok hs, field_ok hp, hΓ, hctx, hw, hI,
+    hpe, hP, bind, Except.bind, pure, Except.pure]
+  unfold verifyReport
+  cases outputInputError? snapshot intent.operation <;> rfl
+
+/-- The bridge's verdict on such a case is `verify`'s, so every theorem about
+`verify` speaks about what the differential test compares. -/
+theorem verifyCase_verdict {j r i s pr : JVal} (hr : j.get? "registry" = some r)
+    (hi : j.get? "intent" = some i) (hs : j.get? "snapshot" = some s)
+    (hp : j.get? "proof" = some pr) (hreg : registryError r = none) {registry : Registry}
+    (hΓ : decodeRegistry r = .ok registry) (hctx : contextError registry i s = none)
+    (hpe : proofError pr = none) :
+    ∃ snapshot intent proof, decodeSnapshot s = .ok snapshot ∧ decodeIntent i = .ok intent ∧
+      decodeProof pr = .ok proof ∧
+      snapshot.validated registry = true ∧
+        (verifyCase j).map Report.verdict = .ok (verify registry snapshot intent proof) := by
+  obtain ⟨snapshot, intent, proof, hS, hI, hP, hval, h⟩ :=
+      verifyCase_decides hr hi hs hp hreg hΓ hctx hpe
+  exact ⟨snapshot, intent, proof, hS, hI, hP, hval, by rw [h, ← verifyReport_verdict]; rfl⟩
+
+/-- A missing output prerequisite (§ 4.5): as `check/4`, the bridge reports
+it before it checks the proof tree, whatever the tree. -/
+theorem verifyCase_outputError {j r i s pr : JVal} (hr : j.get? "registry" = some r)
+    (hi : j.get? "intent" = some i) (hs : j.get? "snapshot" = some s)
+    (hp : j.get? "proof" = some pr) (hreg : registryError r = none) {registry : Registry}
+    (hΓ : decodeRegistry r = .ok registry) (hctx : contextError registry i s = none)
+    {snapshot : Snapshot}
+    {intent : Intent} (hS : decodeSnapshot s = .ok snapshot) (hI : decodeIntent i = .ok intent)
+    {e : InputError}
+    (he : outputInputError? snapshot intent.operation = some e) :
+    verifyCase j = .ok (.error e) := by
+  have hctx' := hctx
+  simp only [contextError, Option.or_eq_none_iff] at hctx'
+  obtain ⟨_, hse, _⟩ := hctx'
+  obtain ⟨snapshot', hS', _, hw⟩ := decodeWorld_ok hr hs hreg hΓ hse
+  rw [hS] at hS'
+  cases hS'
+  simp only [verifyCase, field_ok hr, field_ok hi, field_ok hs, field_ok hp, hΓ, hctx, hw, hI,
+    he, bind, Except.bind, pure, Except.pure]
+
+/-- The bridge keeps a registry's transformations sorted by id; Elixir sorts
+them in `Remedies.matching_transformations/2`. -/
+theorem decodeRegistry_transformations_sorted {j : JVal} {registry : Registry}
+    (h : decodeRegistry j = .ok registry) :
+    (registry.transformations.map (·.1)).Pairwise (fun a b => ¬ b < a) := by
+  unfold decodeRegistry at h
+  simp only [bind, Except.bind, pure, Except.pure] at h
+  repeat' (first | (cases h; done) | split at h)
+  cases h
+  exact Json.mergeSort_keys_sorted _
+
+/-- On a decoded registry the catalog offers its matching transformations
+sorted by id (`entry_transformations`: in the registry's order). -/
+theorem matchingTransformations_sorted {j : JVal} {registry : Registry}
+    (h : decodeRegistry j = .ok registry) (c : CatalogCtx) :
+    ∃ ts : List (String × List String),
+      matchingTransformations registry c = ts.map (fun (id, out) => .transformation id out) ∧
+      (ts.map (·.1)).Pairwise (fun a b => ¬ b < a) := by
+  let keep := fun (t : String × List String × List String) =>
+    t.2.1.all c.objectLabels.contains && t.2.2.all c.checked.contains
+  refine ⟨(registry.transformations.filter keep).map fun t => (t.1, t.2.2), ?_, ?_⟩
+  · simp [matchingTransformations, keep, List.map_map, Function.comp_def]
+  · rw [List.map_map]
+    have hs := decodeRegistry_transformations_sorted h
+    have hsub := ((List.filter_sublist (p := keep) (l := registry.transformations)).map (·.1))
+    exact (hs.sublist hsub).imp id |> fun hp => by simpa [Function.comp_def] using hp
+
+/-- The exit code § 7 assigns to a verdict of `verify`. -/
+def verifyExit : Outcome → Nat
+  | .valid => 0
+  | .invalid => 1
+  | .inputError => 2
+
+/-- `cliCase` with `verify` on files that parse and pass the input checks:
+the exit code is 0 exactly on `valid`, 1 on `invalid`, 2 on an output
+rule's input error, as `cli.ex` (§ 7 contradicts itself here, #648), and the
+output is `verify`'s report. `cliCase` models neither usage errors nor
+extra or missing files; the CLI rejects those with `usage`. -/
+theorem cliCase_verify {j : JVal} {files : List (String × JVal)}
+    (hc : j.get? "command" = some (.str "verify")) (hf : j.get? "files" = some (.obj files))
+    {hr hs hi hp : String} {br bs bi bp : ByteArray} {r s i pr : JVal}
+    (hfr : files.lookup "registry" = some (.str hr)) (hbr : hexBytes hr = .ok br)
+    (hpr : KomkiSpec.Json.parse br = .ok r)
+    (hfs : files.lookup "snapshot" = some (.str hs)) (hbs : hexBytes hs = .ok bs)
+    (hps : KomkiSpec.Json.parse bs = .ok s)
+    (hfi : files.lookup "intent" = some (.str hi)) (hbi : hexBytes hi = .ok bi)
+    (hpi : KomkiSpec.Json.parse bi = .ok i)
+    (hfp : files.lookup "proof" = some (.str hp)) (hbp : hexBytes hp = .ok bp)
+    (hpp : KomkiSpec.Json.parse bp = .ok pr)
+    (hreg : registryError r = none) {registry : Registry} (hΓ : decodeRegistry r = .ok registry)
+    (hctx : contextError registry i s = none) (hpe : proofError pr = none) :
+    ∃ snapshot intent proof, decodeSnapshot s = .ok snapshot ∧ decodeIntent i = .ok intent ∧
+      decodeProof pr = .ok proof ∧
+      cliCase j = .ok
+        (cliResult (verifyExit (verify registry snapshot intent proof))
+          (verifyReport registry snapshot intent proof).toJson) := by
+  let input := JVal.obj [("registry", r), ("snapshot", s), ("intent", i), ("proof", pr)]
+  obtain ⟨snapshot, intent, proof, hS, hI, hP, _, hv⟩ :=
+    verifyCase_decides (j := input) rfl rfl rfl rfl hreg hΓ hctx hpe
+  refine ⟨snapshot, intent, proof, hS, hI, hP, ?_⟩
+  simp [cliCase, strAt_ok hc, field_ok hf, asObj, cliFiles, hfr, hbr, hpr, hfs, hbs, hps, hfi,
+    hbi, hpi, hfp, hbp, hpp, hreg, bind, Except.bind, pure, Except.pure]
+  rw [show verifyCase (JVal.obj [("registry", r), ("snapshot", s), ("intent", i), ("proof", pr)])
+    = _ from hv, ← verifyReport_verdict]
+  cases hvd : Report.verdict (verifyReport registry snapshot intent proof) <;> simp
+      [hvd, verifyExit]
 
 end KomkiSpec
