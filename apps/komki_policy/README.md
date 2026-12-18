@@ -76,7 +76,7 @@ stdout.
 | `0` | Erfolg. Auch `deny`/`indeterminate` (decide), `valid` (verify) und der erfolgreiche `advance` sind legitime Ergebnisse — der Exit-Code sagt nur „Befehl ausgeführt“, nicht „erlaubt“. |
 | `1` | `verify` hat den Beweis verworfen (`result: invalid`) **oder** `advance` hat den Standübergang abgelehnt (`refused`). |
 | `2` | Eingabefehler: Parse-/Schema-/Kohärenzverstoß, fehlender `output_content_digest` bei `emit` (`emit_digest_missing`), emit-Snapshot mit `quarantine`-Objekt, fehlende Datei, fehlende/unerwartete/unbekannte Argumente, bekanntes Flag am falschen Befehl, `advance`-Vorschlag außerhalb der § 4.6-Form, unbekannter Befehl. Immer mit strukturiertem Fehlerdatensatz auf stdout. |
-| `3` | `unsupported`: nicht implementierter Regelzweig (inkl. `plan`), Freigabe-`kind: offenlegungsfreigabe` oder Freigabe für eine Operation außer `emit`/`store`/`transfer` — **niemals** ein `deny`. |
+| `3` | `unsupported`: nicht implementierter Regelzweig (inkl. `plan`), Offenlegungsfreigabe für eine andere Operation als `store` oder Freigabe für eine Operation außer `emit`/`store`/`transfer` — **niemals** ein `deny`. |
 | `4` | Unerwarteter interner Fehler. Der Crash-Handler erzeugt **niemals** eine Decision und fällt **nie** auf `permit` zurück (CONTRACT § 1). |
 
 ## Semantik (Lieferung 2)
@@ -143,6 +143,37 @@ gültiges GO ergibt `deny`, #432); die Release-Prüfungen laufen in fester Ordnu
 keine Herabstufungsbefugnis: `assigned_label` bleibt B_W.
 
 ## Architektur
+
+So läuft ein Aufruf der CLI durch die Engine. Jeder Befehl ist ein eigener
+Einstieg. Die CLI liest jede Datei mit `JSON.parse` und kompiliert die
+Registry mit `Registry.compile/1`. Die Kontextprüfung (`Context`) läuft erst
+in `Derive` und `Verify`, je Zweig in anderer Reihenfolge (#644). Jeder
+Schritt kann mit einem Eingabefehler enden (Exit 2).
+
+```mermaid
+flowchart TB
+  C["komki-policy"] -->|"validate"| VAL["Registry.compile/1"]
+  C -->|"decide"| D["Derive.decide/3"]
+  C -->|"decide --release --stand"| DR["Derive.decide_with_release/5"]
+  C -->|"verify"| V["Verify.check/4"]
+  C -->|"advance"| A["Stand.advance/2"]
+  C -->|"plan"| U["unsupported · Exit 3"]
+  VAL --> VALR["Registry gültig · Exit 0"]
+  D --> DEC["Decision · Exit 0<br/>permit mit Beweisbaum,<br/>deny oder indeterminate mit Remedy-Katalog"]
+  DR --> DECR["Decision · Exit 0<br/>permit mit release-Objekt,<br/>deny mit Remedy-Katalog"]
+  D -->|"Operation nicht unterstützt"| U
+  DR -->|"Operation oder kind nicht unterstützt"| U
+  V --> VR["valid · Exit 0<br/>invalid · Exit 1"]
+  A --> AR["neuer Stand · Exit 0<br/>refused · Exit 1"]
+  C & VAL & D & DR & V & A --> E2["Eingabefehler · Exit 2"]
+  DECR -.->|"release-Objekt als --proposal"| A
+```
+
+Die gestrichelte Kante ist kein Aufruf der Engine. Der Aufrufer gibt das
+`release`-Objekt einer Freigabe-Permit-Decision an `advance` weiter. Die
+Engine ruft `verify` nie von sich aus auf. Im komki-Lauf prüft der Vermittler in
+Gate 2 den Beweisbaum eines `admit`-Permits mit `Verify.check/4`
+([komki_mediator](../komki_mediator/README.md#gate-1--gate-2--pdr)).
 
 | Modul | Aufgabe |
 |---|---|
