@@ -21,7 +21,9 @@ unsupported operation, which Elixir answers before it checks the snapshot;
 `verifyCase_outputError` the output rule's input error, which Elixir reports
 before it checks the proof tree. `decodeRegistry_transformations_sorted`:
 the bridge keeps the transformations sorted by id, the order the remedy
-catalog lists them in. The order of the checks and the error a rejected
+catalog lists them in. `cliCase_verify`, `cliCase_decide`,
+`cliCase_decide_release`, `cliCase_advance`: on accepted files the CLI's
+exit code follows `cli.ex` (§ 7). The order of the checks and the error a rejected
 case reports stay with the differential test.
 -/
 
@@ -500,5 +502,156 @@ theorem cliCase_verify {j : JVal} {files : List (String × JVal)}
     = _ from hv, ← verifyReport_verdict]
   cases hvd : Report.verdict (verifyReport registry snapshot intent proof) <;> simp
       [hvd, verifyExit]
+
+/-- The exit code § 7 assigns to an answer of `derive`. -/
+def derivedExit : Derived → Nat
+  | .decision _ => 0
+  | .inputError _ => 2
+  | .unsupported => 3
+
+/-- The keys `cliCase` inspects classify an answer as `derivedExit` does. -/
+theorem derived_exit (registry : Registry) (snapshot : Snapshot) (rule c : String) (r : Derived) :
+    (if ((r.toJson registry snapshot rule c).getObjVal? "input_error").toOption.isSome then 2
+      else if ((r.toJson registry snapshot rule c).getObjVal? "unsupported").toOption.isSome then 3
+      else 0) = derivedExit r := by
+  cases r with
+  | decision d =>
+    simp only [Derived.toJson, decisionJson]
+    by_cases ha : rule = "admit"
+    · subst ha; cases d <;> rfl
+    · by_cases he : rule = "emit"
+      · subst he; cases d <;> rfl
+      · cases d <;> simp [ha, he] <;> rfl
+  | inputError code => rfl
+  | unsupported => rfl
+
+/-- The exit code § 7 assigns to an answer of `deriveWithRelease`. -/
+def releaseExit : ReleaseDerived → Nat
+  | .decision _ => 0
+  | .inputError _ => 2
+  | .unsupported => 3
+
+/-- The keys `cliCase` inspects classify an answer as `releaseExit` does. -/
+theorem release_exit (registry : Registry) (snapshot : Snapshot) (intent : Intent)
+    (release : Release) (c : String)
+    (r : ReleaseDerived) :
+    let out := match r with
+      | .decision d => releaseDecisionJson registry snapshot intent.operation release c d
+      | .inputError code => inputErrorJson ⟨code, modelErrorPath code⟩
+      | .unsupported => Lean.Json.mkObj [("unsupported", .bool true)]
+    (if (out.getObjVal? "input_error").toOption.isSome then 2
+      else if (out.getObjVal? "unsupported").toOption.isSome then 3
+      else 0) = releaseExit r := by
+  cases r with
+  | decision d =>
+    simp only [releaseDecisionJson]
+    by_cases he : intent.operation = "emit"
+    · rw [he]; cases d <;> rfl
+    · cases d <;> simp [he] <;> rfl
+  | inputError code => rfl
+  | unsupported => rfl
+
+/-- `cliCase` with `decide` and no release on files that parse and pass the
+input checks: exit 0 on a decision, 2 on the model's input error, 3 on
+`unsupported` (§ 7), and the output is `deriveCase`'s. -/
+theorem cliCase_decide {j : JVal} {files : List (String × JVal)}
+    (hc : j.get? "command" = some (.str "decide")) (hf : j.get? "files" = some (.obj files))
+    {hr hs hi : String} {br bs bi : ByteArray} {r s i : JVal}
+    (hfr : files.lookup "registry" = some (.str hr)) (hbr : hexBytes hr = .ok br)
+    (hpr : KomkiSpec.Json.parse br = .ok r)
+    (hfs : files.lookup "snapshot" = some (.str hs)) (hbs : hexBytes hs = .ok bs)
+    (hps : KomkiSpec.Json.parse bs = .ok s)
+    (hfi : files.lookup "intent" = some (.str hi)) (hbi : hexBytes hi = .ok bi)
+    (hpi : KomkiSpec.Json.parse bi = .ok i)
+    (hfrel : files.lookup "release" = none) (hfst : files.lookup "stand" = none)
+    (hreg : registryError r = none) {registry : Registry} (hΓ : decodeRegistry r = .ok registry)
+    (hctx : contextError registry i s = none) :
+    ∃ snapshot intent, decodeSnapshot s = .ok snapshot ∧ decodeIntent i = .ok intent ∧
+      cliCase j = .ok (if proofRules.contains intent.operation then
+        cliResult (derivedExit (derive registry snapshot intent))
+          ((derive registry snapshot intent).toJson registry snapshot intent.operation
+            (callHashOf snapshot intent))
+      else cliResult 3 (Lean.Json.mkObj [("unsupported", .bool true)])) := by
+  obtain ⟨snapshot, intent, hS, hI, _, _, hv⟩ :=
+    deriveCase_decides (j := JVal.obj [("registry", r), ("snapshot", s), ("intent", i)])
+      rfl rfl rfl hreg hΓ hctx
+  refine ⟨snapshot, intent, hS, hI, ?_⟩
+  simp [cliCase, strAt_ok hc, field_ok hf, asObj, cliFiles, hfr, hbr, hpr, hfs, hbs, hps, hfi,
+    hbi, hpi, hfrel, hfst, hreg, bind, Except.bind, pure, Except.pure]
+  rw [show deriveCase (JVal.obj [("registry", r), ("snapshot", s), ("intent", i)]) = _ from hv]
+  by_cases hop : proofRules.contains intent.operation = true
+  · have hm : intent.operation ∈ proofRules := by simpa using hop
+    simp only [hop, hm, ite_true]
+    rw [derived_exit]
+    rfl
+  · have hm : intent.operation ∉ proofRules := by simpa using hop
+    simp only [hop, hm, ite_false, Bool.false_eq_true]
+    rfl
+
+/-- `cliCase` with `decide`, a release and a stand on files that parse and
+pass the input checks: exit 0 on a decision, 2 on the model's input error,
+3 on `unsupported` (§ 7), and the output is `releaseCase`'s. -/
+theorem cliCase_decide_release {j : JVal} {files : List (String × JVal)}
+    (hc : j.get? "command" = some (.str "decide")) (hf : j.get? "files" = some (.obj files))
+    {hr hs hi hl ht : String} {br bs bi bl bt : ByteArray} {r s i rel st : JVal}
+    (hfr : files.lookup "registry" = some (.str hr)) (hbr : hexBytes hr = .ok br)
+    (hpr : KomkiSpec.Json.parse br = .ok r)
+    (hfs : files.lookup "snapshot" = some (.str hs)) (hbs : hexBytes hs = .ok bs)
+    (hps : KomkiSpec.Json.parse bs = .ok s)
+    (hfi : files.lookup "intent" = some (.str hi)) (hbi : hexBytes hi = .ok bi)
+    (hpi : KomkiSpec.Json.parse bi = .ok i)
+    (hfl : files.lookup "release" = some (.str hl)) (hbl : hexBytes hl = .ok bl)
+    (hpl : KomkiSpec.Json.parse bl = .ok rel)
+    (hft : files.lookup "stand" = some (.str ht)) (hbt : hexBytes ht = .ok bt)
+    (hpt : KomkiSpec.Json.parse bt = .ok st)
+    (hreg : registryError r = none) {registry : Registry} (hΓ : decodeRegistry r = .ok registry)
+    (hctx : contextError registry i s = none) (hre : releaseError rel = none)
+    (hste : standError st = none) :
+    ∃ snapshot intent release stand, decodeSnapshot s = .ok snapshot ∧ decodeIntent i = .ok intent ∧
+      decodeRelease rel = .ok release ∧ decodeStand st = .ok stand ∧
+      cliCase j = .ok
+        (cliResult
+          (releaseExit
+            (deriveWithRelease registry snapshot intent release stand (callHashOf snapshot intent)))
+        (match deriveWithRelease registry snapshot intent release stand
+          (callHashOf snapshot intent) with
+          | .decision d =>
+            releaseDecisionJson registry snapshot intent.operation release
+              (callHashOf snapshot intent) d
+          | .inputError code => inputErrorJson ⟨code, modelErrorPath code⟩
+          | .unsupported => Lean.Json.mkObj [("unsupported", .bool true)])) := by
+  obtain ⟨snapshot, intent, release, stand, hS, hI, hR, hSt, _, _, hv⟩ :=
+    releaseCase_decides (j := JVal.obj [("registry", r), ("snapshot", s), ("intent", i),
+      ("release", rel), ("stand", st)]) rfl rfl rfl rfl rfl hreg hΓ hctx hre hste
+  refine ⟨snapshot, intent, release, stand, hS, hI, hR, hSt, ?_⟩
+  simp [cliCase, strAt_ok hc, field_ok hf, asObj, cliFiles, hfr, hbr, hpr, hfs, hbs, hps, hfi,
+    hbi, hpi, hfl, hbl, hpl, hft, hbt, hpt, hreg, bind, Except.bind, pure, Except.pure]
+  rw [show releaseCase (JVal.obj [("registry", r), ("snapshot", s), ("intent", i),
+    ("release", rel), ("stand", st)]) = _ from hv]
+  rw [← release_exit registry snapshot intent release (callHashOf snapshot intent)]
+  rfl
+
+/-- `cliCase` with `advance` on a stand and a proposal that parse and pass
+the input checks: exit 0 with the new stand, or 1 with the refusal, as
+`cli.ex` (§ 7 contradicts itself on `refused`, #648). -/
+theorem cliCase_advance {j : JVal} {files : List (String × JVal)}
+    (hc : j.get? "command" = some (.str "advance")) (hf : j.get? "files" = some (.obj files))
+    {hst hpr : String} {bst bpr : ByteArray} {st pr : JVal}
+    (hfs : files.lookup "stand" = some (.str hst)) (hbs : hexBytes hst = .ok bst)
+    (hps : KomkiSpec.Json.parse bst = .ok st)
+    (hfp : files.lookup "proposal" = some (.str hpr)) (hbp : hexBytes hpr = .ok bpr)
+    (hpp : KomkiSpec.Json.parse bpr = .ok pr)
+    (hste : standError st = none) (hpe : proposalError pr = none) :
+    ∃ stand proposal, decodeStand st = .ok stand ∧ decodeProposal pr = .ok proposal ∧
+      cliCase j = .ok (match advance stand proposal with
+        | .ok stand' => cliResult 0 (Lean.Json.mkObj [("ok", stand'.toJson)])
+        | .refused code => cliResult 1 (Lean.Json.mkObj [("refused", .str code)])) := by
+  obtain ⟨stand, proposal, hSt, hP, hv⟩ :=
+    advanceCase_decides (j := JVal.obj [("stand", st), ("proposal", pr)]) rfl rfl hste hpe
+  refine ⟨stand, proposal, hSt, hP, ?_⟩
+  simp [cliCase, strAt_ok hc, field_ok hf, asObj, cliFiles, hfs, hbs, hps, hfp, hbp, hpp,
+    bind, Except.bind, pure, Except.pure]
+  rw [show advanceCase (JVal.obj [("stand", st), ("proposal", pr)]) = _ from hv]
+  cases advance stand proposal <;> rfl
 
 end KomkiSpec
