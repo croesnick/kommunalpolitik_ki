@@ -90,7 +90,7 @@ def labelPreservationFindings (snapshot : Snapshot) (checked : List String) : Fi
   if subsetOf snapshot.workspaceBindings checked then holds
       else blocking { code := "label_not_preserved" }
 
-/-- `premise_recipient_inclusion/1`: ρ_Γ(c) -- R_Γ(checked label). -/
+/-- `premise_recipient_inclusion/1`: ρ_Γ(σ) -- R_Γ(checked label). -/
 def recipientFindings (registry : Registry) (rho checked : List String) : Findings :=
   let allowed := allowedRecipients registry checked
   match rho.filter fun o => !allowed.contains o with
@@ -128,7 +128,7 @@ def conditionFindings (registry : Registry) (snapshot : Snapshot) (rule b : Stri
       lacking { code := "missing_fact", fact := locate snapshot.fact? .unknown e,
                 binding := some b }
 
-/-- ρ_Γ(c), sorted. -/
+/-- ρ_Γ(σ), sorted. -/
 def actualRecipients (registry : Registry) (snapshot : Snapshot) : List String :=
   sortStrings ((registry.environment? snapshot.environment).getD [])
 

@@ -101,7 +101,7 @@ theorem env_blockers_nil {snapshot : Snapshot} (h : envObserverBlockers snapshot
   · exact hf
   · simp [unbridgeableOps, hf] at h
 
-/-- No recipient blocker: the observers ρ_Γ(c) of the snapshot's environment
+/-- No recipient blocker: the observers ρ_Γ(σ) of the snapshot's environment
 lie in R_Γ(L). -/
 theorem recipientsIncluded_of_blockers {registry : Registry} (wf : registry.WellFormed)
     {snapshot : Snapshot}
@@ -127,7 +127,7 @@ structure AktionDerivable (registry : Registry) (snapshot : Snapshot) (op : Stri
   labelPreservation : op ∈ handoverOperations → snapshot.wBindings ⊆ snapshot.yLabel
   /-- Step 2, `store`: a GO cannot prove who observes the store (#432). -/
   observersComplete : op = "store" → factState snapshot "environment_observers_complete" = .true
-  /-- Step 2, `store`: no GO replaces the recipient test, ρ_Γ(c) ⊆ R_Γ(λ(y)) (#417). -/
+  /-- Step 2, `store`: no GO replaces the recipient test, ρ_Γ(σ) ⊆ R_Γ(λ(y)) (#417). -/
   recipientInclusion : op = "store" → RecipientsIncluded registry snapshot snapshot.yLabel
   /-- Step 3: call hash, window, nonce, scope and authority. -/
   releaseValid : ReleaseValid registry release stand callHash
@@ -210,7 +210,7 @@ structure OffenlegungDerivable (registry : Registry) (snapshot : Snapshot) (rele
   ziellabelKnown : ∀ b ∈ release.ziellabel, (registry.binding? b).isSome
   /-- Step 6: the Befugnis for every binding the Lockerung relaxes. -/
   relaxation : BerechtigtZurLockerung registry snapshot release (release.ausgabeart.getD "")
-  /-- Step 7: ρ_Γ(c) ⊆ R_Γ(Ziellabel); no GO replaces the recipient test. -/
+  /-- Step 7: ρ_Γ(σ) ⊆ R_Γ(Ziellabel); no GO replaces the recipient test. -/
   recipientInclusion : RecipientsIncluded registry snapshot {b | b ∈ release.ziellabel}
 
 /-- § 4.9, R.5.7: an Offenlegungsfreigabe permits only a store, and only with
