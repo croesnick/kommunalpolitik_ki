@@ -3,6 +3,7 @@ import KomkiSpec.Derive
 import KomkiSpec.Domain
 import KomkiSpec.Input
 import KomkiSpec.CallHash
+import KomkiSpec.ProofInput
 
 /-!
 # Bridge: decoding the CLI's JSON into the model
@@ -133,16 +134,27 @@ def decodeProof (j : JVal) : Decode Proof := do
     checkedLabel := ← asStrs (← field j "checked_label")
     premises := ← (← asArr (← field j "premises")).mapM decodePremise }
 
-def Outcome.label : Outcome → String
-  | .valid => "valid"
-  | .invalid => "invalid"
-  | .inputError => "input_error"
+def Reason.toJson (r : Reason) : Json :=
+  let opt : Option String → Json := fun o => (o.map Json.str).getD .null
+  Json.mkObj [("binding", opt r.binding), ("code", .str r.code), ("fact", opt r.fact)]
 
-/-- One case `{"registry", "snapshot", "intent", "proof"}` → verdict. -/
-def verifyCase (j : JVal) : Decode Outcome := do
+/-- `check/4`'s outcome `{"reasons", "result"}`, or `{"input_error": code, "path"}`. -/
+def Report.toJson : Report → Json
+  | .error e => Json.mkObj [("input_error", .str e.code), ("path", .str e.path)]
+  | .ok rs =>
+    Json.mkObj [("reasons", .arr (rs.map Reason.toJson).toArray),
+      ("result", .str (if rs.isEmpty then "valid" else "invalid"))]
+
+/-- One case `{"registry", "snapshot", "intent", "proof"}` → report. As in
+`check/4`, the output prerequisites come before the proof's validation, and
+only a validated proof is decoded. -/
+def verifyCase (j : JVal) : Decode Report := do
   let (registry, snapshot) ← decodeWorld j
-  pure (verify registry snapshot (← decodeIntent (← field j "intent"))
-      (← decodeProof (← field j "proof")))
+  let intent ← decodeIntent (← field j "intent")
+  let raw ← field j "proof"
+  match outputInputError? snapshot intent.operation, proofError raw with
+  | some e, _ | none, some e => pure (.error e)
+  | none, none => pure (verifyReport registry snapshot intent (← decodeProof raw))
 
 /-! ## `derive`'s decision as JSON -/
 
@@ -444,8 +456,9 @@ def cliCase (j : JVal) : Decode Json := do
   let input := JVal.obj parsed
   match command with
   | "verify" =>
-    let o ← verifyCase input
-    pure (cliResult (match o with | .valid => 0 | .invalid => 1 | .inputError => 2) (.str o.label))
+    let r ← verifyCase input
+    pure (cliResult (match r.verdict with | .valid => 0 | .invalid => 1 | .inputError => 2)
+      r.toJson)
   | "advance" =>
     let r ← advanceCase input
     pure (cliResult (if (r.getObjVal? "ok").toOption.isSome then 0 else 1) r)

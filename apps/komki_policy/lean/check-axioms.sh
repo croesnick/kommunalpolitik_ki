@@ -11,10 +11,11 @@ if ! out=$(lake env lean Axioms.lean 2>&1); then
 fi
 printf '%s\n' "$out"
 for theorem in verify_sound verify_admitDerivable verify_emitDerivable verify_handoverDerivable \
-  Examples.verify_sound_needs_wellFormed verify_valid_tree verify_emit_assigns verify_sound_rfc \
-  admitDerivable_iff_mayAdmit emitDerivable_iff_mayEmit handoverDerivable_iff_mayHandover \
-  derivable_iff_mayPerform derive_sound derive_complete derive_verifies verify_complete \
-  derive_permit_stable derive_deny_stable Registry.wellFormed_sound Snapshot.wellFormed_sound \
+  Examples.verify_sound_needs_wellFormed verify_valid_tree verify_emit_assigns \
+  verifyReport_verdict proofError_decodes verify_sound_rfc admitDerivable_iff_mayAdmit \
+  emitDerivable_iff_mayEmit handoverDerivable_iff_mayHandover derivable_iff_mayPerform \
+  derive_sound derive_complete derive_verifies verify_complete derive_permit_stable \
+  derive_deny_stable Registry.wellFormed_sound Snapshot.wellFormed_sound \
   Registry.wellFormed_authorities Registry.compiledOk_sound Snapshot.validated_sound \
   aktion_permit offenlegung_permit release_single_use advance_cas catalog_aktion_effective \
   catalog_offenlegung_effective catalog_gos release_catalog_aktion_effective \

@@ -17,6 +17,8 @@ open KomkiSpec
 #print axioms Examples.verify_sound_needs_wellFormed
 #print axioms verify_valid_tree
 #print axioms verify_emit_assigns
+#print axioms verifyReport_verdict
+#print axioms proofError_decodes
 #print axioms verify_sound_rfc
 #print axioms admitDerivable_iff_mayAdmit
 #print axioms emitDerivable_iff_mayEmit
