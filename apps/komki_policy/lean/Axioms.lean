@@ -35,6 +35,7 @@ open KomkiSpec
 #print axioms Registry.wellFormed_authorities
 #print axioms Registry.compiledOk_sound
 #print axioms Snapshot.validated_sound
+#print axioms snapshotError_validated
 #print axioms aktion_permit
 #print axioms offenlegung_permit
 #print axioms release_single_use
