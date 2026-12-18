@@ -120,6 +120,7 @@ Die Dateien und was sie enthalten:
 | `KomkiSpec/DeriveVerify.lean` | der Beweis, dass `verify` jeden Baum von `derive` annimmt |
 | `KomkiSpec/Release.lean` | die Freigabe-Zweige von `derive`, `advance` und die GO-Angebote des Remedy-Katalogs |
 | `KomkiSpec/ReleaseSound.lean` | der Beweis, was eine Freigabe nicht überbrückt und dass sie nur einmal wirkt |
+| `KomkiSpec/StandLedger.lean` | der Beweis, dass der Offenlegungsstand jede Nonce höchstens einmal als verbraucht führt |
 | `KomkiSpec/ReleaseGap.lean` | die offenen Fragen #354, #638 und #673 zu Freigaben als Sätze mit Zeugen |
 | `KomkiSpec/CatalogSound.lean` | der Beweis, dass jedes GO-Angebot des Katalogs zu einer Freigabe führt, die der Freigabe-Zweig erlaubt |
 | `KomkiSpec/ReleaseCatalogSound.lean` | der Beweis, dass auch nach einer abgelehnten Freigabe jedes GO-Angebot des Katalogs zu einer Freigabe führt, die der Freigabe-Zweig erlaubt |
@@ -220,9 +221,11 @@ Eine Offenlegungsfreigabe erlaubt zusätzlich eine [Lockerung](../../../GLOSSARY
 
 Anders als bei `verify_sound_rfc` verbinden wir diese Prämissen nicht mit einer Regel des RFC. Eine Aktionsfreigabe überbrückt Basis und Bedingungen der Bindungen, bei `emit` und `transfer` auch den Empfängertest (CONTRACT.md § 4.6). Für sie hat RFC 0003 keine Regel mit Formel (R.6.1), und `Step` hat einen Fall je Regel. Eine Lockerung (R.5.7) ist kein regulärer Schritt, weil A.3 nur ohne sie gilt. `Step` kennt sie deshalb nicht. Ob R.5.7 die Befugnis für jede entfernte Bindung verlangt, ist offen (#638, siehe [Was nicht bewiesen ist](#was-nicht-bewiesen-ist)).
 
-### Eine Freigabe wirkt nur einmal (`release_single_use`, `advance_cas`)
+### Eine Freigabe wirkt nur einmal (`release_single_use`, `advance_cas`, `advances_ledger_decoded`)
 
 Erlaubt ein Freigabe-Zweig, plant er den Verbrauch der Freigabe: Ihre Nonce soll in den Offenlegungsstand eingehen. Der Ausführer schreibt den Verbrauch mit `advance` fest, bevor die Wirkung eintritt (CONTRACT.md § 2.7, B.8). Danach erlaubt dieselbe Freigabe nie wieder, weder am nächsten Stand noch an einem, den weitere Übergänge mit `advance` erreichen (`release_single_use`). Bewerben sich zwei Vorschläge um denselben Stand, schreibt `advance` höchstens einen fest. Der zweite findet die Version schon erhöht (`advance_cas`).
+
+`stand.ex` hält die verbrauchten Nonces (`consumed`) als `Map`, das Modell als Liste. Ein Stand, den die Brücke aus einem geparsten Wert liest (Stand-Datei oder Feld eines Falls), führt jede Nonce höchstens einmal, ebenso jeder Stand, den committete `advance`-Schritte daraus erreichen. `lookup` liest `consumed` dort als endliche Abbildung, unabhängig von der Reihenfolge (`advances_ledger_decoded`). Jede Entscheidung liest `consumed` nur so. Die Ausgabe eines Stands (`Stand.toJson`) deckt der Satz nicht ab, die hält der Differenztest.
 
 ### Der Call-Hash bindet den Aufruf (`Json.canonical_injective`, `callHashInput_isSome`, `callHashInput_injective`)
 
