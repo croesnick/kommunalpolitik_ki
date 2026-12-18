@@ -276,6 +276,16 @@ def normalCatalogCtx (registry : Registry) (snapshot : Snapshot)
     ausgabeart := art, ziellabel := (art.bind ausgabeartZiellabel).getD [],
     objectLabels := if rule == "admit" then snapshot.objectLabels else [] }
 
+/-- `release_remedies_context/4`. -/
+def releaseCatalogCtx (registry : Registry) (snapshot : Snapshot) (rule : String)
+    (release : Release)
+    (callHash : String) : CatalogCtx :=
+  { rule := "release", releaseKind := some release.kind, callHash := some callHash,
+    objectRef := snapshot.objectRef, checked := checkedLabel rule snapshot, rho :=
+        actualRecipients registry snapshot,
+    observersProven := factState snapshot "environment_observers_complete" == .true,
+    ausgabeart := release.ausgabeart, ziellabel := release.ziellabel }
+
 /-- `regular_transitions/4` and `release_transitions/2`, GO entries only. -/
 def regularGos (c : CatalogCtx) (code : String) : List Go :=
   if c.rule == "release" then

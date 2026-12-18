@@ -319,16 +319,6 @@ def Stand.toJson (stand : Stand) : Json :=
     ("scope", .str stand.scope), ("as_of", Lean.toJson stand.asOf),
     ("consumed", Json.mkObj (stand.consumed.map fun (n, r) => (n, .str r)))]
 
-/-- `release_remedies_context/4`. -/
-def releaseCatalogCtx (registry : Registry) (snapshot : Snapshot) (rule : String)
-    (release : Release)
-    (callHash : String) : CatalogCtx :=
-  { rule := "release", releaseKind := some release.kind, callHash := some callHash,
-    objectRef := snapshot.objectRef, checked := checkedLabel rule snapshot, rho :=
-        actualRecipients registry snapshot,
-    observersProven := factState snapshot "environment_observers_complete" == .true,
-    ausgabeart := release.ausgabeart, ziellabel := release.ziellabel }
-
 def releaseDecisionJson (registry : Registry) (snapshot : Snapshot) (rule : String)
     (release : Release)
     (callHash : String) (d : ReleaseDecision) : Json :=
