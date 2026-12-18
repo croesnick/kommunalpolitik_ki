@@ -32,7 +32,8 @@ structure Snapshot where
   environment : String
   /-- `classified` or `quarantine` (CONTRACT.md § 2.2). -/
   classification : String
-  /-- λ(x): sorted, unique, registered. -/
+  /-- λ(x), or λ(y) in a `store` or `transfer` snapshot (CONTRACT.md § 4.7):
+  sorted, unique, registered. -/
   objectLabels : List String
   /-- Fact name → `value`. -/
   facts : List (String × JVal)

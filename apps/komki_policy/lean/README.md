@@ -19,11 +19,11 @@ Für jede Art von Operation legt CONTRACT.md eine eigene Regel mit eigenen Präm
 - `store` legt eine Ausgabe in einen dauerhaften Speicher,
 - `transfer` übergibt eine Ausgabe an ein Ziel außerhalb des Raums, etwa als Anfrage an einen externen Dienst.
 
-Modell und Beweis decken bisher nur `admit` ab. Die übrigen drei Zweige folgen in #625. Bis dahin antwortet das Modell für ihre Bäume mit `out_of_scope`. `derive` bilden wir nicht nach.
+Modell und Beweis decken alle vier Zweige ab. `derive` bilden wir nicht nach (#629).
 
-Der Gewinn gegenüber Tests: Ein Test mit Beispielbäumen findet nur Fälle, an die jemand gedacht hat. So nahm `verify` drei Arten manipulierter Bäume an, bis ein Audit sie fand (#477, #479, #480). Der Beweis gilt dagegen für jeden Baum, solange die Voraussetzungen des Modells erfüllt sind.
+Der Gewinn gegenüber Tests: Ein Test mit Beispielbäumen findet nur Fälle, an die jemand gedacht hat. So nahm `verify` drei Arten manipulierter Bäume an, bis ein Audit sie fand (#477, #479, #480). Der Beweis gilt dagegen für jeden Baum, solange die Voraussetzungen des Modells erfüllt sind. Die Arbeit am Beweis deckte selbst eine weitere Lücke auf: `verify` nahm Bäume für `emit`, `store` und `transfer` auch dann an, wenn das Objekt in Quarantäne lag oder der Digest fehlte, also die Prüfsumme, über die komki eine Ausgabe identifiziert. `derive` entscheidet in diesem Fall gar nicht, sondern meldet einen Eingabefehler. Ohne dieselbe Prüfung in `verify` ließ sich der Satz nicht beweisen (#628).
 
-Bewiesen ist damit das Modell, nicht der Elixir-Code in `verify.ex`. Für ihn bringt das Modell eine Referenz mit bewiesener Eigenschaft: Was das Modell annimmt, ist ableitbar. Gegen diese Referenz prüft ein Differenztest (differential testing) `verify.ex`. Er legt beiden dieselben Fälle vor und scheitert, sobald ein Urteil abweicht. Neben den Beispieldaten sind das rund 12 000 Fälle aus Bäumen, die `derive` zu zufällig erzeugten Szenarien ableitet. Ein fester Seed hält diese Fälle von Lauf zu Lauf gleich. So fiel ein Fehler beim Vergleich von Zahlen auf: `verify.ex` nahm im Beweisbaum `3.0` an, wo die Registry `3` enthält (#626). Damit Modell und Code nicht auseinanderlaufen, halten Prüfsummen in `SYNC.sha256` den Stand der nachgebildeten Elixir-Module fest. Ändert sich eines, scheitert der reguläre `mix test`, bis jemand das Modell gegen die Änderung geprüft und die Prüfsummen erneuert hat. Wie die Teile zusammenspielen, steht unter [Wie Modell und Elixir-Code zusammenhängen](#wie-modell-und-elixir-code-zusammenhängen).
+Bewiesen ist damit das Modell, nicht der Elixir-Code in `verify.ex`. Für ihn bringt das Modell eine Referenz mit bewiesener Eigenschaft: Was das Modell annimmt, ist ableitbar. Gegen diese Referenz prüft ein Differenztest (differential testing) `verify.ex`. Er legt beiden dieselben Fälle vor und scheitert, sobald ein Urteil abweicht. Neben den Beispieldaten sind das rund 73 000 Fälle aus Bäumen, die `derive` zu zufällig erzeugten Szenarien ableitet. Ein fester Seed hält diese Fälle von Lauf zu Lauf gleich. So fiel ein Fehler beim Vergleich von Zahlen auf: `verify.ex` nahm im Beweisbaum `3.0` an, wo die Registry `3` enthält (#626). Damit Modell und Code nicht auseinanderlaufen, halten Prüfsummen in `SYNC.sha256` den Stand der nachgebildeten Elixir-Module fest. Ändert sich eines, scheitert der reguläre `mix test`, bis jemand das Modell gegen die Änderung geprüft und die Prüfsummen erneuert hat. Wie die Teile zusammenspielen, steht unter [Wie Modell und Elixir-Code zusammenhängen](#wie-modell-und-elixir-code-zusammenhängen).
 
 ## Wie `derive` und `verify` zusammenarbeiten
 
@@ -71,7 +71,7 @@ Schickt pi dagegen eine Anfrage nach außen, etwa eine RIS-Abfrage oder eine Web
 2. `transfer`: Darf sie an den Connector gehen? Bei schreibenden Aufrufen entscheidet stattdessen `store`, ob sie in den Speicher des Connectors darf.
 3. `admit`: Darf das Ergebnis in den Raum? Hier prüft `verify` den Beweisbaum, wie im Beispiel oben.
 
-Von Hand lässt sich `verify` über die Kommandozeile `komki-policy verify` aufrufen (siehe [README von komki_policy](../README.md)).
+Die Bäume zu `emit`, `store` und `transfer` prüft der Vermittler nicht mit `verify` nach. Von Hand lässt sich `verify` für jeden der vier Zweige über die Kommandozeile `komki-policy verify` aufrufen (siehe [README von komki_policy](../README.md)).
 
 ### Warum zwei Schritte
 
@@ -89,7 +89,7 @@ Zwei Wege, einen Satz ohne Beweis durchzubringen, schließen wir aus. Das Schlü
 
 ## Was modelliert ist
 
-`KomkiSpec/Verify.lean` bildet `Verify.check/4` aus `lib/komki_policy/verify.ex` Schritt für Schritt nach, für Bäume des Regelzweigs `admit`.
+`KomkiSpec/Verify.lean` bildet `Verify.check/4` aus `lib/komki_policy/verify.ex` Schritt für Schritt nach, für Bäume aller vier Regelzweige. Dazu gehört die Prüfung aus #628, die vor Schritt 1 läuft: Fehlt in einem Snapshot für `emit`, `store` oder `transfer` der Digest oder liegt das Objekt in Quarantäne, meldet das Modell wie `verify.ex` einen Eingabefehler.
 
 Die Dateien und was sie enthalten:
 
@@ -98,10 +98,10 @@ Die Dateien und was sie enthalten:
 | `KomkiSpec/JVal.lean` | JSON-Werte, wie `verify.ex` sie vergleicht |
 | `KomkiSpec/Model.lean` | Registry, Snapshot, Intent und Beweisbaum nach der Eingabeprüfung |
 | `KomkiSpec/Evaluator.lean` | der dreiwertige Auswerter für Bedingungen (CONTRACT.md § 3) |
-| `KomkiSpec/Calculus.lean` | der Kalkül aus RFC 0003 auf Mathlib: Empfängerkreise (R.5.1), „Erlaubt“ (R.5.2), die Aufnahmeregel (R.5.4) und die Sätze zu A.2, A.3 und A.5 |
-| `KomkiSpec/Verify.lean` | `verify` für `admit` |
-| `KomkiSpec/Soundness.lean` | der Beweis, dass `verify` nur Bäume annimmt, zu denen `admit` ableitbar ist, entlang der Schritte aus CONTRACT.md § 5, und die Verbindung von CONTRACT.md § 4.3 zur Aufnahmeregel |
-| `KomkiSpec/Examples.lean` | ein Baum, den `verify` annimmt, die Bäume aus dem Audit, die es verwirft, und ein Beispiel, warum `verify_sound` `Registry.WellFormed` braucht |
+| `KomkiSpec/Calculus.lean` | der Kalkül aus RFC 0003 auf Mathlib: Empfängerkreise (R.5.1), „Erlaubt“ (R.5.2), die Regeln für Aufnahme (R.5.4), Erzeugen (R.5.5) sowie Übergabe und Speicherung (R.5.6) und die Sätze zu A.2, A.3 und A.5 |
+| `KomkiSpec/Verify.lean` | `verify` für alle vier Regelzweige |
+| `KomkiSpec/Soundness.lean` | der Beweis, dass `verify` nur Bäume annimmt, deren Operation ableitbar ist, entlang der Schritte aus CONTRACT.md § 5, und die Verbindung der Prämissen aus CONTRACT.md § 4 zu den Regeln des RFC |
+| `KomkiSpec/Examples.lean` | je Regelzweig ein Baum, den `verify` annimmt, manipulierte Bäume, die es verwirft, darunter die aus dem Audit, und ein Beispiel, warum `verify_sound` `Registry.WellFormed` braucht |
 | `KomkiSpec/Bridge.lean` | liest die JSON-Eingaben ins Modell ein (unbewiesen) |
 | `Main.lean` | das Programm `komki-spec`, das der Differenztest aufruft |
 | `Axioms.lean`, `check-axioms.sh` | Axiom-Prüfung der Hauptsätze |
@@ -114,35 +114,44 @@ Der Kalkül (`KomkiSpec/Calculus.lean`) und die Kommentare verwenden die Schreib
 | Γ | der geltende Regelstand: Bindungen, Beobachter und Umgebungen, wie die Registry sie enthält |
 | λ(x) | das Label des Objekts x, also die Bindungen, unter denen x steht. Eine Bindung ist eine Regel, die zulässige Empfänger (`readers`) und Bedingungen nennt |
 | B_W | die Bindungen des Arbeitsraums W. Ein Objekt darf nur hinein, wenn sein Label darin liegt |
+| λ(y) | das Label einer Ausgabe y des Raums. Normalerweise ordnet der Vermittler ihr genau B_W zu (R.5.5) |
 | R_Γ(L) | der Empfängerkreis des Labels L: wer Daten erhalten darf, die unter allen Bindungen in L stehen, also die Schnittmenge der zulässigen Empfänger dieser Bindungen |
 | 𝒪 | alle Beobachter, die die Registry kennt, zugleich der Empfängerkreis des leeren Labels |
-| ρ_Γ(c) | die Beobachter einer Verarbeitung c, also wer sie mitbekommen kann. Bei `admit` sind das die Beobachter der [Umgebung](../../../GLOSSARY.md#betreiber--und-laufzeitumgebung), in der der Raum läuft, etwa Betreiber, Logs und Backups |
-| Erlaubt_Γ(c, L) | die Verarbeitung c ist unter allen Bindungen in L erlaubt: Die Basis stimmt (bei `admit`: Objekt nicht in [Quarantäne](../../../GLOSSARY.md#quarantäne), Raum gültig, die [Basisfakten](../CONTRACT.md#42-basisfakten-durch-den-vertrag-festgelegt) wie das Recht zur Operation wahr, Umgebung bekannt), ρ_Γ(c) ⊆ R_Γ(L), und die Bedingung P_b(c) jeder Bindung b ist erfüllt (R.5.2) |
+| ρ_Γ(c) | die Beobachter einer Verarbeitung c, also wer sie mitbekommen kann. Bei `admit` und `emit` sind das die Beobachter der [Umgebung](../../../GLOSSARY.md#betreiber--und-laufzeitumgebung), in der der Raum läuft, etwa Betreiber, Logs und Backups. Bei `store` und `transfer` sind es die Beobachter des Speichers oder des Ziels |
+| Erlaubt_Γ(c, L) | die Verarbeitung c ist unter allen Bindungen in L erlaubt: Die Basis stimmt (bei `admit`: Objekt nicht in [Quarantäne](../../../GLOSSARY.md#quarantäne), Raum gültig, die [Basisfakten](../CONTRACT.md#42-basisfakten-durch-den-vertrag-festgelegt) wie das Recht zur Operation wahr, Umgebung bekannt. Bei den drei Ausgaben kommt der Digest hinzu, und das Objektzugriffsrecht entfällt), ρ_Γ(c) ⊆ R_Γ(L), und die Bedingung P_b(c) jeder Bindung b ist erfüllt (R.5.2) |
 | Gültig_Γ(W) | der Vertrag des Arbeitsraums W ist gültig |
 | Γ;S ⊢ a | die Operation a ist aus dem Regelstand Γ und dem Snapshot S ableitbar (A.7, dort mit einer beschriebenen Wirkung e, die das Modell nicht abbildet) |
 | v ⊑ w | Informationsordnung: w weiß mindestens so viel wie v. Bei Ergebnissen von Bedingungen kann „unbekannt“ zu wahr oder falsch werden, ein bekanntes Ergebnis bleibt. Bei Fakten hat w jeden Fakt von v mit demselben Wert und womöglich weitere |
 
 ## Was bewiesen ist
 
-Die ersten drei Sätze betreffen `verify`, gemeint ist hier das Modell in `KomkiSpec/Verify.lean`. Der erste ist das Ziel dieses Verzeichnisses. Der zweite zeigt, dass stimmt, was ein angenommener Baum über sich selbst sagt. Der dritte verbindet den ersten mit der Aufnahmeregel des RFC. Die übrigen betreffen nicht `verify` selbst, sondern die Regeln aus RFC 0003, wie das Modell sie umsetzt: wie Bedingungen ausgewertet werden und wie Bindungen den Empfängerkreis begrenzen.
+Die ersten vier Sätze betreffen `verify`, gemeint ist hier das Modell in `KomkiSpec/Verify.lean`. Der erste ist das Ziel dieses Verzeichnisses. Der zweite zeigt, dass stimmt, was ein angenommener Baum über sich selbst sagt. Der dritte verbindet den ersten mit den Regeln des RFC. Der vierte belegt, welches Label ein angenommener `emit`-Baum der Ausgabe gibt. Die übrigen betreffen nicht `verify` selbst, sondern die Regeln aus RFC 0003, wie das Modell sie umsetzt: wie Bedingungen ausgewertet werden und wie Bindungen den Empfängerkreis begrenzen.
 
 ### Was `verify` annimmt, ist ableitbar (`verify_sound`)
 
-Liefert `verify` für einen Baum `valid`, dann ist die Operation des Intents allein aus Registry und Snapshot ableitbar. Was der Baum behauptet, spielt dafür keine Rolle. RFC 0003 schreibt dafür Γ;S ⊢ a (A.7), im Modell heißt es `Derivable`. Die Wirkung e, die A.7 dazuschreibt, bildet das Modell nicht ab. Bei `admit` ist sie die Aufnahme selbst. Bisher kennt `Derivable` nur `admit`. Ableitbar heißt dort: Alle Prämissen aus CONTRACT.md § 4.3 sind erfüllt. Jede andere Operation ist im Modell nicht ableitbar. Für sie sagt der Satz also, dass `verify` keinen Baum annimmt.
+Liefert `verify` für einen Baum `valid`, dann ist die Operation des Intents allein aus Registry und Snapshot ableitbar. Was der Baum behauptet, spielt dafür keine Rolle. RFC 0003 schreibt dafür Γ;S ⊢ a (A.7), im Modell heißt es `Derivable`. Die Wirkung e, die A.7 dazuschreibt, bildet das Modell nicht ab. Bei `admit` ist sie die Aufnahme selbst. `Derivable` kennt die vier Regelzweige. Ableitbar heißt dort: Alle Prämissen des Zweigs aus CONTRACT.md sind erfüllt, § 4.3 für `admit`, § 4.5 für `emit`, § 4.7 für `store` und § 4.8 für `transfer`. Bei den drei Ausgaben gehört die Prüfung aus #628 dazu: Der Snapshot hat einen Digest, und das Objekt liegt nicht in Quarantäne. Jede andere Operation ist im Modell nicht ableitbar. Für sie sagt der Satz also, dass `verify` keinen Baum annimmt.
 
-Der Beweis folgt den Schritten von `verify` aus CONTRACT.md § 5. Für jede Prämisse aus § 4.3 zeigt ein Hilfssatz, aus welchen Schritten sie folgt, etwa „§ 4.3.8, aus den Schritten 3 und 7“. Die vier Basisfakten (§ 4.3.3–6) teilen sich einen Hilfssatz. `verify_admitDerivable` setzt die Hilfssätze nur noch zusammen. `verify_sound` ergänzt aus Schritt 1, dass die Regel des Baums die Operation des Intents ist.
+Der Beweis folgt den Schritten von `verify` aus CONTRACT.md § 5. Für jede Prämisse zeigt ein Hilfssatz, aus welchen Schritten sie folgt, etwa „§ 4.3.8, aus den Schritten 3 und 7“. Prämissen, die mehrere Zweige teilen, etwa der Empfängertest oder die Basisfakten, haben einen gemeinsamen Hilfssatz. Je Zweig setzt ein Satz die Hilfssätze nur noch zusammen: `verify_admitDerivable`, `verify_emitDerivable` und `verify_handoverDerivable` für `store` und `transfer`. `verify_sound` ergänzt aus Schritt 1, dass die Regel des Baums die Operation des Intents ist.
 
 Der Satz setzt eine Registry voraus, wie `Registry.compile/1` sie liefert. Im Modell heißt diese Voraussetzung `Registry.WellFormed`: Alle zulässigen Empfänger einer Bindung stehen auch in 𝒪. `Registry.compile/1` setzt das durch und lehnt eine Registry mit unbekanntem Empfänger ab (`unknown_observer`). Ohne die Voraussetzung gilt der Satz nicht. Das zeigt `verify_sound_needs_wellFormed` an einem Beispiel: 𝒪 enthält nur Alice. Der Raum steht unter einer einzigen Bindung, die nur Bob als Empfänger nennt, und nur Bob beobachtet die Umgebung des Raums. Dann nimmt `verify` einen sonst korrekten Baum an, obwohl Bob nicht in 𝒪 liegt und `admit` deshalb nicht ableitbar ist.
 
 ### Was der Baum über sich sagt, stimmt (`verify_valid_tree`)
 
-Nimmt `verify` einen Baum an, dann verweist der Baum auf genau die Registry, den Snapshot und den Intent, gegen die `verify` ihn geprüft hat. Seine Regel ist die Operation des Intents, er schließt auf `permit`, und sein geprüftes Label besteht genau aus den Bindungen des Raums (B_W).
+Nimmt `verify` einen Baum an, dann verweist der Baum auf genau die Registry, den Snapshot und den Intent, gegen die `verify` ihn geprüft hat. Seine Regel ist die Operation des Intents, er schließt auf `permit`, und sein geprüftes Label ist das Prüflabel dieser Operation: die Bindungen des Raums (B_W) bei `admit` und `emit`, das Label der Ausgabe (λ(y)) bei `store` und `transfer`.
 
-### Was `verify` annimmt, erfüllt die Aufnahmeregel des RFC (`verify_sound_rfc`)
+### Was `verify` annimmt, erfüllt die Regeln des RFC (`verify_sound_rfc`)
 
-Aus `verify_sound` folgt für einen Intent mit der Operation `admit`, dass die drei Prämissen der Aufnahmeregel aus RFC 0003 R.5.4 erfüllt sind: Der Vertrag des Raums ist gültig (Gültig_Γ(W)), das Label des Objekts liegt in den Bindungen des Raums (λ(x) ⊆ B_W), und die Aufnahme ist unter allen Raumbindungen erlaubt. W darf x also aufnehmen.
+Aus `verify_sound` folgt, dass für die Operation des Intents die Regel aus RFC 0003 erfüllt ist:
 
-Dass CONTRACT.md § 4.3 und die Regel des RFC im Modell dasselbe sagen, zeigt `admitDerivable_iff_mayAdmit`: Die eine Seite gilt genau dann, wenn die andere gilt. Viel zu beweisen ist dabei nicht. Die eigentliche Aussage steckt in der Definition `admitSituation`: Sie legt fest, was bei `admit` zur Basis gehört, welche Beobachter ρ_Γ(c) bilden und wann die Bedingung P_b(c) einer Bindung erfüllt ist. Ob diese Lesart R.5.2 trifft, prüft das Review.
+- **Aufnahme** (`admit`, R.5.4): Der Vertrag des Raums ist gültig (Gültig_Γ(W)), das Label des Objekts liegt in den Bindungen des Raums (λ(x) ⊆ B_W), und die Aufnahme ist unter allen Raumbindungen erlaubt. W darf x also aufnehmen.
+- **Erzeugen** (`emit`, R.5.5): Für die normale Zuordnung λ(y) = B_W ist das Erzeugen unter allen Raumbindungen erlaubt. Diese Prämisse steht nicht in R.5.5, sondern in CONTRACT.md § 4.5. Dass ein angenommener Baum y genau B_W zuordnet, zeigt `verify_emit_assigns`.
+- **Speicherung und Übergabe** (`store`, `transfer`, R.5.6): Die Ausgabe trägt mindestens die Bindungen des Raums (B_W ⊆ λ(y)), und die Übergabe ist unter allen Bindungen von λ(y) erlaubt. Das gilt auch für eine unveränderte Datei, denn mit ihr verlässt die Auswahl des Raums den Raum. Speichern hat dieselbe Form.
+
+Im Modell heißen die drei Regeln `MayAdmit`, `MayEmit` und `MayHandover`. Dass die Prämissen aus CONTRACT.md § 4 und die Regeln des RFC im Modell dasselbe sagen, zeigt `derivable_iff_mayPerform`: Für jede Operation gilt die eine Seite genau dann, wenn die andere gilt. Für die Zweige einzeln zeigen das `admitDerivable_iff_mayAdmit`, `emitDerivable_iff_mayEmit` und `handoverDerivable_iff_mayHandover`. Viel zu beweisen ist dabei nicht. Die eigentliche Aussage steckt in den Definitionen `admitSituation` und `outputSituation`: Sie legen fest, was zur Basis gehört, welche Beobachter ρ_Γ(c) bilden und wann die Bedingung P_b(c) einer Bindung erfüllt ist. Ob diese Lesart R.5.2 trifft, prüft das Review.
+
+### Ein angenommener `emit`-Baum gibt der Ausgabe B_W (`verify_emit_assigns`)
+
+Nach R.5.5 ordnet der Vermittler jeder Ausgabe das Label des Raums zu. Der Agent darf kein Label vorschreiben und keines weglassen. Ein `emit`-Baum nennt das zugeordnete Label in der Prämisse `label_assignment`. Nimmt `verify` den Baum an, besteht dieses Label genau aus den Bindungen des Raums. Ob der Vermittler y dieses Label dann tatsächlich gibt, sagt der Satz nicht (siehe [Was nicht bewiesen ist](#was-nicht-bewiesen-ist)).
 
 ### Neue Fakten ändern kein bekanntes Ergebnis (`eval_mono`)
 
@@ -154,24 +163,28 @@ Kommen zu einem Label Bindungen hinzu, wird der Empfängerkreis nie größer. Be
 
 Daraus folgt `permitted_antitone`: Ist eine Verarbeitung unter einem Label erlaubt, dann auch unter jeder Teilmenge davon. Weniger Bindungen bedeuten weniger Einschränkungen, und weniger Einschränkungen machen nichts unzulässig.
 
-### Ohne Lockerung keine Erlaubnis für verbotene Empfänger (`no_forbidden_recipient`)
+### Ohne Lockerung keine Erlaubnis für verbotene Empfänger (`no_forbidden_recipient`, `handover_within_admitted`)
 
 Gehört ein Beobachter nicht zum Empfängerkreis von λ(x), erlauben die Regeln keine Verarbeitung, die er mitbekommt, weder von x noch von Daten, die aus x hervorgehen. Ein Beispiel: Steht x unter einer Bindung, die nur Alice als Empfängerin nennt, ist keine Verarbeitung erlaubt, die Bob mitbekommt, auch nicht die einer Zusammenfassung von x. Das gilt, solange keine [Lockerung](../../../GLOSSARY.md#lockerung-und-lockerungsbefugnis) Bindungen entfernt (Kern von A.3). Eine Lockerung ist der einzige vorgesehene Weg dazu: Sie erzeugt aus einer Ausgabe eine neue mit weniger Bindungen und braucht eine Offenlegungsfreigabe, die Ausgabeart und Ziellabel der Lockerung nennt.
 
-Die Verarbeitungsschritte modellieren wir dabei nur über ihre Wirkung auf Labels. Wird x in einen Raum W aufgenommen und erzeugt W eine Ausgabe y, trägt y mindestens die Bindungen des Raums (λ(x) ⊆ B_W ⊆ λ(y)). Speichern und Übergabe entfernen keine Bindung. Eine Lockerung kommt im Modell bewusst nicht vor. Auf Labels betrachtet ist ein Schritt damit genau eine Inklusion: Das Label danach enthält das Label davor (`step_iff_subset`). Der eigentliche Gehalt von A.3 steckt deshalb in der Modellierung. `Step` bildet Aufnahme, Erzeugen sowie Speichern und Übergabe je durch einen eigenen Fall ab, und keiner davon entfernt eine Bindung. Für die Aufnahme verlangt der Fall die ganze Aufnahmeregel aus R.5.4. `no_forbidden_recipient` zeigt also, dass die Regeln des RFC keinen verbotenen Empfänger zulassen, nicht aber, dass komkis Operationen diese Regeln einhalten. Für das Modell von `verify` deckt `verify_step` einen Teil davon ab: Eine Aufnahme, die `verify` annimmt, ist ein solcher Schritt. Ob `verify.ex` ebenso urteilt, prüft der Differenztest.
+Die Verarbeitungsschritte modellieren wir dabei nur über ihre Wirkung auf Labels. Wird x in einen Raum W aufgenommen und erzeugt W eine Ausgabe y, trägt y mindestens die Bindungen des Raums (λ(x) ⊆ B_W ⊆ λ(y)). Speichern und Übergabe entfernen keine Bindung. Eine Lockerung kommt im Modell bewusst nicht vor. Auf Labels betrachtet ist ein Schritt damit genau eine Inklusion: Das Label danach enthält das Label davor (`step_iff_subset`). Der eigentliche Gehalt von A.3 steckt deshalb in der Modellierung. `Step` bildet Aufnahme, Erzeugen sowie Speichern und Übergabe je durch einen eigenen Fall ab, und keiner davon entfernt eine Bindung. Jeder Fall verlangt die ganze Regel aus R.5.4, R.5.5 oder R.5.6. Eine Übergabe führt dabei von B_W zu λ(y), denn sie trägt mindestens die Bindungen des Raums. `no_forbidden_recipient` zeigt also, dass die Regeln des RFC keinen verbotenen Empfänger zulassen, nicht aber, dass komkis Operationen diese Regeln einhalten. Für das Modell von `verify` deckt `verify_step` einen Teil davon ab: Jede Operation, die `verify` annimmt, ist ein solcher Schritt. Ob `verify.ex` ebenso urteilt, prüft der Differenztest.
+
+`handover_within_admitted` wendet das auf zwei Bäume an, die `verify` annimmt: einen für die Aufnahme von x in W und einen für eine Speicherung oder Übergabe aus demselben Raum. Zusammen ergeben sie einen Weg von λ(x) über B_W nach λ(y). Jeder Beobachter am Ziel liegt deshalb im Empfängerkreis von λ(x). Eine Verbindung zwischen x und y verlangt der Satz nicht: Jedes Objekt, das W aufgenommen hat, begrenzt jede Übergabe aus W. Vorausgesetzt ist, dass beide Snapshots dieselben Raumbindungen B_W nennen. B_W ist fest (RFC 4.1). Das durchzusetzen ist Sache des Vermittlers, nicht von `komki_policy`.
 
 ### Wer ein Label sehen darf, darf jedes kleinere sehen (`isLowerSet_visible`)
 
-V_o sind die Labels, deren Daten der Beobachter o sehen darf. Mit jedem Label enthält V_o auch jede Teilmenge davon (RFC 0003 A.5). Ein Raum, dessen Label o sehen darf, nimmt deshalb nur Objekte auf, deren Label o ebenfalls sehen darf (`MayAdmit.visible`). Für einen Beobachter aus 𝒪 lässt sich V_o genau angeben: Es sind alle Labels aus Bindungen, deren Empfängerkreis o enthält (`visible_eq_powerset`).
+V_o sind die Labels, deren Daten der Beobachter o sehen darf. Mit jedem Label enthält V_o auch jede Teilmenge davon (RFC 0003 A.5). Ein Raum, dessen Label o sehen darf, nimmt deshalb nur Objekte auf, deren Label o ebenfalls sehen darf (`MayAdmit.visible`). Umgekehrt erzeugt ein Raum, dessen Label o nicht sehen darf, keine Ausgabe, die o sehen darf (`MayEmit.visible`). Für einen Beobachter aus 𝒪 lässt sich V_o genau angeben: Es sind alle Labels aus Bindungen, deren Empfängerkreis o enthält (`visible_eq_powerset`).
 
 ## Was nicht bewiesen ist
 
 Was das Modell nicht abdeckt:
 
-- **Nur `admit`.** Die übrigen Zweige folgen in #625.
-- **Nur eine Richtung.** Bewiesen ist: Sagt `verify` `valid`, ist `admit` ableitbar. Dass `verify` umgekehrt jeden korrekten Baum von `derive` annimmt, ist nicht bewiesen. RFC 0003 verlangt in A.7 nur die erste Richtung, denn sie sichert, dass nichts Verbotenes durchkommt. Für die Umkehrung müsste das Modell zusätzlich nachbilden, welchen Baum `derive` zu einer erlaubten Anfrage baut. Versucht haben wir das noch nicht, ein Hindernis ist nicht bekannt (#693).
-- **Nur das Urteil.** Für `admit` sagt das Modell nur `valid` oder `invalid`. Welche Befunde `verify.ex` dazu meldet (Codes wie `expression_mismatch`) und in welcher Reihenfolge, bildet es nicht ab.
-- **Nur geprüfte Eingaben.** Das Modell setzt voraus, was die Eingabeprüfung in Elixir durchsetzt, `Registry.compile/1` für die Registry, das Modul `Context` für Snapshot und Intent und `validate_proof/1` in `verify.ex` für den Baum: sortierte, eindeutige Mengen, Fakten vom richtigen Typ, zulässige Empfänger ⊆ 𝒪. Die Eingabeprüfung selbst ist nicht modelliert. Die Beweise brauchen davon nur die letzte Voraussetzung, `Registry.WellFormed`. Die übrigen braucht das Modell, damit es urteilt wie `verify.ex`, und das prüft der Differenztest.
+- **Nur `verify`.** `derive`, die Zweige für Freigaben, den Remedy-Katalog und `advance` bilden wir nicht nach. Sie folgen in #629.
+- **Ohne Zielarbeitsraum.** Übergibt ein Raum eine Ausgabe an einen anderen Arbeitsraum, verlangt R.5.6 zusätzlich dessen Aufnahmeregel. CONTRACT.md § 4.8 klammert das aus (#270), das Modell auch.
+- **Nur einzelne Entscheidungen.** Dass der Vermittler einer Ausgabe das Label gibt, das der `emit`-Baum nennt, und dass ein späteres `store` oder `transfer` genau dieses Label im Snapshot sieht, beweisen wir nicht. Beim Speichern und Übergeben prüft `label_preservation` aber erneut, dass λ(y) alle Bindungen des Raums enthält.
+- **Nur eine Richtung.** Bewiesen ist: Sagt `verify` `valid`, ist die Operation ableitbar. Dass `verify` umgekehrt jeden korrekten Baum von `derive` annimmt, ist nicht bewiesen. RFC 0003 verlangt in A.7 nur die erste Richtung, denn sie sichert, dass nichts Verbotenes durchkommt. Für die Umkehrung müsste das Modell zusätzlich nachbilden, welchen Baum `derive` zu einer erlaubten Anfrage baut. Versucht haben wir das noch nicht, ein Hindernis ist nicht bekannt (#693).
+- **Nur das Urteil.** Das Modell sagt nur `valid`, `invalid` oder, bei der Prüfung aus #628, `input_error`. Welche Befunde `verify.ex` dazu meldet (Codes wie `expression_mismatch`) und in welcher Reihenfolge, bildet es nicht ab.
+- **Nur geprüfte Eingaben.** Das Modell setzt voraus, was die Eingabeprüfung in Elixir durchsetzt, `Registry.compile/1` für die Registry, das Modul `Context` für Snapshot und Intent und `validate_proof/1` in `verify.ex` für den Baum: sortierte, eindeutige Mengen, Fakten vom richtigen Typ, zulässige Empfänger ⊆ 𝒪. Von der Eingabeprüfung bildet das Modell nur die Prüfung aus #628 nach. Die Beweise brauchen davon nur die letzte Voraussetzung, `Registry.WellFormed`. Die übrigen braucht das Modell, damit es urteilt wie `verify.ex`, und das prüft der Differenztest.
 - **Intent und Snapshot gehören zusammen.** Dass Objekt, Version und Raum des Intents zum Snapshot passen, prüft `Verify.check/4` mit `Context.ensure_coherence/2`, bevor die nachgebildeten Schritte beginnen. Das Modell kennt Objekt und Raum des Intents nicht. Seine Sätze sprechen über Objekt und Raum des Snapshots.
 - **Keine Nichtinterferenz.** Der Satz aus A.5 besagt: Ohne Lockerung kann geschützte Information nicht verändern, was ein unberechtigter Beobachter sieht. Davon beweisen wir nur einen Baustein: V_o ist nach unten abgeschlossen.
 - **Das Einlesen ist unbewiesen.** `KomkiSpec/Bridge.lean` liest JSON ins Modell ein und gehört nicht zu den Beweisen. Gleitkommazahlen hält es von Ganzzahlen getrennt (`3.0` ist nicht `3`). Eine Zahl mit Exponent wie `1e2` macht Leans JSON-Parser aber zur Ganzzahl, wo Elixir eine Gleitkommazahl liest. Der Differenztest erzeugt solche Zahlen nicht (#706).
@@ -199,28 +212,31 @@ flowchart LR
 
 ### Differenztest
 
-Der Differenztest scheitert, sobald `verify.ex` und das Modell, das als Programm `komki-spec` läuft, auch nur einen Fall verschieden beurteilen. Am schwersten wiegt die Abweichung „Elixir `valid`, Lean `invalid`“: Dann nimmt `verify.ex` einen Baum an, den das Modell verwirft. Das Modell nimmt nachweislich nur Bäume an, zu denen `admit` ableitbar ist. Verwirft es einen Baum, den `verify.ex` annimmt, lässt `verify.ex` womöglich einen Baum durch, der nicht aus den Regeln folgt, wie bei den Bäumen aus dem Audit.
+Der Differenztest scheitert, sobald `verify.ex` und das Modell, das als Programm `komki-spec` läuft, auch nur einen Fall verschieden beurteilen. Am schwersten wiegt die Abweichung „Elixir `valid`, Lean `invalid`“: Dann nimmt `verify.ex` einen Baum an, den das Modell verwirft. Das Modell nimmt nachweislich nur Bäume an, deren Operation ableitbar ist. Verwirft es einen Baum, den `verify.ex` annimmt, lässt `verify.ex` womöglich einen Baum durch, der nicht aus den Regeln folgt, wie bei den Bäumen aus dem Audit.
 
-Weil das Modell `verify.ex` Schritt für Schritt nachbildet, können beide denselben Fehler haben, und den findet ein Differenztest nie. Dass beide einen Baum annehmen, zu dem `admit` nicht ableitbar ist, schließt der Beweis aus, solange das Modell RFC 0003 und CONTRACT.md treu wiedergibt und `Bridge.lean` die Eingaben richtig einliest. Verwerfen dagegen beide einen Baum, den `derive` korrekt abgeleitet hat, meldet der Differenztest keine Abweichung, und der Beweis schließt den Fall nicht aus (siehe „Nur eine Richtung“ unter [Was nicht bewiesen ist](#was-nicht-bewiesen-ist)). Auffallen kann ein solcher Fehler nur in Beispieltests, die einen Baum von `derive` durch `verify.ex` schicken, etwa „Kopplung A.7“ in `cli_test.exs`, oder wenn er so viele erzeugte Bäume trifft, dass weniger als 600 `valid` übrig bleiben.
+Weil das Modell `verify.ex` Schritt für Schritt nachbildet, können beide denselben Fehler haben, und den findet ein Differenztest nie. Dass beide einen Baum annehmen, dessen Operation nicht ableitbar ist, schließt der Beweis aus, solange das Modell RFC 0003 und CONTRACT.md treu wiedergibt und `Bridge.lean` die Eingaben richtig einliest. Verwerfen dagegen beide einen Baum, den `derive` korrekt abgeleitet hat, meldet der Differenztest keine Abweichung, und der Beweis schließt den Fall nicht aus (siehe „Nur eine Richtung“ unter [Was nicht bewiesen ist](#was-nicht-bewiesen-ist)). Auffallen kann ein solcher Fehler nur in Beispieltests, die einen Baum von `derive` durch `verify.ex` schicken, etwa „Kopplung A.7“ in `cli_test.exs`, oder wenn er so viele erzeugte Bäume trifft, dass für eine Operation weniger als 150 `valid` übrig bleiben.
 
-Die Fälle stammen aus zwei Quellen. Die erste sind die Beispieldaten unter `priv/fixtures` und die manipulierten Bäume aus dem Audit, fünf Bäume dreier Arten. Die zweite sind 8 000 zufällig erzeugte Szenarien aus je einer Registry und zwei Snapshots. Zu jedem Szenario leitet `derive` bis zu drei Bäume ab:
+Die Fälle stammen aus zwei Quellen. Die erste sind die Beispieldaten unter `priv/fixtures`, die manipulierten Bäume aus dem Audit, fünf Bäume dreier Arten, und die Ausgabebäume der Beispieldaten auf einem Snapshot, in dem das Objekt in Quarantäne liegt oder der Digest fehlt (#628). Die zweite sind 8 000 zufällig erzeugte Szenarien aus je einer Registry, einer Operation und zwei Snapshots. Zu jedem Szenario leitet `derive` bis zu drei Bäume ab:
 
 - aus Registry und erstem Snapshot,
-- aus einem abgewandelten Snapshot: Alle Basisfakten sind wahr, der Raum ist gültig, das Objekt ist nicht in Quarantäne und trägt nur Bindungen des Raums,
-- aus dem abgewandelten Snapshot und einer Registry, in der jede Bindung eine `admit`-Regel hat.
+- aus einem abgewandelten Snapshot: Alle Basisfakten sind wahr, ein Digest liegt vor, der Raum ist gültig, das Objekt ist nicht in Quarantäne, und sein Label passt zur Operation (bei `admit` nur Bindungen des Raums, bei `store` und `transfer` alle Bindungen des Raums),
+- aus dem abgewandelten Snapshot und einer Registry, in der jede Bindung eine Regel für jede Operation hat.
 
-Ohne die Abwandlungen gäbe es zu wenige `permit`-Bäume. Jeden Baum prüfen wir gegen die ursprüngliche Registry in bis zu vier Fällen:
+Ohne die Abwandlungen gäbe es zu wenige `permit`-Bäume. Jeden Baum prüfen wir gegen die ursprüngliche Registry in mehreren Fällen:
 
 - unverändert gegen den ersten Snapshot,
 - unverändert gegen den zweiten,
 - zufällig verändert gegen den ersten,
-- mit Gleitkomma- statt Ganzzahl-Literalen gegen den ersten (`3.0` statt `3`, #626), sofern der Baum Ganzzahl-Literale enthält.
+- mit Gleitkomma- statt Ganzzahl-Literalen gegen den ersten (`3.0` statt `3`, #626), sofern der Baum Ganzzahl-Literale enthält,
+- bei den Ausgaben gegen den ersten Snapshot mit Objekt in Quarantäne und ohne Digest (#628),
+- bei `store` und `transfer` als Baum für die jeweils andere Operation,
+- mit einer einzelnen geänderten Behauptung: je Feld wie `checked_label` oder `assigned_label` in umgekehrter Reihenfolge mit einem doppelten Eintrag oder durch einen fremden Wert ersetzt.
 
-Prüfen wir einen Baum aus den Abwandlungen gegen den ersten Snapshot und die ursprüngliche Registry, stützt er sich auf Angaben aus dem abgewandelten Snapshot oder auf `admit`-Regeln, die es dort nicht gibt. Er gleicht dann den manipulierten Bäumen aus dem Audit.
+Dazu kommt je Snapshot ein Baum, der jede Behauptung aus dem Snapshot abschreibt, auch einen falschen Fakt als `false`, wie in #480. Prüfen wir einen Baum aus den Abwandlungen gegen den ersten Snapshot und die ursprüngliche Registry, stützt er sich auf Angaben aus dem abgewandelten Snapshot oder auf Regeln, die es dort nicht gibt. Er gleicht dann den manipulierten Bäumen aus dem Audit.
 
-Verglichen werden nur Fälle, in denen Elixir ein Urteil fällt. Lehnt Elixir die Eingabe als fehlerhaft ab, lassen wir den Fall weg, weil das Modell geprüfte Eingaben voraussetzt. Mit dem festen Seed entstehen aus den erzeugten Szenarien rund 13 700 Fälle, weniger als 8 000 × 3 × 4, weil `derive` nicht in jedem Szenario drei Bäume liefert und nicht jeder Baum alle vier Fälle hat. Rund 1 700 davon lehnt Elixir ab, rund 12 000 werden verglichen. Der Test verlangt darunter mindestens 600 `valid` und 7 000 `invalid`, damit beide Urteile oft genug verglichen werden. Für Beispieldaten und Audit-Bäume gelten eigene Mindestzahlen (2 `valid`, 100 `invalid`).
+Verglichen werden nur Fälle, in denen Elixir ein Urteil fällt oder die Prüfung aus #628 einen Eingabefehler meldet. Lehnt Elixir die Eingabe aus einem anderen Grund als fehlerhaft ab, lassen wir den Fall weg, weil das Modell geprüfte Eingaben voraussetzt. Mit dem festen Seed werden aus den erzeugten Szenarien rund 72 900 Fälle verglichen, rund 1 200 weitere lehnt Elixir ab. Unter den verglichenen sind rund 9 900 `valid`, 53 400 `invalid` und 9 600 Eingabefehler. Der Test verlangt mindestens 150 `valid` je Operation und 200 Eingabefehler, damit jede Regel oft genug verglichen wird. Für Beispieldaten und Audit-Bäume gelten eigene Mindestzahlen (6 `valid`, 500 `invalid`, 6 Eingabefehler).
 
-Dass der Test Fehler findet, haben wir an älteren Ständen nachgewiesen. Gegen `verify.ex` vor den Audit-Fixes (Commit `ed7c4574^`) findet er unter den Beispieldaten und Audit-Bäumen alle drei Arten manipulierter Bäume wieder. Unter den erzeugten Bäumen findet er mit dem festen Seed manipulierte Bäume wie in #479 und #480, aber keinen wie in #477. Außerdem deckte er vor #626 einen Fehler auf, den bis dahin niemand bemerkt hatte: `verify.ex` hatte im Baum `3.0` angenommen, wo die Registry `3` enthält. Seitdem verwirft `verify.ex` einen solchen Baum mit `expression_mismatch`, weil CONTRACT.md § 5 verlangt, dass der Ausdruck im Baum exakt dem aus der Registry entspricht.
+Dass der Test Fehler findet, haben wir an älteren Ständen nachgewiesen. Gegen `verify.ex` vor den Audit-Fixes (Commit `ed7c4574^`) findet er unter den Beispieldaten und Audit-Bäumen alle drei Arten manipulierter Bäume wieder. Unter den erzeugten Bäumen findet er mit dem festen Seed manipulierte Bäume wie in #479 und #480, aber keinen wie in #477. Gegen `verify.ex` vor #628 (Commit `01e01e73`) meldet er 6 Abweichungen unter den Beispieldaten und 9 617 unter den erzeugten Fällen. Abweichend sind genau die Ausgabebäume mit Objekt in Quarantäne oder ohne Digest: `verify.ex` fällte dort ein Urteil, statt einen Eingabefehler zu melden. Außerdem deckte er vor #626 einen Fehler auf, den bis dahin niemand bemerkt hatte: `verify.ex` hatte im Baum `3.0` angenommen, wo die Registry `3` enthält. Seitdem verwirft `verify.ex` einen solchen Baum mit `expression_mismatch`, weil CONTRACT.md § 5 verlangt, dass der Ausdruck im Baum exakt dem aus der Registry entspricht.
 
 ## Ausführen
 
@@ -244,7 +260,7 @@ Lokal laufen dieselben Prüfungen wie in der CI. Einmalig elan installieren, die
    KOMKI_SPEC_BIN=<pfad> mix test --only lean_spec                      # anderes komki-spec
    ```
 
-   Die Mindestzahlen von 600 `valid` und 7 000 `invalid` gelten unabhängig von `KOMKI_SPEC_RUNS`. Mit 500 Szenarien etwa entstehen nur 59 `valid`, und der Test scheitert.
+   Die Mindestzahlen gelten unabhängig von `KOMKI_SPEC_RUNS`. Mit 500 Szenarien etwa entstehen nur 129 gültige `admit`-Bäume, und der Test scheitert.
 
 3. Meldet der Differenztest Abweichungen, die Fälle einzeln prüfen. Der Test schreibt sie als JSONL-Datei ins Temp-Verzeichnis. Die Fehlermeldung nennt den Pfad und für die ersten fünf Fälle beide Urteile. Die Datei im Verzeichnis `apps/komki_policy/lean` an `komki-spec` übergeben:
 
@@ -252,7 +268,7 @@ Lokal laufen dieselben Prüfungen wie in der CI. Einmalig elan installieren, die
    .lake/build/bin/komki-spec verify-batch <datei>
    ```
 
-   Das Programm gibt je Fall eine Zeile aus: `<id> valid`, `<id> invalid` oder `<id> out_of_scope`, bei einer Eingabe, die das Modell nicht einlesen kann, `<id> error <grund>`. Eine Zeile, die kein JSON ist, erscheint als `? error <grund>`. `<id>` ist die Fallnummer aus der Fehlermeldung. Die Datei enthält alle abweichenden Fälle, aber nur ihre Eingaben. Das Urteil von `verify.ex` zu einem Fall liefert das Escript `komki-policy verify` (siehe [README von komki_policy](../README.md)). Es erwartet die Felder `registry`, `snapshot`, `intent` und `proof` der Zeile als einzelne Dateien. Für Fall 7 geht das im Verzeichnis `apps/komki_policy` etwa so. Die Zeile lesen wir mit Elixir, damit Gleitkommazahlen wie `3.0` erhalten bleiben (#626):
+   Das Programm gibt je Fall eine Zeile aus: `<id> valid`, `<id> invalid` oder, bei der Prüfung aus #628, `<id> input_error`. Bei einer Eingabe, die das Modell nicht einlesen kann, lautet sie `<id> error <grund>`. Eine Zeile, die kein JSON ist, erscheint als `? error <grund>`. `<id>` ist die Fallnummer aus der Fehlermeldung. Die Datei enthält alle abweichenden Fälle, aber nur ihre Eingaben. Das Urteil von `verify.ex` zu einem Fall liefert das Escript `komki-policy verify` (siehe [README von komki_policy](../README.md)). Es erwartet die Felder `registry`, `snapshot`, `intent` und `proof` der Zeile als einzelne Dateien. Für Fall 7 geht das im Verzeichnis `apps/komki_policy` etwa so. Die Zeile lesen wir mit Elixir, damit Gleitkommazahlen wie `3.0` erhalten bleiben (#626):
 
    ```bash
    mix escript.build                     # erzeugt ./komki-policy
@@ -266,7 +282,7 @@ Lokal laufen dieselben Prüfungen wie in der CI. Einmalig elan installieren, die
                          --intent "$d/intent.json" --proof "$d/proof.json"
    ```
 
-   Eine Abweichung „Elixir `valid`, Lean `invalid`“ ist ein möglicher Sicherheitsbefund und gehört mit ihrer Zeile in ein Ticket. Bei der Gegenrichtung „Elixir `invalid`, Lean `valid`“ verwirft `verify.ex` einen Baum, den das Modell annimmt. Dann blockiert `verify.ex` eine erlaubte Operation, oder Modell und `Bridge.lean` bilden `verify.ex` nicht treu nach. Auch sie gehört ins Ticket, ebenso ein Fall, für den `komki-spec` `out_of_scope` oder `error` meldet.
+   Eine Abweichung „Elixir `valid`, Lean `invalid`“ ist ein möglicher Sicherheitsbefund und gehört mit ihrer Zeile in ein Ticket. Bei der Gegenrichtung „Elixir `invalid`, Lean `valid`“ verwirft `verify.ex` einen Baum, den das Modell annimmt. Dann blockiert `verify.ex` eine erlaubte Operation, oder Modell und `Bridge.lean` bilden `verify.ex` nicht treu nach. Auch sie gehört ins Ticket, ebenso eine Abweichung bei einem Eingabefehler und ein Fall, für den `komki-spec` `error` meldet.
 
 ## CI
 
@@ -291,7 +307,7 @@ Die Module und ihre Gegenstücke im Modell:
 | `evaluator.ex` | `KomkiSpec/Evaluator.lean` |
 | `calculus.ex` | `allowedRecipients` in `KomkiSpec/Verify.lean` |
 | `registry.ex` | Sortierung in `KomkiSpec/Bridge.lean`, `Registry.WellFormed` in `KomkiSpec/Model.lean`, `Expr.ofJVal` in `KomkiSpec/Evaluator.lean` |
-| `context.ex` | `KomkiSpec/Model.lean` (Wertebereich nach der Eingabeprüfung) |
+| `context.ex` | `KomkiSpec/Model.lean` (Wertebereich nach der Eingabeprüfung), `outputInputOk` in `KomkiSpec/Verify.lean` (#628) |
 
 Wer eines dieser Module ändert:
 
@@ -306,7 +322,7 @@ Wer eines dieser Module ändert:
 
 Ohne lokales Lean laufen die Schritte 2 und 3 im Workflow `Lean` des PR (siehe [docs/prerequisites.md](../../../docs/prerequisites.md#lean-4-und-elan)). Scheitert dort ein Beweis, nennt das Log Datei und Zeile. Wer ihn nicht selbst anpassen kann, erneuert die Prüfsummen nicht, damit `lean_sync_test.exs` rot bleibt, und hält im Ticket fest, welcher Beweis nach welcher Änderung scheitert.
 
-Zwei Module fehlen in der Liste. `derive.ex` braucht keine Prüfsumme: Seine festen Tabellen (Prämissen von `admit`, Regelzweige) gleicht ein Test in `lean_spec_test.exs` direkt mit `komki-spec constants` ab. Derselbe Test prüft, dass `Derive.checked_label/3` für `admit` die Bindungen des Raums (B_W) liefert, wie das Modell es annimmt. `validations.ex` enthält die Hilfsfunktionen, mit denen `registry.ex`, `context.ex` und `verify.ex` ihre Eingaben prüfen. Es hat in diesem Stand keine Prüfsumme, und Änderungen dort meldet der reguläre `mix test` nicht. Soll es dazukommen, gehört es nach einem Abgleich mit dem Modell in die Tabelle oben und in den `shasum`-Befehl, hier und in der Fehlermeldung von `lean_sync_test.exs`.
+Zwei Module fehlen in der Liste. `derive.ex` braucht keine Prüfsumme: Seine festen Tabellen (Prämissen je Regel, Regelzweige, Ausgabe- und Übergaberegeln) gleicht ein Test in `lean_spec_test.exs` direkt mit `komki-spec constants` ab. Derselbe Test prüft, dass `Derive.checked_label/3` das Prüflabel liefert, das das Modell annimmt: B_W für `admit` und `emit`, λ(y) für `store` und `transfer`. `validations.ex` enthält die Hilfsfunktionen, mit denen `registry.ex`, `context.ex` und `verify.ex` ihre Eingaben prüfen. Es hat in diesem Stand keine Prüfsumme, und Änderungen dort meldet der reguläre `mix test` nicht. Soll es dazukommen, gehört es nach einem Abgleich mit dem Modell in die Tabelle oben und in den `shasum`-Befehl, hier und in der Fehlermeldung von `lean_sync_test.exs`.
 
 ## Wenn ein Hauptsatz dazukommt
 

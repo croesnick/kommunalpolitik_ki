@@ -7,12 +7,13 @@ public import Mathlib.Logic.Relation
 public import Mathlib.Order.UpperLower.Basic
 
 /-!
-# The RFC 0003 calculus (R.5.1, R.5.2, R.5.4, Anhang A)
+# The RFC 0003 calculus (R.5.1, R.5.2, R.5.4–R.5.6, Anhang A)
 
 Labels are sets of bindings, ordered by `⊆` with `∪` as join (R.5.1): Mathlib's
 lattice on `Set B`. Recipient sets are sets of observers. On top of that:
-R_Γ(L) (R.5.1), Erlaubt (R.5.2), monotonicity (A.2), the Aufnahme rule (R.5.4),
-preservation along paths and its corollary (A.3), and V_o (A.5).
+R_Γ(L) (R.5.1), Erlaubt (R.5.2), monotonicity (A.2), the rules for Aufnahme
+(R.5.4), Erzeugen (R.5.5), Übergabe and Speicherung (R.5.6), preservation
+along paths and its corollary (A.3), and V_o (A.5).
 -/
 
 -- `public`: visible to importing files. `@[expose]`: with their bodies, so
@@ -112,6 +113,27 @@ structure MayAdmit (Γ : Rules B O) (validW : Prop) (lx bw : Set B)
   label : lx ⊆ bw
   permitted : Permitted Γ c bw
 
+/-! ## The Erzeugen rule (R.5.5) -/
+
+/-- W may produce y (R.5.5): λ(y) ⊇ B_W, and Erzeugen is permitted under B_W.
+R.5.5 itself states only the label; the normal assignment is λ(y) = B_W.
+Erlaubt_Γ(Erzeugen(y, W), B_W) is the premise CONTRACT.md § 4.5 adds: every
+step uses the permission check with its own situation and validation label
+(CONTRACT.md § 4.5; RFC 0003 § 9). -/
+structure MayEmit (Γ : Rules B O) (bw ly : Set B) (c : Situation B O) : Prop where
+  label : bw ⊆ ly
+  permitted : Permitted Γ c bw
+
+/-! ## The rule for Übergabe and Speicherung (R.5.6) -/
+
+/-- y may leave W, handed over to Z or stored (R.5.6):
+Erlaubt_Γ(Übergabe(y, Z), λ(y)). The event carries at least B_W, even for an
+unchanged payload, because it carries W's choice (R.5.6): B_W ⊆ λ(y).
+Speicherung has the same form. -/
+structure MayHandover (Γ : Rules B O) (bw ly : Set B) (c : Situation B O) : Prop where
+  label : bw ⊆ ly
+  permitted : Permitted Γ c ly
+
 /-! ## Preservation (A.3) -/
 
 /-- One regular step on a modelled path (A.3), from the label of its input to
@@ -121,23 +143,26 @@ inductive Step (Γ : Rules B O) : Set B → Set B → Prop
   /-- Aufnahme of x into W, as R.5.4 allows it: from λ(x) to B_W. -/
   | admit {validW : Prop} {lx bw : Set B} {c : Situation B O} :
       MayAdmit Γ validW lx bw c → Step Γ lx bw
-  /-- Erzeugen of y in W (R.5.5): B_W ⊆ λ(y). -/
-  | emit {bw ly : Set B} : bw ⊆ ly → Step Γ bw ly
-  /-- Speicherung and Übergabe remove no binding (R.5.6). -/
-  | keep {l : Set B} : Step Γ l l
+  /-- Erzeugen of y in W, as R.5.5 allows it: from B_W to λ(y). -/
+  | emit {bw ly : Set B} {c : Situation B O} : MayEmit Γ bw ly c → Step Γ bw ly
+  /-- Übergabe or Speicherung of y out of W, as R.5.6 allows it: from B_W to
+  the label λ(y) the event carries. -/
+  | handover {bw ly : Set B} {c : Situation B O} : MayHandover Γ bw ly c → Step Γ bw ly
 
 variable {Γ : Rules B O}
 
 /-- Every regular step keeps all bindings: the A.3 proof, one rule at a time. -/
 theorem Step.subset {l₁ l₂ : Set B} : Step Γ l₁ l₂ → l₁ ⊆ l₂
   | .admit h => h.label
-  | .emit h => h
-  | .keep => subset_rfl
+  | .emit h => h.label
+  | .handover h => h.label
 
 /-- On labels alone, a step is label growth and nothing more: Erzeugen may
-assign any superset of B_W (R.5.5). The content of A.3 lies in the rules. -/
+assign any superset of B_W (R.5.5), and a situation that reaches no observer
+and asks for nothing permits it. The content of A.3 lies in the rules. -/
 theorem step_iff_subset {l₁ l₂ : Set B} : Step Γ l₁ l₂ ↔ l₁ ⊆ l₂ :=
-  ⟨Step.subset, .emit⟩
+  ⟨Step.subset, fun h =>
+    .emit (c := ⟨True, ∅, fun _ => True⟩) ⟨h, trivial, empty_subset _, fun _ _ => trivial⟩⟩
 
 /-- A modelled path: any number of regular steps, the reflexive-transitive
 closure of `Step`. `induction` on a path gives `refl` (no step) and `tail`
@@ -176,6 +201,12 @@ theorem isLowerSet_visible (Γ : Rules B O) (o : O) : IsLowerSet (visible Γ o) 
 /-- A.5: a room whose label o may see takes in only labels o may see. -/
 theorem MayAdmit.visible {validW : Prop} {lx bw : Set B} {c : Situation B O} {o : O}
     (h : MayAdmit Γ validW lx bw c) (hv : bw ∈ visible Γ o) : lx ∈ visible Γ o :=
+  isLowerSet_visible Γ o h.label hv
+
+/-- A.5, the other direction: a room whose label o may not see produces no
+output o may see. -/
+theorem MayEmit.visible {bw ly : Set B} {c : Situation B O} {o : O}
+    (h : MayEmit Γ bw ly c) (hv : ly ∈ visible Γ o) : bw ∈ visible Γ o :=
   isLowerSet_visible Γ o h.label hv
 
 /-- For o ∈ 𝒪, V_o is the power set of {b | o ∈ R_b}: o may see exactly the
