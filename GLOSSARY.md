@@ -812,7 +812,31 @@ ein Ereignis oder seine Auswirkungen zugreifen könnten. Der
 Empfängerkreis umfasst dagegen diejenigen, die die Information erhalten
 dürfen, und ist nicht mit einer technischen Zugriffsliste gleichzusetzen.
 
-**Siehe:** [RFC 0003](docs/rfcs/0003-vertrauliche-ki-arbeitsraeume.md).
+**Symbole (RFC 0003):**
+
+- 𝒪: alle modellierten Beobachter.
+- R_b: der Empfängerkreis einer Bindung b, eine Teilmenge von 𝒪.
+- R_Γ(L): der Empfängerkreis eines Labels L, der Schnitt der R_b aller
+  Bindungen in L. Für das leere Label ist er 𝒪.
+- ρ_Γ(c): die Beobachter einer konkreten Verarbeitung c. Erlaubt ist sie
+  unter L nur, wenn ρ_Γ(c) ⊆ R_Γ(L) gilt (Empfängertest).
+
+**Sprache:** „Empfängerkreis“ allein lässt offen, ob eine Bindung oder ein
+Label gemeint ist. Im Text heißt es deshalb „Empfängerkreis der Bindung“
+(R_b) oder „Empfängerkreis des Labels“ (R_Γ(L)). „Leser“ steht nur für
+R_b. Das R in R_b und R_Γ hat nichts mit der Nummerierung der Regeln im
+RFC zu tun (R.5.2).
+
+**Abgrenzung:** Im Datenvertrag heißt R_b `readers`, R_Γ(L)
+`allowed_recipients` und ρ_Γ(c) `actual_recipients`. 𝒪 sind die
+`observers` der Registry. Das Lean-Modell (#627) rechnet R_Γ(L) auf zwei
+Arten: im Kalkül als `recipients`, geschnitten mit 𝒪, im ausführbaren
+Modell als `allowedRecipients`, ohne diesen Schnitt. Beides stimmt nur
+überein, wenn jeder Leser in 𝒪 liegt (`Registry.WellFormed`).
+
+**Siehe:** [RFC 0003](docs/rfcs/0003-vertrauliche-ki-arbeitsraeume.md)
+R.5.1 und R.5.2, [CONTRACT.md](apps/komki_policy/CONTRACT.md) § 2.1 und
+§ 4.3.
 
 ---
 
