@@ -16,11 +16,11 @@ namespace KomkiSpec
 
 /-- A finding grounded in the case: a code `verify.ex` reports, a binding of
 the checked label or a premise's `binding`, a premise's `fact`. -/
-def Reason.Grounded (S : Snapshot) (P : Proof) (r : Reason) : Prop :=
+def Reason.Grounded (snapshot : Snapshot) (proof : Proof) (r : Reason) : Prop :=
   r.code ∈ reasonCodes ∧
   (∀ b, r.binding = some b →
-    b ∈ checkedLabel P.rule S ∨ ∃ p ∈ P.premises, p.strField? "binding" = some b) ∧
-  (∀ f, r.fact = some f → ∃ p ∈ P.premises, p.strField? "fact" = some f)
+    b ∈ checkedLabel proof.rule snapshot ∨ ∃ p ∈ proof.premises, p.strField? "binding" = some b) ∧
+  (∀ f, r.fact = some f → ∃ p ∈ proof.premises, p.strField? "fact" = some f)
 
 /-- A finding about one premise names only that premise's binding and fact. -/
 def Reason.Local (p : Premise) (r : Reason) : Prop :=
@@ -31,8 +31,8 @@ theorem mem_reasonIf {b : Bool} {r₀ r : Reason} (h : r ∈ reasonIf b r₀) : 
   unfold reasonIf at h
   split at h <;> simp_all
 
-theorem factReasons_local {S : Snapshot} {p : Premise} :
-    ∀ r ∈ factReasons S p, r.Local p := by
+theorem factReasons_local {snapshot : Snapshot} {p : Premise} :
+    ∀ r ∈ factReasons snapshot p, r.Local p := by
   intro r hr
   unfold factReasons at hr
   cases hf : p.strField? "fact" with
@@ -55,13 +55,14 @@ theorem factReasons_local {S : Snapshot} {p : Premise} :
         · have := mem_reasonIf hv; subst this; simp [Reason.Local, reasonCodes, hf]
       · simp only [List.mem_singleton] at hv; subst hv; simp [Reason.Local, reasonCodes, hf]
     split at hr
-    · exact hclaim (.bool S.workspaceValid) hr
+    · exact hclaim (.bool snapshot.workspaceValid) hr
     · split at hr
       · simp only [List.mem_singleton] at hr; subst hr; simp [Reason.Local, reasonCodes, hf]
       · exact hclaim _ hr
 
-theorem conditionReasons_local {Γ : Registry} {S : Snapshot} {rule : String} {p : Premise} :
-    ∀ r ∈ conditionReasons Γ S rule p, r.Local p := by
+theorem conditionReasons_local {registry : Registry} {snapshot : Snapshot} {rule : String}
+    {p : Premise} :
+    ∀ r ∈ conditionReasons registry snapshot rule p, r.Local p := by
   intro r hr
   unfold conditionReasons at hr
   have hcl : ∀ code ∈ reasonCodes,
@@ -88,8 +89,9 @@ theorem conditionReasons_local {Γ : Registry} {S : Snapshot} {rule : String} {p
           · simp only [List.mem_singleton] at hr; subst hr; exact hcl _ (by simp [reasonCodes])
     · rw [mem_reasonIf hr]; exact hcl _ (by simp [reasonCodes])
 
-theorem premiseReasons_local {Γ : Registry} {S : Snapshot} {rule : String} {p : Premise} :
-    ∀ r ∈ premiseReasons Γ S rule p, r.Local p := by
+theorem premiseReasons_local {registry : Registry} {snapshot : Snapshot} {rule : String}
+    {p : Premise} :
+    ∀ r ∈ premiseReasons registry snapshot rule p, r.Local p := by
   intro r hr
   have hfail : ∀ {ok : Bool} {code : String}, code ∈ reasonCodes → r ∈ failIf ok code →
       r.Local p := by
@@ -119,8 +121,8 @@ theorem premiseReasons_local {Γ : Registry} {S : Snapshot} {rule : String} {p :
     · simp at hr
   · simp at hr
 
-theorem local_grounded {S : Snapshot} {P : Proof} {p : Premise} (hp : p ∈ P.premises)
-    {r : Reason} (h : r.Local p) : r.Grounded S P := by
+theorem local_grounded {snapshot : Snapshot} {proof : Proof} {p : Premise} (hp : p ∈ proof.premises)
+    {r : Reason} (h : r.Local p) : r.Grounded snapshot proof := by
   obtain ⟨hc, hb, hf⟩ := h
   refine ⟨hc, fun b hb' => ?_, fun f hf' => ?_⟩
   · rcases hb with hb | hb
@@ -134,10 +136,11 @@ theorem local_grounded {S : Snapshot} {P : Proof} {p : Premise} (hp : p ∈ P.pr
 code is one `verify.ex` reports, a binding it names belongs to the checked
 label or is a premise's `binding`, and a fact it names is a premise's
 `fact`. -/
-theorem verifyReasons_grounded {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof} :
-    ∀ r ∈ verifyReasons Γ S I P, r.Grounded S P := by
+theorem verifyReasons_grounded {registry : Registry} {snapshot : Snapshot} {intent : Intent}
+    {proof : Proof} :
+    ∀ r ∈ verifyReasons registry snapshot intent proof, r.Grounded snapshot proof := by
   intro r hr
-  have plain : ∀ code ∈ reasonCodes, ({ code } : Reason).Grounded S P := fun code hc =>
+  have plain : ∀ code ∈ reasonCodes, ({ code } : Reason).Grounded snapshot proof := fun code hc =>
     ⟨hc, fun _ h => by simp at h, fun _ h => by simp at h⟩
   unfold verifyReasons at hr
   simp only at hr
