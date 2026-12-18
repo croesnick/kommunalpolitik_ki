@@ -549,7 +549,7 @@ theorem remedies_transformation {registry : Registry} {snapshot : Snapshot} {rul
     simp [labelInclusionFindings, hsub]
 
 /-- Every `neuer_raum` carries the payload of § 2.8: `required_bindings`
-from `required_bindings_for/1`, ρ_Γ(c) as `required_recipients`. -/
+from `required_bindings_for/1`, ρ_Γ(σ) as `required_recipients`. -/
 theorem catalog_neuerRaum {registry : Registry} {c : CatalogCtx} {fs : List Finding}
     {e : List Transition} {rb rr : List String}
     (he : e ∈ catalog registry c fs) (ht : Transition.neuerRaum rb rr ∈ e) :
