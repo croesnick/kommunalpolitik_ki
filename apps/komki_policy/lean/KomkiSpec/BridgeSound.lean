@@ -34,7 +34,7 @@ case reports stay with the differential test.
 namespace KomkiSpec
 
 theorem intentError_decodes {j : JVal} (h : intentError j = none) :
-    ∃ I, decodeIntent j = .ok I := by
+    ∃ intent, decodeIntent j = .ok intent := by
   unfold intentError at h
   split at h
   · next kvs =>
@@ -115,7 +115,7 @@ theorem asInt_ok {j : JVal} {k : String} {i : Int} (h : j.get? k = some (.int i)
 
 /-- Every release `Release.validate/1` accepts decodes into the model. -/
 theorem releaseError_decodes {j : JVal} (h : releaseError j = none) :
-    ∃ R, decodeRelease j = .ok R := by
+    ∃ release, decodeRelease j = .ok release := by
   cases j with
   | obj kvs =>
     simp only [releaseError, Option.or_eq_none_iff] at h
@@ -165,7 +165,7 @@ theorem releaseError_decodes {j : JVal} (h : releaseError j = none) :
     obtain ⟨aa, haa⟩ : ∃ aa, optStrAt (.obj kvs) "ausgabeart" = .ok aa := by
       unfold optStrAt; split <;> exact ⟨_, rfl⟩
     cases hd : decodeRelease (.obj kvs) with
-    | ok R => exact ⟨R, rfl⟩
+    | ok release => exact ⟨release, rfl⟩
     | error e =>
       simp only [decodeRelease, strAt_ok hid, strAt_ok hkind, strAt_ok hch, strAt_ok hscope,
         strAt_ok hauth, strAt_ok hnonce, field_ok ha, field_ok hb, asInt, haa,
@@ -177,7 +177,7 @@ theorem releaseError_decodes {j : JVal} (h : releaseError j = none) :
 
 /-- Every stand `Stand.validate/1` accepts decodes into the model. -/
 theorem standError_decodes {j : JVal} (h : standError j = none) :
-    ∃ St, decodeStand j = .ok St := by
+    ∃ stand, decodeStand j = .ok stand := by
   cases j with
   | obj kvs =>
     simp only [standError, Option.or_eq_none_iff] at h
@@ -208,7 +208,7 @@ theorem standError_decodes {j : JVal} (h : standError j = none) :
         obtain ⟨ps, hps⟩ := hc
         simp only [bind, Except.bind, pure, Except.pure] at hps
         cases hd : decodeStand (.obj kvs) with
-        | ok St => exact ⟨St, rfl⟩
+        | ok stand => exact ⟨stand, rfl⟩
         | error e =>
           simp only [decodeStand, field_ok hcs, asObj, hps, strAt_ok hid, strAt_ok hscope,
             field_ok hv, field_ok ht, asNat, asInt, bind, Except.bind, pure, Except.pure] at hd
@@ -223,7 +223,7 @@ theorem refJ_str {o : Option JVal} (h : refJ o = true) : ∃ s, o = some (.str s
 
 /-- Every proposal `validate_proposal/1` accepts decodes into the model. -/
 theorem proposalError_decodes {j : JVal} (h : proposalError j = none) :
-    ∃ P, decodeProposal j = .ok P := by
+    ∃ proposal, decodeProposal j = .ok proposal := by
   cases j with
   | obj kvs =>
     simp only [proposalError, Option.or_eq_none_iff] at h
@@ -260,7 +260,7 @@ theorem proposalError_decodes {j : JVal} (h : proposalError j = none) :
     obtain ⟨zs, hzs⟩ := hz
     simp only [pure, Except.pure] at hzs
     cases hd : decodeProposal (.obj kvs) with
-    | ok P => exact ⟨P, rfl⟩
+    | ok proposal => exact ⟨proposal, rfl⟩
     | error e =>
       simp only [decodeProposal, strAt_ok hid, strAt_ok hnonce, strAt_ok href, strAt_ok hch,
         field_ok hv, asNat, asInt, haa, bind, Except.bind, pure, Except.pure] at hd
@@ -275,149 +275,166 @@ theorem proposalError_decodes {j : JVal} (h : proposalError j = none) :
 theorem advanceCase_decides {j st pr : JVal} (hst : j.get? "stand" = some st)
     (hpr : j.get? "proposal" = some pr) (hste : standError st = none)
     (hpe : proposalError pr = none) :
-    ∃ St P, decodeStand st = .ok St ∧ decodeProposal pr = .ok P ∧
-      advanceCase j = .ok (match advance St P with
-        | .ok St' => Lean.Json.mkObj [("ok", St'.toJson)]
+    ∃ stand proposal, decodeStand st = .ok stand ∧ decodeProposal pr = .ok proposal ∧
+      advanceCase j = .ok (match advance stand proposal with
+        | .ok stand' => Lean.Json.mkObj [("ok", stand'.toJson)]
         | .refused code => Lean.Json.mkObj [("refused", .str code)]) := by
-  obtain ⟨St, hSt⟩ := standError_decodes hste
-  obtain ⟨P, hP⟩ := proposalError_decodes hpe
-  refine ⟨St, P, hSt, hP, ?_⟩
+  obtain ⟨stand, hSt⟩ := standError_decodes hste
+  obtain ⟨proposal, hP⟩ := proposalError_decodes hpe
+  refine ⟨stand, proposal, hSt, hP, ?_⟩
   simp only [advanceCase, field_ok hst, field_ok hpr, hste, hpe, hSt, hP, bind, Except.bind,
     pure, Except.pure, Option.or]
-  cases advance St P <;> rfl
+  cases advance stand proposal <;> rfl
 
 /-- A registry `compile/1` accepts and a snapshot the context check accepts
 decode into the validated domain, so `decodeWorld` does not throw. -/
 theorem decodeWorld_ok {j r s : JVal} (hr : j.get? "registry" = some r)
-    (hs : j.get? "snapshot" = some s) (hreg : registryError r = none) {Γ : Registry}
-    (hΓ : decodeRegistry r = .ok Γ) (hse : snapshotError Γ s = none) :
-    ∃ S, decodeSnapshot s = .ok S ∧ S.validated Γ = true ∧ decodeWorld j = .ok (Γ, S) := by
-  obtain ⟨Γ', hΓ', hok⟩ := registryError_compiledOk hreg
+    (hs : j.get? "snapshot" = some s) (hreg : registryError r = none) {registry : Registry}
+    (hΓ : decodeRegistry r = .ok registry) (hse : snapshotError registry s = none) :
+    ∃ snapshot, decodeSnapshot s = .ok snapshot ∧ snapshot.validated registry = true ∧
+      decodeWorld j = .ok (registry, snapshot) := by
+  obtain ⟨registry', hΓ', hok⟩ := registryError_compiledOk hreg
   rw [hΓ] at hΓ'
   cases hΓ'
-  obtain ⟨S, hS, hval⟩ := snapshotError_validated hse
-  have hwΓ : Γ.wellFormed = true := by
+  obtain ⟨snapshot, hS, hval⟩ := snapshotError_validated hse
+  have hwΓ : registry.wellFormed = true := by
     simp only [Registry.compiledOk, Bool.and_eq_true] at hok
     exact hok.1.1.1.1
-  have hwS : S.wellFormed = true := by
+  have hwS : snapshot.wellFormed = true := by
     simp only [Snapshot.validated, Bool.and_eq_true] at hval
     exact hval.1.1.1.1
-  refine ⟨S, hS, hval, ?_⟩
+  refine ⟨snapshot, hS, hval, ?_⟩
   simp [decodeWorld, field_ok hr, field_ok hs, hΓ, hS, hwΓ, hwS, bind, Except.bind, pure,
     Except.pure]
 
 /-- An unsupported operation: `decide_validated?/4` answers `unsupported`
 after the intent check, before the snapshot is checked; so does the bridge.
-`Γ` names the decoded registry. -/
+`registry` is the decoded registry. -/
 theorem deriveCase_unsupported {j r i s : JVal} (hr : j.get? "registry" = some r)
-    (hi : j.get? "intent" = some i) (hs : j.get? "snapshot" = some s) {Γ : Registry}
-    (hΓ : decodeRegistry r = .ok Γ) (hie : intentError i = none) {I : Intent}
-    (hI : decodeIntent i = .ok I) (hop : proofRules.contains I.operation = false) :
+    (hi : j.get? "intent" = some i) (hs : j.get? "snapshot" = some s) {registry : Registry}
+    (hΓ : decodeRegistry r = .ok registry) (hie : intentError i = none) {intent : Intent}
+    (hI : decodeIntent i = .ok intent) (hop : proofRules.contains intent.operation = false) :
     deriveCase j = .ok (Lean.Json.mkObj [("unsupported", .bool true)]) := by
-  have hn : I.operation ∉ proofRules := by simpa using hop
+  have hn : intent.operation ∉ proofRules := by simpa using hop
   simp [deriveCase, field_ok hr, field_ok hi, field_ok hs, hΓ, hI, hie, hn, bind,
     Except.bind, pure, Except.pure]
 
 /-- On every case the input checks accept, `deriveCase` decides: it throws
 nothing, and its answer is `derive` on the decoded input, which lies in the
-validated domain, with the call hash of a call that encodes. `Γ` names the
+validated domain, with the call hash of a call that encodes. `registry` is the
 decoded registry. -/
 theorem deriveCase_decides {j r i s : JVal} (hr : j.get? "registry" = some r)
     (hi : j.get? "intent" = some i) (hs : j.get? "snapshot" = some s)
-    (hreg : registryError r = none) {Γ : Registry} (hΓ : decodeRegistry r = .ok Γ)
-    (hctx : contextError Γ i s = none) :
-    ∃ S I, decodeSnapshot s = .ok S ∧ decodeIntent i = .ok I ∧ S.validated Γ = true ∧
-      (callHashInput S I).isSome ∧
-      deriveCase j = .ok (if proofRules.contains I.operation then
-        (derive Γ S I).toJson Γ S I.operation (callHashOf S I)
+    (hreg : registryError r = none) {registry : Registry} (hΓ : decodeRegistry r = .ok registry)
+    (hctx : contextError registry i s = none) :
+    ∃ snapshot intent, decodeSnapshot s = .ok snapshot ∧ decodeIntent i = .ok intent ∧
+      snapshot.validated registry = true ∧
+      (callHashInput snapshot intent).isSome ∧
+      deriveCase j = .ok (if proofRules.contains intent.operation then
+        (derive registry snapshot intent).toJson registry snapshot intent.operation
+          (callHashOf snapshot intent)
       else Lean.Json.mkObj [("unsupported", .bool true)]) := by
   simp only [contextError, Option.or_eq_none_iff] at hctx
   obtain ⟨hie, hse, hce⟩ := hctx
-  obtain ⟨S, hS, hval, hw⟩ := decodeWorld_ok hr hs hreg hΓ hse
-  obtain ⟨I, hI⟩ := intentError_decodes hie
-  refine ⟨S, I, hS, hI, hval, callHashInput_isSome hval I, ?_⟩
+  obtain ⟨snapshot, hS, hval, hw⟩ := decodeWorld_ok hr hs hreg hΓ hse
+  obtain ⟨intent, hI⟩ := intentError_decodes hie
+  refine ⟨snapshot, intent, hS, hI, hval, callHashInput_isSome hval intent, ?_⟩
   simp only [deriveCase, field_ok hr, field_ok hi, field_ok hs, hΓ, hw, hI, hie, hse, hce,
     bind, Except.bind, pure, Except.pure, Option.or]
-  cases proofRules.contains I.operation <;> simp
+  cases proofRules.contains intent.operation <;> simp
 
 /-- On every case the input checks accept, `releaseCase` decides: it throws
 nothing, and its answer is `deriveWithRelease` on the decoded input (which
 may itself answer `unsupported` or an input error), with the call hash of a
-call that encodes. `Γ` names the decoded registry. -/
+call that encodes. `registry` is the decoded registry. -/
 theorem releaseCase_decides {j r i s rel st : JVal} (hr : j.get? "registry" = some r)
     (hi : j.get? "intent" = some i) (hs : j.get? "snapshot" = some s)
     (hrel : j.get? "release" = some rel) (hst : j.get? "stand" = some st)
-    (hreg : registryError r = none) {Γ : Registry} (hΓ : decodeRegistry r = .ok Γ)
-    (hctx : contextError Γ i s = none) (hre : releaseError rel = none)
+    (hreg : registryError r = none) {registry : Registry} (hΓ : decodeRegistry r = .ok registry)
+    (hctx : contextError registry i s = none) (hre : releaseError rel = none)
     (hste : standError st = none) :
-    ∃ S I R St, decodeSnapshot s = .ok S ∧ decodeIntent i = .ok I ∧
-      decodeRelease rel = .ok R ∧ decodeStand st = .ok St ∧ S.validated Γ = true ∧
-      (callHashInput S I).isSome ∧
-      releaseCase j = .ok (match deriveWithRelease Γ S I R St (callHashOf S I) with
-        | .decision d => releaseDecisionJson Γ S I.operation R (callHashOf S I) d
+    ∃ snapshot intent release stand, decodeSnapshot s = .ok snapshot ∧ decodeIntent i = .ok intent ∧
+      decodeRelease rel = .ok release ∧ decodeStand st = .ok stand ∧
+        snapshot.validated registry = true ∧
+      (callHashInput snapshot intent).isSome ∧
+      releaseCase j = .ok
+        (match deriveWithRelease registry snapshot intent release stand
+          (callHashOf snapshot intent) with
+        | .decision d =>
+          releaseDecisionJson registry snapshot intent.operation release
+            (callHashOf snapshot intent) d
         | .inputError code => inputErrorJson ⟨code, modelErrorPath code⟩
         | .unsupported => Lean.Json.mkObj [("unsupported", .bool true)]) := by
   have hctx' := hctx
   simp only [contextError, Option.or_eq_none_iff] at hctx'
   obtain ⟨hie, hse, _⟩ := hctx'
-  obtain ⟨S, hS, hval, hw⟩ := decodeWorld_ok hr hs hreg hΓ hse
-  obtain ⟨I, hI⟩ := intentError_decodes hie
-  obtain ⟨R, hR⟩ := releaseError_decodes hre
-  obtain ⟨St, hSt⟩ := standError_decodes hste
-  refine ⟨S, I, R, St, hS, hI, hR, hSt, hval, callHashInput_isSome hval I, ?_⟩
+  obtain ⟨snapshot, hS, hval, hw⟩ := decodeWorld_ok hr hs hreg hΓ hse
+  obtain ⟨intent, hI⟩ := intentError_decodes hie
+  obtain ⟨release, hR⟩ := releaseError_decodes hre
+  obtain ⟨stand, hSt⟩ := standError_decodes hste
+  refine ⟨snapshot, intent, release, stand, hS, hI, hR, hSt, hval,
+          callHashInput_isSome hval intent, ?_⟩
   simp only [releaseCase, field_ok hr, field_ok hi, field_ok hs, field_ok hrel, field_ok hst,
     hΓ, hw, hI, hR, hSt, hctx, hre, hste, bind, Except.bind, pure, Except.pure, Option.or]
-  cases deriveWithRelease Γ S I R St (callHashOf S I) <;> rfl
+  cases deriveWithRelease registry snapshot intent release stand
+      (callHashOf snapshot intent) <;> rfl
 
 /-- On every case whose context and proof tree the input checks accept,
 `verifyCase` answers with `verifyReport` on the decoded input; an output
-rule's input error comes from `verifyReport` as well. `Γ` names the decoded
+rule's input error comes from `verifyReport` as well. `registry` is the decoded
 registry. With a missing output prerequisite the proof tree need not be
 accepted (`verifyCase_outputError`). -/
 theorem verifyCase_decides {j r i s pr : JVal} (hr : j.get? "registry" = some r)
     (hi : j.get? "intent" = some i) (hs : j.get? "snapshot" = some s)
-    (hp : j.get? "proof" = some pr) (hreg : registryError r = none) {Γ : Registry}
-    (hΓ : decodeRegistry r = .ok Γ) (hctx : contextError Γ i s = none)
+    (hp : j.get? "proof" = some pr) (hreg : registryError r = none) {registry : Registry}
+    (hΓ : decodeRegistry r = .ok registry) (hctx : contextError registry i s = none)
     (hpe : proofError pr = none) :
-    ∃ S I P, decodeSnapshot s = .ok S ∧ decodeIntent i = .ok I ∧ decodeProof pr = .ok P ∧
-      S.validated Γ = true ∧ verifyCase j = .ok (verifyReport Γ S I P) := by
+    ∃ snapshot intent proof, decodeSnapshot s = .ok snapshot ∧ decodeIntent i = .ok intent ∧
+      decodeProof pr = .ok proof ∧
+      snapshot.validated registry = true ∧
+        verifyCase j = .ok (verifyReport registry snapshot intent proof) := by
   have hctx' := hctx
   simp only [contextError, Option.or_eq_none_iff] at hctx'
   obtain ⟨hie, hse, _⟩ := hctx'
-  obtain ⟨S, hS, hval, hw⟩ := decodeWorld_ok hr hs hreg hΓ hse
-  obtain ⟨I, hI⟩ := intentError_decodes hie
-  obtain ⟨P, hP, _⟩ := proofError_decodes hpe
-  refine ⟨S, I, P, hS, hI, hP, hval, ?_⟩
+  obtain ⟨snapshot, hS, hval, hw⟩ := decodeWorld_ok hr hs hreg hΓ hse
+  obtain ⟨intent, hI⟩ := intentError_decodes hie
+  obtain ⟨proof, hP, _⟩ := proofError_decodes hpe
+  refine ⟨snapshot, intent, proof, hS, hI, hP, hval, ?_⟩
   simp only [verifyCase, field_ok hr, field_ok hi, field_ok hs, field_ok hp, hΓ, hctx, hw, hI,
     hpe, hP, bind, Except.bind, pure, Except.pure]
   unfold verifyReport
-  cases outputInputError? S I.operation <;> rfl
+  cases outputInputError? snapshot intent.operation <;> rfl
 
 /-- The bridge's verdict on such a case is `verify`'s, so every theorem about
 `verify` speaks about what the differential test compares. -/
 theorem verifyCase_verdict {j r i s pr : JVal} (hr : j.get? "registry" = some r)
     (hi : j.get? "intent" = some i) (hs : j.get? "snapshot" = some s)
-    (hp : j.get? "proof" = some pr) (hreg : registryError r = none) {Γ : Registry}
-    (hΓ : decodeRegistry r = .ok Γ) (hctx : contextError Γ i s = none)
+    (hp : j.get? "proof" = some pr) (hreg : registryError r = none) {registry : Registry}
+    (hΓ : decodeRegistry r = .ok registry) (hctx : contextError registry i s = none)
     (hpe : proofError pr = none) :
-    ∃ S I P, decodeSnapshot s = .ok S ∧ decodeIntent i = .ok I ∧ decodeProof pr = .ok P ∧
-      S.validated Γ = true ∧ (verifyCase j).map Report.verdict = .ok (verify Γ S I P) := by
-  obtain ⟨S, I, P, hS, hI, hP, hval, h⟩ := verifyCase_decides hr hi hs hp hreg hΓ hctx hpe
-  exact ⟨S, I, P, hS, hI, hP, hval, by rw [h, ← verifyReport_verdict]; rfl⟩
+    ∃ snapshot intent proof, decodeSnapshot s = .ok snapshot ∧ decodeIntent i = .ok intent ∧
+      decodeProof pr = .ok proof ∧
+      snapshot.validated registry = true ∧
+        (verifyCase j).map Report.verdict = .ok (verify registry snapshot intent proof) := by
+  obtain ⟨snapshot, intent, proof, hS, hI, hP, hval, h⟩ :=
+      verifyCase_decides hr hi hs hp hreg hΓ hctx hpe
+  exact ⟨snapshot, intent, proof, hS, hI, hP, hval, by rw [h, ← verifyReport_verdict]; rfl⟩
 
 /-- A missing output prerequisite (§ 4.5): as `check/4`, the bridge reports
 it before it checks the proof tree, whatever the tree. -/
 theorem verifyCase_outputError {j r i s pr : JVal} (hr : j.get? "registry" = some r)
     (hi : j.get? "intent" = some i) (hs : j.get? "snapshot" = some s)
-    (hp : j.get? "proof" = some pr) (hreg : registryError r = none) {Γ : Registry}
-    (hΓ : decodeRegistry r = .ok Γ) (hctx : contextError Γ i s = none) {S : Snapshot}
-    {I : Intent} (hS : decodeSnapshot s = .ok S) (hI : decodeIntent i = .ok I) {e : InputError}
-    (he : outputInputError? S I.operation = some e) :
+    (hp : j.get? "proof" = some pr) (hreg : registryError r = none) {registry : Registry}
+    (hΓ : decodeRegistry r = .ok registry) (hctx : contextError registry i s = none)
+    {snapshot : Snapshot}
+    {intent : Intent} (hS : decodeSnapshot s = .ok snapshot) (hI : decodeIntent i = .ok intent)
+    {e : InputError}
+    (he : outputInputError? snapshot intent.operation = some e) :
     verifyCase j = .ok (.error e) := by
   have hctx' := hctx
   simp only [contextError, Option.or_eq_none_iff] at hctx'
   obtain ⟨_, hse, _⟩ := hctx'
-  obtain ⟨S', hS', _, hw⟩ := decodeWorld_ok hr hs hreg hΓ hse
+  obtain ⟨snapshot', hS', _, hw⟩ := decodeWorld_ok hr hs hreg hΓ hse
   rw [hS] at hS'
   cases hS'
   simp only [verifyCase, field_ok hr, field_ok hi, field_ok hs, field_ok hp, hΓ, hctx, hw, hI,
@@ -425,9 +442,9 @@ theorem verifyCase_outputError {j r i s pr : JVal} (hr : j.get? "registry" = som
 
 /-- The bridge keeps a registry's transformations sorted by id; Elixir sorts
 them in `Remedies.matching_transformations/2`. -/
-theorem decodeRegistry_transformations_sorted {j : JVal} {Γ : Registry}
-    (h : decodeRegistry j = .ok Γ) :
-    (Γ.transformations.map (·.1)).Pairwise (fun a b => ¬ b < a) := by
+theorem decodeRegistry_transformations_sorted {j : JVal} {registry : Registry}
+    (h : decodeRegistry j = .ok registry) :
+    (registry.transformations.map (·.1)).Pairwise (fun a b => ¬ b < a) := by
   unfold decodeRegistry at h
   simp only [bind, Except.bind, pure, Except.pure] at h
   repeat' (first | (cases h; done) | split at h)
@@ -436,18 +453,18 @@ theorem decodeRegistry_transformations_sorted {j : JVal} {Γ : Registry}
 
 /-- On a decoded registry the catalog offers its matching transformations
 sorted by id (`entry_transformations`: in the registry's order). -/
-theorem matchingTransformations_sorted {j : JVal} {Γ : Registry}
-    (h : decodeRegistry j = .ok Γ) (c : CatalogCtx) :
+theorem matchingTransformations_sorted {j : JVal} {registry : Registry}
+    (h : decodeRegistry j = .ok registry) (c : CatalogCtx) :
     ∃ ts : List (String × List String),
-      matchingTransformations Γ c = ts.map (fun (id, out) => .transformation id out) ∧
+      matchingTransformations registry c = ts.map (fun (id, out) => .transformation id out) ∧
       (ts.map (·.1)).Pairwise (fun a b => ¬ b < a) := by
   let keep := fun (t : String × List String × List String) =>
     t.2.1.all c.objectLabels.contains && t.2.2.all c.checked.contains
-  refine ⟨(Γ.transformations.filter keep).map fun t => (t.1, t.2.2), ?_, ?_⟩
+  refine ⟨(registry.transformations.filter keep).map fun t => (t.1, t.2.2), ?_, ?_⟩
   · simp [matchingTransformations, keep, List.map_map, Function.comp_def]
   · rw [List.map_map]
     have hs := decodeRegistry_transformations_sorted h
-    have hsub := ((List.filter_sublist (p := keep) (l := Γ.transformations)).map (·.1))
+    have hsub := ((List.filter_sublist (p := keep) (l := registry.transformations)).map (·.1))
     exact (hs.sublist hsub).imp id |> fun hp => by simpa [Function.comp_def] using hp
 
 /-- `domainCase` on a registry `Registry.compile/1` rejects: the bridge
@@ -465,15 +482,16 @@ answer. Needs the `snapshot` and `intent` fields. -/
 theorem domainCase_accepted {j r s i : JVal} (hr : j.get? "registry" = some r)
     (hs : j.get? "snapshot" = some s) (hi : j.get? "intent" = some i)
     (hre : registryError r = none) :
-    ∃ Γ, decodeRegistry r = .ok Γ ∧
-      domainCase j = .ok (Lean.Json.mkObj [("context_error", InputError.json (contextError Γ i s)),
+    ∃ registry, decodeRegistry r = .ok registry ∧
+      domainCase j = .ok (Lean.Json.mkObj [("context_error",
+                                            InputError.json (contextError registry i s)),
         ("registry", .bool true),
-        ("snapshot", if snapshotError Γ s = none then .bool true else Lean.Json.null)]) := by
-  obtain ⟨Γ, hΓ, hok⟩ := registryError_compiledOk hre
-  refine ⟨Γ, hΓ, ?_⟩
-  cases hse : snapshotError Γ s with
+        ("snapshot", if snapshotError registry s = none then .bool true else Lean.Json.null)]) := by
+  obtain ⟨registry, hΓ, hok⟩ := registryError_compiledOk hre
+  refine ⟨registry, hΓ, ?_⟩
+  cases hse : snapshotError registry s with
   | none =>
-    obtain ⟨S, hS, hval⟩ := snapshotError_validated hse
+    obtain ⟨snapshot, hS, hval⟩ := snapshotError_validated hse
     simp [domainCase, field_ok hr, field_ok hs, field_ok hi, hre, hΓ, hok, hse, hS, hval, bind,
       Except.bind, pure, Except.pure]
   | some e =>
@@ -502,19 +520,23 @@ theorem cliCase_verify {j : JVal} {files : List (String × JVal)}
     (hpi : KomkiSpec.Json.parse bi = .ok i)
     (hfp : files.lookup "proof" = some (.str hp)) (hbp : hexBytes hp = .ok bp)
     (hpp : KomkiSpec.Json.parse bp = .ok pr)
-    (hreg : registryError r = none) {Γ : Registry} (hΓ : decodeRegistry r = .ok Γ)
-    (hctx : contextError Γ i s = none) (hpe : proofError pr = none) :
-    ∃ S I P, decodeSnapshot s = .ok S ∧ decodeIntent i = .ok I ∧ decodeProof pr = .ok P ∧
-      cliCase j = .ok (cliResult (verifyExit (verify Γ S I P)) (verifyReport Γ S I P).toJson) := by
+    (hreg : registryError r = none) {registry : Registry} (hΓ : decodeRegistry r = .ok registry)
+    (hctx : contextError registry i s = none) (hpe : proofError pr = none) :
+    ∃ snapshot intent proof, decodeSnapshot s = .ok snapshot ∧ decodeIntent i = .ok intent ∧
+      decodeProof pr = .ok proof ∧
+      cliCase j = .ok
+        (cliResult (verifyExit (verify registry snapshot intent proof))
+          (verifyReport registry snapshot intent proof).toJson) := by
   let input := JVal.obj [("registry", r), ("snapshot", s), ("intent", i), ("proof", pr)]
-  obtain ⟨S, I, P, hS, hI, hP, _, hv⟩ :=
+  obtain ⟨snapshot, intent, proof, hS, hI, hP, _, hv⟩ :=
     verifyCase_decides (j := input) rfl rfl rfl rfl hreg hΓ hctx hpe
-  refine ⟨S, I, P, hS, hI, hP, ?_⟩
+  refine ⟨snapshot, intent, proof, hS, hI, hP, ?_⟩
   simp [cliCase, strAt_ok hc, field_ok hf, asObj, cliFiles, hfr, hbr, hpr, hfs, hbs, hps, hfi,
     hbi, hpi, hfp, hbp, hpp, hreg, bind, Except.bind, pure, Except.pure]
   rw [show verifyCase (JVal.obj [("registry", r), ("snapshot", s), ("intent", i), ("proof", pr)])
     = _ from hv, ← verifyReport_verdict]
-  cases hvd : Report.verdict (verifyReport Γ S I P) <;> simp [hvd, verifyExit]
+  cases hvd : Report.verdict (verifyReport registry snapshot intent proof) <;> simp
+      [hvd, verifyExit]
 
 /-- The exit code § 7 assigns to an answer of `derive`. -/
 def derivedExit : Derived → Nat
@@ -523,9 +545,9 @@ def derivedExit : Derived → Nat
   | .unsupported => 3
 
 /-- The keys `cliCase` inspects classify an answer as `derivedExit` does. -/
-theorem derived_exit (Γ : Registry) (S : Snapshot) (rule c : String) (r : Derived) :
-    (if ((r.toJson Γ S rule c).getObjVal? "input_error").toOption.isSome then 2
-      else if ((r.toJson Γ S rule c).getObjVal? "unsupported").toOption.isSome then 3
+theorem derived_exit (registry : Registry) (snapshot : Snapshot) (rule c : String) (r : Derived) :
+    (if ((r.toJson registry snapshot rule c).getObjVal? "input_error").toOption.isSome then 2
+      else if ((r.toJson registry snapshot rule c).getObjVal? "unsupported").toOption.isSome then 3
       else 0) = derivedExit r := by
   cases r with
   | decision d =>
@@ -545,10 +567,11 @@ def releaseExit : ReleaseDerived → Nat
   | .unsupported => 3
 
 /-- The keys `cliCase` inspects classify an answer as `releaseExit` does. -/
-theorem release_exit (Γ : Registry) (S : Snapshot) (I : Intent) (R : Release) (c : String)
+theorem release_exit (registry : Registry) (snapshot : Snapshot) (intent : Intent)
+    (release : Release) (c : String)
     (r : ReleaseDerived) :
     let out := match r with
-      | .decision d => releaseDecisionJson Γ S I.operation R c d
+      | .decision d => releaseDecisionJson registry snapshot intent.operation release c d
       | .inputError code => inputErrorJson ⟨code, modelErrorPath code⟩
       | .unsupported => Lean.Json.mkObj [("unsupported", .bool true)]
     (if (out.getObjVal? "input_error").toOption.isSome then 2
@@ -557,7 +580,7 @@ theorem release_exit (Γ : Registry) (S : Snapshot) (I : Intent) (R : Release) (
   cases r with
   | decision d =>
     simp only [releaseDecisionJson]
-    by_cases he : I.operation = "emit"
+    by_cases he : intent.operation = "emit"
     · rw [he]; cases d <;> rfl
     · cases d <;> simp [he] <;> rfl
   | inputError code => rfl
@@ -576,26 +599,27 @@ theorem cliCase_decide {j : JVal} {files : List (String × JVal)}
     (hfi : files.lookup "intent" = some (.str hi)) (hbi : hexBytes hi = .ok bi)
     (hpi : KomkiSpec.Json.parse bi = .ok i)
     (hfrel : files.lookup "release" = none) (hfst : files.lookup "stand" = none)
-    (hreg : registryError r = none) {Γ : Registry} (hΓ : decodeRegistry r = .ok Γ)
-    (hctx : contextError Γ i s = none) :
-    ∃ S I, decodeSnapshot s = .ok S ∧ decodeIntent i = .ok I ∧
-      cliCase j = .ok (if proofRules.contains I.operation then
-        cliResult (derivedExit (derive Γ S I))
-          ((derive Γ S I).toJson Γ S I.operation (callHashOf S I))
+    (hreg : registryError r = none) {registry : Registry} (hΓ : decodeRegistry r = .ok registry)
+    (hctx : contextError registry i s = none) :
+    ∃ snapshot intent, decodeSnapshot s = .ok snapshot ∧ decodeIntent i = .ok intent ∧
+      cliCase j = .ok (if proofRules.contains intent.operation then
+        cliResult (derivedExit (derive registry snapshot intent))
+          ((derive registry snapshot intent).toJson registry snapshot intent.operation
+            (callHashOf snapshot intent))
       else cliResult 3 (Lean.Json.mkObj [("unsupported", .bool true)])) := by
-  obtain ⟨S, I, hS, hI, _, _, hv⟩ :=
+  obtain ⟨snapshot, intent, hS, hI, _, _, hv⟩ :=
     deriveCase_decides (j := JVal.obj [("registry", r), ("snapshot", s), ("intent", i)])
       rfl rfl rfl hreg hΓ hctx
-  refine ⟨S, I, hS, hI, ?_⟩
+  refine ⟨snapshot, intent, hS, hI, ?_⟩
   simp [cliCase, strAt_ok hc, field_ok hf, asObj, cliFiles, hfr, hbr, hpr, hfs, hbs, hps, hfi,
     hbi, hpi, hfrel, hfst, hreg, bind, Except.bind, pure, Except.pure]
   rw [show deriveCase (JVal.obj [("registry", r), ("snapshot", s), ("intent", i)]) = _ from hv]
-  by_cases hop : proofRules.contains I.operation = true
-  · have hm : I.operation ∈ proofRules := by simpa using hop
+  by_cases hop : proofRules.contains intent.operation = true
+  · have hm : intent.operation ∈ proofRules := by simpa using hop
     simp only [hop, hm, ite_true]
     rw [derived_exit]
     rfl
-  · have hm : I.operation ∉ proofRules := by simpa using hop
+  · have hm : intent.operation ∉ proofRules := by simpa using hop
     simp only [hop, hm, ite_false, Bool.false_eq_true]
     rfl
 
@@ -615,25 +639,31 @@ theorem cliCase_decide_release {j : JVal} {files : List (String × JVal)}
     (hpl : KomkiSpec.Json.parse bl = .ok rel)
     (hft : files.lookup "stand" = some (.str ht)) (hbt : hexBytes ht = .ok bt)
     (hpt : KomkiSpec.Json.parse bt = .ok st)
-    (hreg : registryError r = none) {Γ : Registry} (hΓ : decodeRegistry r = .ok Γ)
-    (hctx : contextError Γ i s = none) (hre : releaseError rel = none)
+    (hreg : registryError r = none) {registry : Registry} (hΓ : decodeRegistry r = .ok registry)
+    (hctx : contextError registry i s = none) (hre : releaseError rel = none)
     (hste : standError st = none) :
-    ∃ S I R St, decodeSnapshot s = .ok S ∧ decodeIntent i = .ok I ∧
-      decodeRelease rel = .ok R ∧ decodeStand st = .ok St ∧
-      cliCase j = .ok (cliResult (releaseExit (deriveWithRelease Γ S I R St (callHashOf S I)))
-        (match deriveWithRelease Γ S I R St (callHashOf S I) with
-          | .decision d => releaseDecisionJson Γ S I.operation R (callHashOf S I) d
+    ∃ snapshot intent release stand, decodeSnapshot s = .ok snapshot ∧ decodeIntent i = .ok intent ∧
+      decodeRelease rel = .ok release ∧ decodeStand st = .ok stand ∧
+      cliCase j = .ok
+        (cliResult
+          (releaseExit
+            (deriveWithRelease registry snapshot intent release stand (callHashOf snapshot intent)))
+        (match deriveWithRelease registry snapshot intent release stand
+          (callHashOf snapshot intent) with
+          | .decision d =>
+            releaseDecisionJson registry snapshot intent.operation release
+              (callHashOf snapshot intent) d
           | .inputError code => inputErrorJson ⟨code, modelErrorPath code⟩
           | .unsupported => Lean.Json.mkObj [("unsupported", .bool true)])) := by
-  obtain ⟨S, I, R, St, hS, hI, hR, hSt, _, _, hv⟩ :=
+  obtain ⟨snapshot, intent, release, stand, hS, hI, hR, hSt, _, _, hv⟩ :=
     releaseCase_decides (j := JVal.obj [("registry", r), ("snapshot", s), ("intent", i),
       ("release", rel), ("stand", st)]) rfl rfl rfl rfl rfl hreg hΓ hctx hre hste
-  refine ⟨S, I, R, St, hS, hI, hR, hSt, ?_⟩
+  refine ⟨snapshot, intent, release, stand, hS, hI, hR, hSt, ?_⟩
   simp [cliCase, strAt_ok hc, field_ok hf, asObj, cliFiles, hfr, hbr, hpr, hfs, hbs, hps, hfi,
     hbi, hpi, hfl, hbl, hpl, hft, hbt, hpt, hreg, bind, Except.bind, pure, Except.pure]
   rw [show releaseCase (JVal.obj [("registry", r), ("snapshot", s), ("intent", i),
     ("release", rel), ("stand", st)]) = _ from hv]
-  rw [← release_exit Γ S I R (callHashOf S I)]
+  rw [← release_exit registry snapshot intent release (callHashOf snapshot intent)]
   rfl
 
 /-- `cliCase` with `advance` on a stand and a proposal that parse and pass
@@ -647,17 +677,17 @@ theorem cliCase_advance {j : JVal} {files : List (String × JVal)}
     (hfp : files.lookup "proposal" = some (.str hpr)) (hbp : hexBytes hpr = .ok bpr)
     (hpp : KomkiSpec.Json.parse bpr = .ok pr)
     (hste : standError st = none) (hpe : proposalError pr = none) :
-    ∃ St P, decodeStand st = .ok St ∧ decodeProposal pr = .ok P ∧
-      cliCase j = .ok (match advance St P with
-        | .ok St' => cliResult 0 (Lean.Json.mkObj [("ok", St'.toJson)])
+    ∃ stand proposal, decodeStand st = .ok stand ∧ decodeProposal pr = .ok proposal ∧
+      cliCase j = .ok (match advance stand proposal with
+        | .ok stand' => cliResult 0 (Lean.Json.mkObj [("ok", stand'.toJson)])
         | .refused code => cliResult 1 (Lean.Json.mkObj [("refused", .str code)])) := by
-  obtain ⟨St, P, hSt, hP, hv⟩ :=
+  obtain ⟨stand, proposal, hSt, hP, hv⟩ :=
     advanceCase_decides (j := JVal.obj [("stand", st), ("proposal", pr)]) rfl rfl hste hpe
-  refine ⟨St, P, hSt, hP, ?_⟩
+  refine ⟨stand, proposal, hSt, hP, ?_⟩
   simp [cliCase, strAt_ok hc, field_ok hf, asObj, cliFiles, hfs, hbs, hps, hfp, hbp, hpp,
     bind, Except.bind, pure, Except.pure]
   rw [show advanceCase (JVal.obj [("stand", st), ("proposal", pr)]) = _ from hv]
-  cases advance St P <;> rfl
+  cases advance stand proposal <;> rfl
 
 /-- A registry file that does not parse stops `validate`, `verify` and `decide`
 before any other file: exit 2 with the parser's code (§ 7). -/
@@ -696,11 +726,12 @@ theorem cliCase_validate {j : JVal} {files : List (String × JVal)}
     {hr : String} {br : ByteArray} {r : JVal}
     (hfr : files.lookup "registry" = some (.str hr)) (hbr : hexBytes hr = .ok br)
     (hpr : KomkiSpec.Json.parse br = .ok r) (hre : registryError r = none) :
-    ∃ Γ, decodeRegistry r = .ok Γ ∧ Γ.compiledOk = true ∧
+    ∃ registry, decodeRegistry r = .ok registry ∧ registry.compiledOk = true ∧
       cliCase j = .ok (cliResult 0
-        (Lean.Json.mkObj [("result", .str "valid"), ("registry_id", .str Γ.registryId)])) := by
-  obtain ⟨Γ, hΓ, hok⟩ := registryError_compiledOk hre
-  refine ⟨Γ, hΓ, hok, ?_⟩
+        (Lean.Json.mkObj [("result", .str "valid"),
+                          ("registry_id", .str registry.registryId)])) := by
+  obtain ⟨registry, hΓ, hok⟩ := registryError_compiledOk hre
+  refine ⟨registry, hΓ, hok, ?_⟩
   have hreg : field (JVal.obj [("registry", r)]) "registry" = .ok r := field_ok rfl
   simp [cliCase, strAt_ok hc, field_ok hf, asObj, cliFiles, hfr, hbr, hpr, hre, hreg, hΓ, bind,
     Except.bind, pure, Except.pure]

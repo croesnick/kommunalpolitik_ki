@@ -67,12 +67,13 @@ theorem strIn_some {xs : List String} {o : Option JVal} (h : strIn xs o = true) 
   match o, h with
   | some (.str s), h => exact ⟨s, rfl, by simpa [strIn] using h⟩
 
-theorem workspaceError_none {Γ : Registry} {o : Option JVal} (h : workspaceError Γ o = none) :
+theorem workspaceError_none {registry : Registry} {o : Option JVal}
+    (h : workspaceError registry o = none) :
     ∃ w, o = some w ∧ (∃ id, w.get? "workspace_id" = some (.str id)) ∧
       (∃ b, w.get? "valid" = some (.bool b)) ∧
       (∃ xs ss, w.get? "bindings" = some (.arr xs) ∧ xs.mapM asStr = .ok ss ∧
-        sortStrings ss = ss ∧ sortDedup ss = ss ∧ ss.all (bindingIds Γ).contains = true) ∧
-      ∃ e, w.get? "environment" = some (.str e) ∧ e ∈ Γ.environments.map (·.1) := by
+        sortStrings ss = ss ∧ sortDedup ss = ss ∧ ss.all (bindingIds registry).contains = true) ∧
+      ∃ e, w.get? "environment" = some (.str e) ∧ e ∈ registry.environments.map (·.1) := by
   unfold workspaceError at h
   split at h <;> try (simp at h; done)
   rename_i kvs
@@ -84,12 +85,13 @@ theorem workspaceError_none {Γ : Registry} {o : Option JVal} (h : workspaceErro
   obtain ⟨xs, ss, hxs, hss, h1, h2, h3⟩ := refsError_none (by simpa using h)
   exact ⟨_, rfl, ⟨id, hid⟩, ⟨b, hv⟩, ⟨xs, ss, hxs, hss, h1, h2, h3⟩, e, he, hem⟩
 
-theorem objectError_none {Γ : Registry} {o : Option JVal} (h : objectError Γ o = none) :
+theorem objectError_none {registry : Registry} {o : Option JVal}
+    (h : objectError registry o = none) :
     ∃ ob, o = some ob ∧ (∃ id, ob.get? "object_id" = some (.str id)) ∧
       (∃ v, ob.get? "version" = some (.str v)) ∧
       (∃ c, ob.get? "classification" = some (.str c) ∧ c ∈ ["classified", "quarantine"]) ∧
       ∃ xs ss, ob.get? "labels" = some (.arr xs) ∧ xs.mapM asStr = .ok ss ∧
-        sortStrings ss = ss ∧ sortDedup ss = ss ∧ ss.all (bindingIds Γ).contains = true := by
+        sortStrings ss = ss ∧ sortDedup ss = ss ∧ ss.all (bindingIds registry).contains = true := by
   unfold objectError at h
   split at h <;> try (simp at h; done)
   rename_i kvs
@@ -102,14 +104,15 @@ theorem objectError_none {Γ : Registry} {o : Option JVal} (h : objectError Γ o
   exact ⟨_, rfl, ⟨id, hid⟩, ⟨v, hv⟩, ⟨c, hc, hcm⟩, refsError_none h⟩
 
 /-- What `Snapshot.validated` asks of one fact. -/
-def factTyped (Γ : Registry) (n : String) (v : JVal) : Bool :=
+def factTyped (registry : Registry) (n : String) (v : JVal) : Bool :=
   if admitBaseFacts.contains n then valueFits "boolean" v
-  else match Γ.factFields.lookup n with
+  else match registry.factFields.lookup n with
     | some ty => valueFits ty v
     | none => false
 
-theorem factError_none {Γ : Registry} {n : String} {e : JVal} (h : factError Γ n e = none) :
-    (∃ v, e.get? "value" = some v ∧ factTyped Γ n v = true) ∧
+theorem factError_none {registry : Registry} {n : String} {e : JVal}
+    (h : factError registry n e = none) :
+    (∃ v, e.get? "value" = some v ∧ factTyped registry n v = true) ∧
       (∃ s, e.get? "source" = some (.str s)) ∧ ∃ k, e.get? "source_kind" = some (.str k) := by
   unfold factError at h
   split at h <;> try (simp at h; done)
@@ -120,17 +123,17 @@ theorem factError_none {Γ : Registry} {n : String} {e : JVal} (h : factError Γ
   obtain ⟨s, hs⟩ := isStr_some (by simpa using hsrc)
   obtain ⟨k, hk, -⟩ := strIn_some (by simpa using hkind)
   refine ⟨⟨v, hv, ?_⟩, ⟨s, hs⟩, k, hk⟩
-  have hfit : valueFits (factType Γ n) v = true := by simpa using hfit
+  have hfit : valueFits (factType registry n) v = true := by simpa using hfit
   unfold factTyped
   unfold factType at hfit
   by_cases hb : n ∈ admitBaseFacts
   · simpa [hb] using hfit
-  · cases hl : Γ.factFields.lookup n with
+  · cases hl : registry.factFields.lookup n with
     | none => simp [hb, hl] at hknown
     | some ty => simpa [hb, hl] using hfit
 
-theorem factsError_none {Γ : Registry} {o : Option JVal} (h : factsError Γ o = none) :
-    ∃ kvs, o = some (.obj kvs) ∧ ∀ p ∈ kvs, factError Γ p.1 p.2 = none := by
+theorem factsError_none {registry : Registry} {o : Option JVal} (h : factsError registry o = none) :
+    ∃ kvs, o = some (.obj kvs) ∧ ∀ p ∈ kvs, factError registry p.1 p.2 = none := by
   unfold factsError at h
   split at h
   · next kvs =>
@@ -141,8 +144,9 @@ theorem factsError_none {Γ : Registry} {o : Option JVal} (h : factsError Γ o =
 
 /-- Main theorem: every snapshot `validate_snapshot/2` accepts decodes into
 the model and lies in the domain the theorems assume. -/
-theorem snapshotError_validated {Γ : Registry} {j : JVal} (h : snapshotError Γ j = none) :
-    ∃ S, decodeSnapshot j = .ok S ∧ S.validated Γ = true := by
+theorem snapshotError_validated {registry : Registry} {j : JVal}
+    (h : snapshotError registry j = none) :
+    ∃ snapshot, decodeSnapshot j = .ok snapshot ∧ snapshot.validated registry = true := by
   unfold snapshotError at h
   split at h <;> try (simp at h; done)
   rename_i kvs
@@ -158,7 +162,7 @@ theorem snapshotError_validated {Γ : Registry} {j : JVal} (h : snapshotError Γ
     hl3⟩ := objectError_none ho
   obtain ⟨fkvs, hf', hfe⟩ := factsError_none hf
   obtain ⟨facts, hfacts, hfP⟩ := mapM_ok (f := decodeFact)
-    (P := fun q => factTyped Γ q.1 q.2 = true) (xs := fkvs) fun p hp => by
+    (P := fun q => factTyped registry q.1 q.2 = true) (xs := fkvs) fun p hp => by
       obtain ⟨⟨v, hv, ht⟩, _, _⟩ := factError_none (hfe p hp)
       exact ⟨(p.1, v), by simp [decodeFact, field_ok hv]; rfl, ht⟩
   obtain ⟨sources, hsources, -⟩ := mapM_ok (f := decodeFactSource) (P := fun _ => True)

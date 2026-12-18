@@ -28,7 +28,7 @@ goes without a Befugnis.
 `ReleaseGap673.release_any_environment` records #673: the call hash binds
 digest, object, operation and workspace, not the environment
 (`callHashOf_environment`), and the release branch reads it only as
-`R.callHash == c` (`permits_callHash`). A release a person gave for the emit
+`release.callHash == c` (`permits_callHash`). A release a person gave for the emit
 into one environment permits the same emit into another, though R.6.2 asks
 a release to fix its target.
 -/
@@ -39,23 +39,23 @@ namespace KomkiSpec.ReleaseGap
 def b : Binding := { readers := ["a"], operations := [("emit", .bool true), ("transfer", .bool true)] }
 
 /-- One binding `b@1` readable by `a`; the environment `env` holds only `w`. -/
-def Γ : Registry :=
+def registry : Registry :=
   { registryId := "r", observers := ["a", "w"], environments := [("env", ["w"])],
     bindings := [("b@1", b)],
     factFields := [("output_content_digest", "string")] }
 
 /-- An object labelled `b@1` in a room with `b@1`, its every fact true. -/
-def S : Snapshot :=
+def snapshot : Snapshot :=
   { snapshotId := "s", workspaceBindings := ["b@1"], workspaceValid := true,
     environment := "env", classification := "classified", objectLabels := ["b@1"],
     facts := [("audit_path_ready", .bool true), ("environment_observers_complete", .bool true),
       ("has_operation_right", .bool true), ("output_content_digest", .str "d")] }
 
-def R : Release :=
+def release : Release :=
   { releaseId := "g", kind := "aktionsfreigabe", callHash := "h", scope := "sc",
     authority := "a", validFrom := 0, validUntil := 10, nonce := "n" }
 
-def St : Stand := { standId := "st", version := 0, scope := "sc", asOf := 5, consumed := [] }
+def stand : Stand := { standId := "st", version := 0, scope := "sc", asOf := 5, consumed := [] }
 
 def deniesWith (code : String) : Derived → Bool
   | .decision (.deny bs) => bs.any (·.code == code)
@@ -65,20 +65,21 @@ def permits : ReleaseDerived → Bool
   | .decision (.permit _) => true
   | _ => false
 
-theorem compiledOk : Γ.compiledOk = true := by
-  simp [Registry.compiledOk, Γ, b, Expr.ofJVal, Registry.wellFormed, scalarType, subsetOfList,
+theorem compiledOk : registry.compiledOk = true := by
+  simp [Registry.compiledOk, registry, b, Expr.ofJVal, Registry.wellFormed, scalarType,
+        subsetOfList,
     Expr.typed]
 
-theorem validated : S.validated Γ = true := by decide +kernel
+theorem validated : snapshot.validated registry = true := by decide +kernel
 
 /-- The gap of #354: for `emit` and for `transfer`, in the validated domain,
 the normal branch denies `w` as a recipient of `b@1`, and an Aktionsfreigabe
 for the same call permits it. -/
 theorem aktion_bridges_recipient :
-    Γ.compiledOk = true ∧ S.validated Γ = true ∧
+    registry.compiledOk = true ∧ snapshot.validated registry = true ∧
     (∀ op ∈ ["emit", "transfer"],
-      deniesWith "recipient_not_allowed" (derive Γ S ⟨"i", op⟩) = true ∧
-      permits (deriveWithRelease Γ S ⟨"i", op⟩ R St "h") = true) := by
+      deniesWith "recipient_not_allowed" (derive registry snapshot ⟨"i", op⟩) = true ∧
+      permits (deriveWithRelease registry snapshot ⟨"i", op⟩ release stand "h") = true) := by
   refine ⟨compiledOk, validated, ?_⟩
   decide +kernel
 
@@ -91,14 +92,14 @@ def b2 : Binding := { readers := ["p", "q"], operations := [] }
 def rp : Binding := { readers := ["p"], operations := [] }
 
 /-- The store `ratsprojekte-bestand@1` is observed by `p`; `a` is an authority. -/
-def Γ : Registry :=
+def registry : Registry :=
   { registryId := "r", observers := ["a", "p", "q"],
     environments := [("ratsprojekte-bestand@1", ["p"])],
     bindings := [("b2", b2), ("ratsprojekte@1", rp)],
     factFields := [("output_content_digest", "string")] }
 
 /-- An object labelled `b2` and `ratsprojekte@1`, stored into the Bestand. -/
-def S : Snapshot :=
+def snapshot : Snapshot :=
   { snapshotId := "s", workspaceBindings := ["b2", "ratsprojekte@1"], workspaceValid := true,
     environment := "ratsprojekte-bestand@1", classification := "classified",
     objectLabels := ["b2", "ratsprojekte@1"],
@@ -106,18 +107,18 @@ def S : Snapshot :=
       ("has_operation_right", .bool true), ("output_content_digest", .str "d")] }
 
 /-- An Offenlegungsfreigabe of authority `a` to the Ziellabel `[ratsprojekte@1]`. -/
-def R : Release :=
+def release : Release :=
   { releaseId := "g", kind := "offenlegungsfreigabe", callHash := "h", scope := "sc",
     authority := "a", validFrom := 0, validUntil := 10, nonce := "n",
     ausgabeart := some "ratsprojekte-essenz", ziellabel := ["ratsprojekte@1"] }
 
-def St : Stand := { standId := "st", version := 0, scope := "sc", asOf := 5, consumed := [] }
+def stand : Stand := { standId := "st", version := 0, scope := "sc", asOf := 5, consumed := [] }
 
-theorem compiledOk : Γ.compiledOk = true := by
-  simp [Registry.compiledOk, Γ, b2, rp, Registry.wellFormed, scalarType, subsetOfList]
+theorem compiledOk : registry.compiledOk = true := by
+  simp [Registry.compiledOk, registry, b2, rp, Registry.wellFormed, scalarType, subsetOfList]
 
-theorem validated : S.validated Γ = true := by
-  simp [Snapshot.validated, Snapshot.wellFormed, S, Γ, sortStrings, sortDedup]
+theorem validated : snapshot.validated registry = true := by
+  simp [Snapshot.validated, Snapshot.wellFormed, snapshot, registry, sortStrings, sortDedup]
   decide
 
 /-- The question of #638: an Offenlegungsfreigabe that removes `b2` from the
@@ -125,10 +126,11 @@ object's label (`b2 ∈ L ∖ L'`) without any Befugnis of its authority for
 `b2` permits the store, because `b2`'s readers already cover the store's
 observers. R.5.7 asks the Befugnis for every removed binding. -/
 theorem offenlegung_drops_without_befugnis :
-    Γ.compiledOk = true ∧ S.validated Γ = true ∧
-    ReleaseGap.permits (deriveWithRelease Γ S ⟨"i", "store"⟩ R St "h") = true ∧
-    "b2" ∈ S.objectLabels ∧ "b2" ∉ R.ziellabel ∧
-    befugnis Γ "b2" R.authority "ratsprojekte-essenz" = false := by
+    registry.compiledOk = true ∧ snapshot.validated registry = true ∧
+    ReleaseGap.permits (deriveWithRelease registry snapshot ⟨"i",
+      "store"⟩ release stand "h") = true ∧
+    "b2" ∈ snapshot.objectLabels ∧ "b2" ∉ release.ziellabel ∧
+    befugnis registry "b2" release.authority "ratsprojekte-essenz" = false := by
   refine ⟨compiledOk, validated, ?_⟩
   decide +kernel
 
@@ -139,8 +141,8 @@ open ReleaseGap
 
 /-- The call hash names digest, object, operation and workspace, not the
 environment. -/
-theorem callHashOf_environment (S : Snapshot) (I : Intent) (e : String) :
-    callHashOf { S with environment := e } I = callHashOf S I := rfl
+theorem callHashOf_environment (snapshot : Snapshot) (intent : Intent) (e : String) :
+    callHashOf { snapshot with environment := e } intent = callHashOf snapshot intent := rfl
 
 /-- `b@1`, read by `a`, `w` and `x`: both environments are allowed
 recipients, so the witness does not lean on #354. -/
@@ -150,55 +152,63 @@ def b2 : Binding :=
 def envs2 : List (String × List String) := [("env", ["w"]), ("env2", ["x"])]
 
 /-- Two environments, `env` observed by `w` and `env2` observed by `x`. -/
-def Γ2 : Registry :=
+def registry2 : Registry :=
   { registryId := "r", observers := ["a", "w", "x"], environments := envs2,
     bindings := [("b@1", b2)], factFields := [("output_content_digest", "string")] }
 
 /-- The object of `ReleaseGap`, but the operation right is false: the
 normal branch blocks with `basis_right_false`, which an Aktionsfreigabe
 bridges. -/
-def S2 : Snapshot :=
-  { ReleaseGap.S with
+def snapshot2 : Snapshot :=
+  { ReleaseGap.snapshot with
     facts := [("audit_path_ready", .bool true), ("environment_observers_complete", .bool true),
       ("has_operation_right", .bool false), ("output_content_digest", .str "d")] }
 
-def I : Intent := ⟨"i", "emit"⟩
+def intent : Intent := ⟨"i", "emit"⟩
 
 /-- `permits` as the branch's guards and empty blockers. -/
-theorem permits_eq (Γ : Registry) (S : Snapshot) (I : Intent) (R : Release) (St : Stand)
+theorem permits_eq (registry : Registry) (snapshot : Snapshot) (intent : Intent) (release : Release)
+    (stand : Stand)
     (c : String) :
-    permits (deriveWithRelease Γ S I R St c) =
-      ((Γ.environment? S.environment).isSome && outputOperations.contains I.operation &&
-        (R.kind == "aktionsfreigabe" || (R.kind == "offenlegungsfreigabe" && I.operation == "store")) &&
-        (S.facts.lookup "output_content_digest").isSome && S.classification == "classified" &&
-        (releaseBlockers Γ S I.operation R St c).isEmpty) := by
+    permits (deriveWithRelease registry snapshot intent release stand c) =
+      ((registry.environment? snapshot.environment).isSome &&
+        outputOperations.contains intent.operation &&
+        (release.kind == "aktionsfreigabe" ||
+          (release.kind == "offenlegungsfreigabe" && intent.operation == "store")) &&
+        (snapshot.facts.lookup "output_content_digest").isSome &&
+          snapshot.classification == "classified" &&
+        (releaseBlockers registry snapshot intent.operation release stand c).isEmpty) := by
   unfold deriveWithRelease
-  cases he : Γ.environment? S.environment <;>
-    cases ho : outputOperations.contains I.operation <;>
-    cases hk : (R.kind == "aktionsfreigabe" || (R.kind == "offenlegungsfreigabe" && I.operation == "store")) <;>
-    cases hd : S.facts.lookup "output_content_digest" <;>
-    cases hc : S.classification == "classified" <;>
-    cases hb : releaseBlockers Γ S I.operation R St c <;>
+  cases he : registry.environment? snapshot.environment <;>
+    cases ho : outputOperations.contains intent.operation <;>
+    cases hk : (release.kind == "aktionsfreigabe" ||
+        (release.kind == "offenlegungsfreigabe" && intent.operation == "store")) <;>
+    cases hd : snapshot.facts.lookup "output_content_digest" <;>
+    cases hc : snapshot.classification == "classified" <;>
+    cases hb : releaseBlockers registry snapshot intent.operation release stand c <;>
     simp_all [permits]
 
-/-- The release branch reads the call hash only as `R.callHash == c`: a
+/-- The release branch reads the call hash only as `release.callHash == c`: a
 release bound to its call decides as one bound to any other matching hash. -/
-theorem permits_callHash (Γ : Registry) (S : Snapshot) (I : Intent) (R : Release) (St : Stand)
+theorem permits_callHash (registry : Registry) (snapshot : Snapshot) (intent : Intent)
+    (release : Release) (stand : Stand)
     (c c' : String) :
-    permits (deriveWithRelease Γ S I { R with callHash := c } St c) =
-      permits (deriveWithRelease Γ S I { R with callHash := c' } St c') := by
-  have hb : ∀ op, releaseBlockers Γ S op { R with callHash := c } St c =
-      releaseBlockers Γ S op { R with callHash := c' } St c' := by
+    permits (deriveWithRelease registry snapshot intent { release with callHash := c } stand c) =
+      permits (deriveWithRelease registry snapshot intent { release with callHash := c' }
+          stand c') := by
+  have hb : ∀ op, releaseBlockers registry snapshot op { release with callHash := c } stand c =
+      releaseBlockers registry snapshot op { release with callHash := c' } stand c' := by
     intro op
     simp [releaseBlockers, aktionBlockers, offenlegungBlockers, releaseChecks, befugnisBlockers,
       ziellabelBlockers, ziellabelRecipientBlockers, befugnis]
   rw [permits_eq, permits_eq, hb]
 
-theorem compiledOk : Γ2.compiledOk = true := by
-  simp [Registry.compiledOk, Γ2, b2, envs2, Expr.ofJVal, Registry.wellFormed, scalarType,
+theorem compiledOk : registry2.compiledOk = true := by
+  simp [Registry.compiledOk, registry2, b2, envs2, Expr.ofJVal, Registry.wellFormed, scalarType,
     subsetOfList, Expr.typed]
 
-theorem validated : ∀ e ∈ ["env", "env2"], ({ S2 with environment := e }).validated Γ2 = true := by
+theorem validated : ∀ e ∈ ["env", "env2"],
+    ({ snapshot2 with environment := e }).validated registry2 = true := by
   decide +kernel
 
 /-- The gap of #673: a release bound to the call hash of the emit into `env`
@@ -209,18 +219,22 @@ recipients, and closing only #354 keeps both permits. The proof would need
 work then, though: the release branch would compute the recipient check,
 which `decide +kernel` does not reduce, so prove that part by `simp`. -/
 theorem release_any_environment :
-    Γ2.compiledOk = true ∧
-    callHashOf { S2 with environment := "env2" } I = callHashOf { S2 with environment := "env" } I ∧
+    registry2.compiledOk = true ∧
+    callHashOf { snapshot2 with environment := "env2" } intent = callHashOf
+      { snapshot2 with environment := "env" } intent ∧
     ∀ e ∈ ["env", "env2"],
-      ({ S2 with environment := e }).validated Γ2 = true ∧
-      ReleaseGap.deniesWith "basis_right_false" (derive Γ2 { S2 with environment := e } I) = true ∧
-      permits (deriveWithRelease Γ2 { S2 with environment := e } I
-        { R with callHash := callHashOf { S2 with environment := "env" } I } St
-        (callHashOf { S2 with environment := e } I)) = true := by
+      ({ snapshot2 with environment := e }).validated registry2 = true ∧
+      ReleaseGap.deniesWith "basis_right_false"
+          (derive registry2 { snapshot2 with environment := e } intent) = true ∧
+      permits (deriveWithRelease registry2 { snapshot2 with environment := e } intent
+        { ReleaseGap.release with
+            callHash := callHashOf { snapshot2 with environment := "env" } intent } ReleaseGap.stand
+        (callHashOf { snapshot2 with environment := e } intent)) = true := by
   refine ⟨compiledOk, rfl, ?_⟩
   intro e he
   refine ⟨validated e he, ?_⟩
-  erw [permits_callHash Γ2 _ I R St (callHashOf { S2 with environment := "env" } I) "h"]
+  erw [permits_callHash registry2 _ intent ReleaseGap.release ReleaseGap.stand
+      (callHashOf { snapshot2 with environment := "env" } intent) "h"]
   revert e
   decide +kernel
 
