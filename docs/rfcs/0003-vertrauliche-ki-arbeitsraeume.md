@@ -223,7 +223,7 @@ Snapshot Γ:
 | λ und L | Funktion vom klassifizierten Objekt zu seinem Label und eine Variable für ein Label. |
 | B_W | Feste Bindungsmenge des Arbeitsraums W. |
 | R_b und R_Γ(L) | Zulässige Empfänger einer Bindung und gemeinsamer Empfängerkreis eines Labels. |
-| c und ρ_Γ(c) | Konkrete Verarbeitungssituation und alle darin aufgelösten Beobachter mit potenziellem Zugriff. |
+| σ und ρ_Γ(σ) | Konkrete Verarbeitungssituation und alle darin aufgelösten Beobachter mit potenziellem Zugriff. |
 | P_b | Prädikat der Operationsbedingungen einer Bindung b. |
 
 Die Potenzmenge 𝒫(𝓑) enthält alle möglichen Bindungsmengen. Damit gilt:
@@ -238,33 +238,33 @@ Für Quarantäneobjekte ist λ nicht definiert, nicht leer. Die Ordnung L₁ ≼
 so streng wie L₁. Der Join L₁ ⊔ L₂ ist ihre Vereinigung. Mehr Bindungen schränken den gemeinsamen Empfängerkreis
 ein. Gleich klingende Kennungen oder Versionen sind nicht austauschbar.
 
-Die Situation c enthält authentisierte handelnde Identität, tatsächliche Rolle, Zweck, Operation,
+Die Situation σ enthält authentisierte handelnde Identität, tatsächliche Rolle, Zweck, Operation,
 Objektversionen, Raum, vollständigen Weg, Gültigkeit und Nachweise. Identität bezeichnet den Handelnden, Rolle
 dessen konkrete Befugnis, nicht einen Modellnamen oder die Betreiber- und Laufzeitumgebung. Objekt-ACLs regeln
-zusätzlich, ob diese Identität auf genau diese Datei oder Notiz zugreifen darf. Der Vermittler löst c
+zusätzlich, ob diese Identität auf genau diese Datei oder Notiz zugreifen darf. Der Vermittler löst σ
 autoritativ auf; Agentenbehauptungen ersetzen die Fakten nicht.
 
-Basis_Γ(c) ist wahr, wenn die vorhandenen Operations- und Objektzugriffsrechte, die aktuelle Raumgültigkeit und
+Basis_Γ(σ) ist wahr, wenn die vorhandenen Operations- und Objektzugriffsrechte, die aktuelle Raumgültigkeit und
 die erforderliche Bestätigung des tatsächlichen Wegs vorliegen. Bei Auditpflicht gehört auch der zugelassene
 Journal- und Belegweg dazu. Die Basis ist kein Platzhalter für ungenannte Schutzmechanismen. Gewöhnliche
 zusätzliche ACL-Beschränkungen und explizite Konfiguration werden dadurch nicht verboten.
 
 P ist eine Familie von Prädikaten, eines je registrierter Bindung.
-P_b(c) ist wahr genau dann, wenn die Situation c jede Auflage der Bindung b erfüllt.
+P_b(σ) ist wahr genau dann, wenn die Situation σ jede Auflage der Bindung b erfüllt.
 Gemeint sind die für diesen Schritt geltenden, jetzt prüfbaren Anforderungen.
 R_b sagt, wer es sehen darf. P_b sagt, wozu, wie und bis wann.
 Zukünftige Pflichten wie Löschung bleiben verbindlich und brauchen späteren verantwortlichen Vollzug und
 Nachweis; eine heutige Erlaubnis bestätigt nicht bereits ihre Erfüllung.
 
 $$
-\operatorname{Erlaubt}_\Gamma(c,L)=
-\operatorname{Basis}_\Gamma(c)
-\land\rho_\Gamma(c)\subseteq R_\Gamma(L)
-\land\bigwedge_{b\in L}P_b(c).
+\operatorname{Erlaubt}_\Gamma(\sigma,L)=
+\operatorname{Basis}_\Gamma(\sigma)
+\land\rho_\Gamma(\sigma)\subseteq R_\Gamma(L)
+\land\bigwedge_{b\in L}P_b(\sigma).
 $$
 
 Alle drei Prüfungen müssen bestehen. Auch bei leerem L bleiben Basis und ACLs notwendig. P_b kann den
-Empfängertest nicht überschreiben und hängt bei festem c nicht von zufällig mitgeprüften Bindungen ab. Fehlende
+Empfängertest nicht überschreiben und hängt bei festem σ nicht von zufällig mitgeprüften Bindungen ab. Fehlende
 Nachweise ergeben kein `permit`. `deny` und `indeterminate` verhindern beide die Ausführung. Der vollständige
 Kalkül steht in [R.5](#r5-der-kalkül), seine Beweise in [A](#anhang-a-formale-präzisierung-und-beweise).
 
@@ -579,18 +579,18 @@ $$
 
 ### R.5.2 Erlaubnis
 
-Eine Verarbeitungssituation $c$ enthält Identität, Rolle, Zweck, Operation, Objekte, Raum, vollständigen Weg, aktuelle Gültigkeit und nötige Nachweise. Diese Angaben stammen aus der Registry.
+Eine Verarbeitungssituation $\sigma$ enthält Identität, Rolle, Zweck, Operation, Objekte, Raum, vollständigen Weg, aktuelle Gültigkeit und nötige Nachweise. Diese Angaben stammen aus der Registry.
 
-$\rho_\Gamma(c)$ bezeichnet alle Beobachter, denen der Schritt nach der aufgelösten Umgebung Information zugänglich macht. Dazu gehören die mitverarbeitenden Stellen, nicht nur der adressierte Endpunkt.
+$\rho_\Gamma(\sigma)$ bezeichnet alle Beobachter, denen der Schritt nach der aufgelösten Umgebung Information zugänglich macht. Dazu gehören die mitverarbeitenden Stellen, nicht nur der adressierte Endpunkt.
 
-$P_b(c)$ prüft die zusätzlichen Operationsbedingungen der Bindung. Dann gilt:
+$P_b(\sigma)$ prüft die zusätzlichen Operationsbedingungen der Bindung. Dann gilt:
 
 $$
 \boxed{
-\operatorname{Erlaubt}_\Gamma(c,L)=
-\operatorname{Basis}_\Gamma(c)
-\land \rho_\Gamma(c)\subseteq R_\Gamma(L)
-\land \bigwedge_{b\in L}P_b(c)
+\operatorname{Erlaubt}_\Gamma(\sigma,L)=
+\operatorname{Basis}_\Gamma(\sigma)
+\land \rho_\Gamma(\sigma)\subseteq R_\Gamma(L)
+\land \bigwedge_{b\in L}P_b(\sigma)
 }
 $$
 
@@ -1265,13 +1265,13 @@ $$
 
 **Beweis.** Die größere Bindungsmenge fügt weitere Schnittbedingungen hinzu. Kein Element kann durch einen zusätzlichen Schnitt hinzukommen. Das gilt auch für $R_\Gamma(\varnothing)=\mathcal O$. $\square$
 
-Bei festem $c$ folgt:
+Bei festem $\sigma$ folgt:
 
 $$
 L_1\subseteq L_2
-\land \operatorname{Erlaubt}_\Gamma(c,L_2)
+\land \operatorname{Erlaubt}_\Gamma(\sigma,L_2)
 \Longrightarrow
-\operatorname{Erlaubt}_\Gamma(c,L_1).
+\operatorname{Erlaubt}_\Gamma(\sigma,L_1).
 $$
 
 **Beweis.** Basis und tatsächliche Empfänger sind bei festem Kontext identisch. Der Empfängertest für $L_2$ impliziert den für $L_1$. Alle Prädikate aus $L_1$ sind bereits unter $L_2$ erfüllt. $\square$
@@ -1292,7 +1292,7 @@ Die stärkere Aufnahmeprüfung unter $B_W$ verändert diesen Erhaltungsbeweis ni
 
 **Korollar.** Ist $o\notin R_\Gamma(\lambda(x))$, darf kein von $x$ abhängiges Ereignis ohne Lockerung an $o$ übergeben werden.
 
-**Beweis.** Wegen der Erhaltung und A.2 gilt $R_\Gamma(\lambda(y))\subseteq R_\Gamma(\lambda(x))$. Ein Ereignis mit $o\in\rho_\Gamma(c)$ verletzt daher den Empfängertest für $y$. $\square$
+**Beweis.** Wegen der Erhaltung und A.2 gilt $R_\Gamma(\lambda(y))\subseteq R_\Gamma(\lambda(x))$. Ein Ereignis mit $o\in\rho_\Gamma(\sigma)$ verletzt daher den Empfängertest für $y$. $\square$
 
 Die Aussagen betreffen modellierte Wege. Vollständige Vermittlung verbindet diese Wege mit einer tatsächlichen Ausführung.
 
@@ -1533,7 +1533,7 @@ Die Auswertung erfolgt in dieser Reihenfolge:
 2. **Regel bestimmen.** Die Operation bestimmt ihre Prämissen und das Validierungslabel. Bei `admit` ist dies immer `workspace.bindings`.
 3. **Basis und Datenzugriff prüfen.** Identität, aktuelle Vertragsgültigkeit, konkrete Operations- und Objektzugriffsrechte sowie erforderliche Nachweise.
 4. **Labelbedingungen prüfen.** Aufnahmeinklusion, außerhalb des Agenten zugeordnetes Ausgabelabel und gegebenenfalls Zielaufnahme.
-5. **Empfänger und Bedingungen prüfen.** Vollständiges $\rho_\Gamma(c)$, dessen Inklusion in $R_\Gamma(L)$ und alle $P_b(c)$ für das vollständige Validierungslabel.
+5. **Empfänger und Bedingungen prüfen.** Vollständiges $\rho_\Gamma(\sigma)$, dessen Inklusion in $R_\Gamma(L)$ und alle $P_b(\sigma)$ für das vollständige Validierungslabel.
 6. **Freigabe prüfen, falls beantragt.** Niemals als stiller Fallback einer abgelehnten normalen Übergabe; eigener Regelzweig mit allen Bedingungen aus Abschnitt [R.6](#r6-freigaben-konkrete-ereignisse-und-gemeinsame-offenlegung).
 7. **Entscheidung erzeugen.** Ableitung oder begründete Blockade, mit exakt beschriebener möglicher Wirkung und ihren aktuellen Zustandsbedingungen.
 
