@@ -17,21 +17,21 @@ hash binds the call up to SHA-256 collisions is `callHashInput_injective`
 namespace KomkiSpec
 
 /-- The object `output_call_hash/2` encodes; an absent digest enters as `null`. -/
-def callPayload (S : Snapshot) (I : Intent) : JVal :=
-  JVal.obj [("content_digest", (S.fact? "output_content_digest").getD .null),
-    ("object", .str S.objectRef), ("operation", .str I.operation),
-    ("workspace", .str S.workspaceId)]
+def callPayload (snapshot : Snapshot) (intent : Intent) : JVal :=
+  JVal.obj [("content_digest", (snapshot.fact? "output_content_digest").getD .null),
+    ("object", .str snapshot.objectRef), ("operation", .str intent.operation),
+    ("workspace", .str snapshot.workspaceId)]
 
 /-- The bytes SHA-256 runs over. For a validated snapshot they always exist
 (`callHashInput_isSome`). -/
-def callHashInput (S : Snapshot) (I : Intent) : Option ByteArray :=
-  match Json.canonical (callPayload S I) with
+def callHashInput (snapshot : Snapshot) (intent : Intent) : Option ByteArray :=
+  match Json.canonical (callPayload snapshot intent) with
   | .ok text => some text.toUTF8
   | .error _ => none
 
 /-- `output_call_hash/2`. -/
-def callHashOf (S : Snapshot) (I : Intent) : String :=
-  match callHashInput S I with
+def callHashOf (snapshot : Snapshot) (intent : Intent) : String :=
+  match callHashInput snapshot intent with
   | some bytes => Sha256.hex bytes
   | none => ""
 
