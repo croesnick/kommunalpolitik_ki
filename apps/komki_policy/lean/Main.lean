@@ -17,7 +17,7 @@ with `derive`'s decision, or `<id> error <reason>`.
 checks a registry (and snapshot) against the domain the input checks
 guarantee (`{"id", "registry", "snapshot"?}`); `json-batch` runs bytes
 through the strict parser and the canonical encoder (`{"id", "hex"}`);
-`cli-batch` runs `komki-policy decide|verify|advance` on file bytes
+`cli-batch` runs `komki-policy validate|verify|decide|advance|plan` on file bytes
 (`{"id", "command", "files": {name: hex}}`).
 
 `komki-spec constants`: the fixed tables of the model, for the comparison
