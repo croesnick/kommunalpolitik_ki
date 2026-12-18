@@ -805,21 +805,48 @@ Engine (`komki-policy`).
 
 ---
 
+### Symbole des Sicherheitsmodells
+
+**Definition:** Die Formelzeichen aus RFC 0003, mit denen Regeln, Labels
+und Empfängerkreise geschrieben werden. Der RFC begründet die Wahl der
+Buchstaben nicht. Wie man sie spricht, legt dieses Glossar fest.
+
+| Zeichen | sprich | Bedeutung |
+|---|---|---|
+| Γ | „Regelstand“ | der feste, geprüfte Regelstand der Registry für eine Entscheidung |
+| b, ℬ | „Bindung b“, „alle Bindungen“ | eine registrierte, versionierte Bindung und die Menge aller Bindungen |
+| L | „Label L“ | ein Label, also eine Menge von Bindungen |
+| x, y | „Eingang x“, „Ausgabe y“ | ein Objekt, das in einen Raum kommt, und ein Objekt, das ein Raum erzeugt |
+| λ(x) | „Label von x“ | das Label eines klassifizierten Objekts |
+| W, B_W | „Raum W“, „Bindungen von W“ | ein Arbeitsraum und seine feste Bindungsmenge |
+| 𝒪 | „die Beobachter“ | alle modellierten Beobachter |
+| R_b | „Empfängerkreis von b“ | wer Daten unter der Bindung b erhalten darf, eine Teilmenge von 𝒪 |
+| R_Γ(L) | „Empfängerkreis von L“ | der Schnitt der R_b aller Bindungen in L, beim leeren Label 𝒪 |
+| c | „Situation c“ | die Verarbeitungssituation: ein einzelner geplanter Schritt mit allen Umständen, also wer handelt, in welcher Rolle, zu welchem Zweck, mit welcher Operation, an welchen Objektversionen, in welchem Raum, über welchen Weg und mit welchen Nachweisen |
+| ρ_Γ(c) | „Beobachter von c“ | wer in der Situation c tatsächlich etwas mitbekommt. ρ ist das griechische r: R sind die zulässigen Empfänger, ρ die tatsächlichen |
+| P_b(c) | „Bedingung von b in c“ | die Auflagen der Bindung b, ausgewertet in der Situation c |
+
+Erlaubt ist c unter einem Label L nur, wenn unter anderem ρ_Γ(c) ⊆ R_Γ(L)
+gilt (Empfängertest).
+
+**Sprache:** c heißt „Situation“, nicht „Kontext“. Kontext ist im Repo
+schon belegt: für die Beobachterkontexte in 𝒪, den `ContextSnapshot` und
+die Kontextprüfung der Eingaben. Im Modell beschreibt der Snapshot die
+Situation c.
+
+**Siehe:** [RFC 0003](docs/rfcs/0003-vertrauliche-ki-arbeitsraeume.md)
+R.5.1 und R.5.2, [Beobachter und Empfängerkreis](#beobachter-und-empfängerkreis).
+
+---
+
 ### Beobachter und Empfängerkreis
 
 **Definition:** Beobachter sind Personen, Dienste oder Systeme, die auf
 ein Ereignis oder seine Auswirkungen zugreifen könnten. Der
 Empfängerkreis umfasst dagegen diejenigen, die die Information erhalten
 dürfen, und ist nicht mit einer technischen Zugriffsliste gleichzusetzen.
-
-**Symbole (RFC 0003):**
-
-- 𝒪: alle modellierten Beobachter.
-- R_b: der Empfängerkreis einer Bindung b, eine Teilmenge von 𝒪.
-- R_Γ(L): der Empfängerkreis eines Labels L, der Schnitt der R_b aller
-  Bindungen in L. Für das leere Label ist er 𝒪.
-- ρ_Γ(c): die Beobachter einer konkreten Verarbeitung c. Erlaubt ist sie
-  unter L nur, wenn ρ_Γ(c) ⊆ R_Γ(L) gilt (Empfängertest).
+Die Zeichen dazu (𝒪, R_b, R_Γ(L), ρ_Γ(c)) stehen unter
+[Symbole des Sicherheitsmodells](#symbole-des-sicherheitsmodells).
 
 **Sprache:** „Empfängerkreis“ allein lässt offen, ob eine Bindung oder ein
 Label gemeint ist. Im Text heißt es deshalb „Empfängerkreis der Bindung“
