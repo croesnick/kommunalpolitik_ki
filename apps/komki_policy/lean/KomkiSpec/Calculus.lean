@@ -73,9 +73,9 @@ theorem recipients_of_nonempty {Γ : Rules B O} (wf : Γ.WellFormed)
 
 /-! ## Erlaubt (R.5.2) -/
 
-/-- A Verarbeitungssituation c, reduced to what Erlaubt reads (R.5.2): the
-base check Basis_Γ(c), the observers ρ_Γ(c) the step makes information
-accessible to, and each binding's condition P_b(c). `condition` takes the
+/-- A Verarbeitungssituation σ, reduced to what Erlaubt reads (R.5.2): the
+base check Basis_Γ(σ), the observers ρ_Γ(σ) the step makes information
+accessible to, and each binding's condition P_b(σ). `condition` takes the
 binding and nothing else: R.5.2 forbids a predicate that depends on which
 other bindings are checked, and here that rule is a type signature. -/
 structure Situation (B O : Type*) where
@@ -83,11 +83,11 @@ structure Situation (B O : Type*) where
   actualRecipients : Set O
   condition : B → Prop
 
-/-- Erlaubt_Γ(c, L) = Basis_Γ(c) ∧ ρ_Γ(c) ⊆ R_Γ(L) ∧ ⋀_{b ∈ L} P_b(c) (R.5.2).
+/-- Erlaubt_Γ(σ, L) = Basis_Γ(σ) ∧ ρ_Γ(σ) ⊆ R_Γ(L) ∧ ⋀_{b ∈ L} P_b(σ) (R.5.2).
 Two-valued: forbidden and undecidable both mean ¬Erlaubt. The recipient test
 is a conjunct of its own, so no P_b can override it. -/
-def Permitted (Γ : Rules B O) (c : Situation B O) (L : Set B) : Prop :=
-  c.base ∧ c.actualRecipients ⊆ recipients Γ L ∧ ∀ b ∈ L, c.condition b
+def Permitted (Γ : Rules B O) (σ : Situation B O) (L : Set B) : Prop :=
+  σ.base ∧ σ.actualRecipients ⊆ recipients Γ L ∧ ∀ b ∈ L, σ.condition b
 
 /-! ## Monotonicity (A.2) -/
 
@@ -96,10 +96,10 @@ grow it. -/
 theorem recipients_antitone (Γ : Rules B O) : Antitone (recipients Γ) :=
   fun _ _ h => inter_subset_inter_right _ (biInter_subset_biInter_left h)
 
-/-- A.2, second half: at fixed c, Erlaubt under L₂ implies Erlaubt under L₁ ⊆ L₂.
+/-- A.2, second half: at fixed σ, Erlaubt under L₂ implies Erlaubt under L₁ ⊆ L₂.
 On `Prop`, `≤` is `→`, so `Antitone` says exactly this. -/
-theorem permitted_antitone (Γ : Rules B O) (c : Situation B O) :
-    Antitone (Permitted Γ c) :=
+theorem permitted_antitone (Γ : Rules B O) (σ : Situation B O) :
+    Antitone (Permitted Γ σ) :=
   fun _ _ h ⟨hBase, hRec, hCond⟩ =>
     ⟨hBase, hRec.trans (recipients_antitone Γ h), fun b hb => hCond b (h hb)⟩
 
@@ -108,10 +108,10 @@ theorem permitted_antitone (Γ : Rules B O) (c : Situation B O) :
 /-- W may take in x (R.5.4): W's contract is valid (Gültig_Γ(W)), λ(x) ⊆ B_W,
 and Erlaubt_Γ(Aufnahme(x, W), B_W). The validation label is B_W, not λ(x). -/
 structure MayAdmit (Γ : Rules B O) (validW : Prop) (lx bw : Set B)
-    (c : Situation B O) : Prop where
+    (σ : Situation B O) : Prop where
   valid : validW
   label : lx ⊆ bw
-  permitted : Permitted Γ c bw
+  permitted : Permitted Γ σ bw
 
 /-! ## The Erzeugen rule (R.5.5) -/
 
@@ -120,9 +120,9 @@ R.5.5 itself states only the label; the normal assignment is λ(y) = B_W.
 Erlaubt_Γ(Erzeugen(y, W), B_W) is the premise CONTRACT.md § 4.5 adds: every
 step uses the permission check with its own situation and validation label
 (CONTRACT.md § 4.5; RFC 0003 § 9). -/
-structure MayEmit (Γ : Rules B O) (bw ly : Set B) (c : Situation B O) : Prop where
+structure MayEmit (Γ : Rules B O) (bw ly : Set B) (σ : Situation B O) : Prop where
   label : bw ⊆ ly
-  permitted : Permitted Γ c bw
+  permitted : Permitted Γ σ bw
 
 /-! ## The rule for Übergabe and Speicherung (R.5.6) -/
 
@@ -130,9 +130,9 @@ structure MayEmit (Γ : Rules B O) (bw ly : Set B) (c : Situation B O) : Prop wh
 Erlaubt_Γ(Übergabe(y, Z), λ(y)). The event carries at least B_W, even for an
 unchanged payload, because it carries W's choice (R.5.6): B_W ⊆ λ(y).
 Speicherung has the same form. -/
-structure MayHandover (Γ : Rules B O) (bw ly : Set B) (c : Situation B O) : Prop where
+structure MayHandover (Γ : Rules B O) (bw ly : Set B) (σ : Situation B O) : Prop where
   label : bw ⊆ ly
-  permitted : Permitted Γ c ly
+  permitted : Permitted Γ σ ly
 
 /-! ## Preservation (A.3) -/
 
@@ -141,13 +141,13 @@ the label of its output, one constructor per RFC rule. There is deliberately
 no Lockerung step. -/
 inductive Step (Γ : Rules B O) : Set B → Set B → Prop
   /-- Aufnahme of x into W, as R.5.4 allows it: from λ(x) to B_W. -/
-  | admit {validW : Prop} {lx bw : Set B} {c : Situation B O} :
-      MayAdmit Γ validW lx bw c → Step Γ lx bw
+  | admit {validW : Prop} {lx bw : Set B} {σ : Situation B O} :
+      MayAdmit Γ validW lx bw σ → Step Γ lx bw
   /-- Erzeugen of y in W, as R.5.5 allows it: from B_W to λ(y). -/
-  | emit {bw ly : Set B} {c : Situation B O} : MayEmit Γ bw ly c → Step Γ bw ly
+  | emit {bw ly : Set B} {σ : Situation B O} : MayEmit Γ bw ly σ → Step Γ bw ly
   /-- Übergabe or Speicherung of y out of W, as R.5.6 allows it: from B_W to
   the label λ(y) the event carries. -/
-  | handover {bw ly : Set B} {c : Situation B O} : MayHandover Γ bw ly c → Step Γ bw ly
+  | handover {bw ly : Set B} {σ : Situation B O} : MayHandover Γ bw ly σ → Step Γ bw ly
 
 variable {Γ : Rules B O}
 
@@ -162,7 +162,7 @@ assign any superset of B_W (R.5.5), and a situation that reaches no observer
 and asks for nothing permits it. The content of A.3 lies in the rules. -/
 theorem step_iff_subset {l₁ l₂ : Set B} : Step Γ l₁ l₂ ↔ l₁ ⊆ l₂ :=
   ⟨Step.subset, fun h =>
-    .emit (c := ⟨True, ∅, fun _ => True⟩) ⟨h, trivial, empty_subset _, fun _ _ => trivial⟩⟩
+    .emit (σ := ⟨True, ∅, fun _ => True⟩) ⟨h, trivial, empty_subset _, fun _ _ => trivial⟩⟩
 
 /-- A modelled path: any number of regular steps, the reflexive-transitive
 closure of `Step`. `induction` on a path gives `refl` (no step) and `tail`
@@ -180,10 +180,10 @@ to o without a Lockerung: Erlaubt fails under every label a path reaches from
 λ(x), for every situation o observes. Steps are modelled only by their effect
 on labels, so this shows that the RFC's rules admit no forbidden recipient,
 not that komki's operations follow those rules. -/
-theorem no_forbidden_recipient (Γ : Rules B O) (c : Situation B O)
+theorem no_forbidden_recipient (Γ : Rules B O) (σ : Situation B O)
     {lx ly : Set B} {o : O}
-    (hno : o ∉ recipients Γ lx) (p : Path Γ lx ly) (hobs : o ∈ c.actualRecipients) :
-    ¬ Permitted Γ c ly :=
+    (hno : o ∉ recipients Γ lx) (p : Path Γ lx ly) (hobs : o ∈ σ.actualRecipients) :
+    ¬ Permitted Γ σ ly :=
   fun ⟨_, hRec, _⟩ => hno (recipients_antitone Γ (preservation p) (hRec hobs))
 
 /-! ## Visibility (A.5) -/
@@ -199,14 +199,14 @@ theorem isLowerSet_visible (Γ : Rules B O) (o : O) : IsLowerSet (visible Γ o) 
   fun _ _ h hv => recipients_antitone Γ h hv
 
 /-- A.5: a room whose label o may see takes in only labels o may see. -/
-theorem MayAdmit.visible {validW : Prop} {lx bw : Set B} {c : Situation B O} {o : O}
-    (h : MayAdmit Γ validW lx bw c) (hv : bw ∈ visible Γ o) : lx ∈ visible Γ o :=
+theorem MayAdmit.visible {validW : Prop} {lx bw : Set B} {σ : Situation B O} {o : O}
+    (h : MayAdmit Γ validW lx bw σ) (hv : bw ∈ visible Γ o) : lx ∈ visible Γ o :=
   isLowerSet_visible Γ o h.label hv
 
 /-- A.5, the other direction: a room whose label o may not see produces no
 output o may see. -/
-theorem MayEmit.visible {bw ly : Set B} {c : Situation B O} {o : O}
-    (h : MayEmit Γ bw ly c) (hv : ly ∈ visible Γ o) : bw ∈ visible Γ o :=
+theorem MayEmit.visible {bw ly : Set B} {σ : Situation B O} {o : O}
+    (h : MayEmit Γ bw ly σ) (hv : ly ∈ visible Γ o) : bw ∈ visible Γ o :=
   isLowerSet_visible Γ o h.label hv
 
 /-- For o ∈ 𝒪, V_o is the power set of {b | o ∈ R_b}: o may see exactly the
