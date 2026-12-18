@@ -36,6 +36,7 @@ open KomkiSpec
 #print axioms Registry.compiledOk_sound
 #print axioms Snapshot.validated_sound
 #print axioms snapshotError_validated
+#print axioms registryError_compiledOk
 #print axioms aktion_permit
 #print axioms offenlegung_permit
 #print axioms release_single_use

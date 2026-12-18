@@ -17,9 +17,9 @@ for theorem in verify_sound verify_admitDerivable verify_emitDerivable verify_ha
   derive_sound derive_complete derive_verifies verify_complete derive_permit_stable \
   derive_deny_stable Registry.wellFormed_sound Snapshot.wellFormed_sound \
   Registry.wellFormed_authorities Registry.compiledOk_sound Snapshot.validated_sound \
-  snapshotError_validated aktion_permit offenlegung_permit release_single_use advance_cas \
-  catalog_aktion_effective catalog_offenlegung_effective catalog_gos \
-  release_catalog_aktion_effective release_catalog_offenlegung_effective \
+  snapshotError_validated registryError_compiledOk aktion_permit offenlegung_permit \
+  release_single_use advance_cas catalog_aktion_effective catalog_offenlegung_effective \
+  catalog_gos release_catalog_aktion_effective release_catalog_offenlegung_effective \
   release_catalog_offenlegung_grantable release_remedies_aktion_effective \
   release_remedies_offenlegung_effective remedies_aktion_effective \
   remedies_offenlegung_effective catalog_ascending derive_blockers_named derive_evidence_named \
