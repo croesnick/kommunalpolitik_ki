@@ -120,6 +120,7 @@ Die Dateien und was sie enthalten:
 | `KomkiSpec/DeriveVerify.lean` | der Beweis, dass `verify` jeden Baum von `derive` annimmt |
 | `KomkiSpec/Release.lean` | die Freigabe-Zweige von `derive`, `advance` und die GO-Angebote des Remedy-Katalogs |
 | `KomkiSpec/ReleaseSound.lean` | der Beweis, was eine Freigabe nicht überbrückt und dass sie nur einmal wirkt |
+| `KomkiSpec/ReleaseGap.lean` | die offenen Fragen #354 und #638 zu Freigaben als Sätze mit Zeugen |
 | `KomkiSpec/CatalogSound.lean` | der Beweis, dass jedes GO-Angebot des Katalogs zu einer Freigabe führt, die der Freigabe-Zweig erlaubt |
 | `KomkiSpec/ReleaseCatalogSound.lean` | der Beweis, dass auch nach einer abgelehnten Freigabe jedes GO-Angebot des Katalogs zu einer Freigabe führt, die der Freigabe-Zweig erlaubt |
 | `KomkiSpec/Remedies.lean` | der ganze Remedy-Katalog: alle Fortsetzungen samt Payload, ihre Ordnung und die GO-Planung |
@@ -293,6 +294,13 @@ Die Verarbeitungsschritte modellieren wir dabei nur über ihre Wirkung auf Label
 `handover_within_admitted` wendet das auf zwei Bäume an, die `verify` annimmt: einen für die Aufnahme von x in W und einen für eine Speicherung oder Übergabe aus demselben Raum. Zusammen ergeben sie einen Weg von λ(x) über B_W nach λ(y). Jeder Beobachter am Ziel liegt deshalb im Empfängerkreis von λ(x). Eine Verbindung zwischen x und y verlangt der Satz nicht: Jedes Objekt, das W aufgenommen hat, begrenzt jede Übergabe aus W. Vorausgesetzt ist, dass beide Snapshots dieselben Raumbindungen B_W nennen. B_W ist fest (RFC 4.1). Das durchzusetzen ist Sache des Vermittlers, nicht von `komki_policy`.
 
 Über beliebig viele Räume gilt dasselbe an der Engine (`enginePath_preservation`, `enginePath_handover`, `enginePath_no_forbidden`). Ein Hop besteht aus zwei Bäumen, die `verify` annimmt: einem für die Aufnahme von x in einen Raum und einem für eine Ausgabe aus demselben Raum, durch `emit`, `store` oder `transfer`. Jeder angenommene Baum ist ein Schritt des Kalküls (`verify_step`). Ein Hop ist deshalb ein Weg aus zwei Schritten, von λ(x) über B_W zum Label der Ausgabe, und eine Folge von Hops ist ein Weg des Kalküls. Entlang des Wegs gilt λ(x) ⊆ λ(y), und ein angenommenes `store` oder `transfer` am Ende erreicht nur Beobachter in R_Γ(λ(x)). `handover_within_admitted` ist der Fall mit einem Raum. Vorausgesetzt ist, was der Vermittler zusichert: Der aufnehmende Snapshot nennt λ(x), B_W bleibt im Raum fest, und ein erzeugtes Objekt trägt das Label, das sein Baum zuweist. Jede Prämisse `label_assignment` eines angenommenen `emit`-Baums weist dasselbe Label zu, B_W (`emit_assignment`). Die Sätze gelten nur für den normalen Zweig mit Beweisbaum. Eine Aktionsfreigabe entscheidet ohne Baum und überbrückt bei `emit` und `transfer` weiter `recipient_not_allowed` (#354). Steuerungswege beim Start eines Raums (R.5.3) erfassen die Sätze nicht.
+
+### Was Freigaben heute überbrücken (`ReleaseGap.aktion_bridges_recipient`, `ReleaseGap638.offenlegung_drops_without_befugnis`)
+
+Zwei Fragen zu Freigaben sind offen. Was der Vertrag heute erlaubt und RFC 0003 nicht, halten zwei Sätze mit konkreten Zeugen fest, deren Registry und Snapshot im validierten Bereich liegen. Wird eine Frage im Sinn des RFC entschieden und umgesetzt, bricht ihr Satz.
+
+- Die Grenze von `enginePath_handover`: Für `emit` und `transfer` gibt es Registry und Snapshot, bei denen der normale Zweig mit `recipient_not_allowed` ablehnt und eine Aktionsfreigabe für denselben Aufruf zulässt (CONTRACT.md § 2.8, § 4.6, `ReleaseGap.aktion_bridges_recipient`). Der Beobachter liegt außerhalb von R_Γ(λ(x)). RFC 0003 A.3 (Korollar) und R.5.7 verlangen anderes, und eine Aktionsfreigabe ist nach R.6.1 keine Lockerung. Entschieden wird in #354.
+- Eine Offenlegungsfreigabe entfernt beim `store` eine Bindung aus dem Label, ohne dass ihre Stelle die Befugnis hat, weil die Leser der Bindung den Speicher ohnehin abdecken (CONTRACT.md § 4.9 Schritt 6, `ReleaseGap638.offenlegung_drops_without_befugnis`). Mit der Bindung entfallen auch ihre Operationsregeln (§ 4.9 Schritt 8). Die Fixture `case_offenlegung_permit` ist schon ein solcher Fall: `web-oeffentlich-fall@1` entfällt ohne Befugnis. R.5.7 verlangt die Befugnis für jede entfernte Bindung. Entschieden wird in #638.
 
 ### Wer ein Label sehen darf, darf jedes kleinere sehen (`isLowerSet_visible`)
 

@@ -33,6 +33,7 @@ import KomkiSpec.JsonParseCanon
 import KomkiSpec.JsonRoundtrip
 import KomkiSpec.JsonFuel
 import KomkiSpec.Sha256Kat
+import KomkiSpec.ReleaseGap
 import KomkiSpec.BridgeSound
 import KomkiSpec.VerifyReasonsSound
 import KomkiSpec.Examples

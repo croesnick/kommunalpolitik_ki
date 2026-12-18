@@ -21,6 +21,7 @@ for theorem in verify_sound verify_admitDerivable verify_emitDerivable verify_ha
   callHashInput_injective enginePath_preservation enginePath_handover enginePath_no_forbidden \
   emit_assignment Json.parse_strict Json.parse_canon Json.parse_canonical_injective \
   Json.parse_canonical Json.parse_canonical_iff Json.parse_noFuel Sha256.known_answers \
+  ReleaseGap.aktion_bridges_recipient ReleaseGap638.offenlegung_drops_without_befugnis \
   deriveCase_decides releaseCase_decides deriveCase_unsupported advanceCase_decides \
   verifyCase_decides verifyCase_verdict verifyCase_outputError cliCase_verify cliCase_decide \
   cliCase_decide_release cliCase_advance decodeRegistry_transformations_sorted \
