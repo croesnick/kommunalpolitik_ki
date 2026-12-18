@@ -20,6 +20,7 @@ for theorem in verify_sound verify_admitDerivable verify_emitDerivable verify_ha
   snapshotError_validated registryError_compiledOk Json.canonical_injective callHashInput_isSome \
   callHashInput_injective enginePath_preservation enginePath_handover enginePath_no_forbidden \
   emit_assignment Json.parse_strict Json.parse_canon Json.parse_canonical_injective \
+  deriveCase_decides releaseCase_decides deriveCase_unsupported advanceCase_decides \
   aktion_permit offenlegung_permit release_single_use advance_cas catalog_aktion_effective \
   catalog_offenlegung_effective catalog_gos release_catalog_aktion_effective \
   release_catalog_offenlegung_effective release_catalog_offenlegung_grantable \
