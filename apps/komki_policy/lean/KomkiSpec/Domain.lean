@@ -14,29 +14,29 @@ namespace KomkiSpec
 
 /-- What `Context.validate_snapshot/2` guarantees and the theorems about
 `derive` use. -/
-structure Snapshot.WellFormed (S : Snapshot) : Prop where
-  classification : S.classification = "classified" ∨ S.classification = "quarantine"
-  baseFactsBoolean : ∀ n ∈ admitBaseFacts, ∀ v, S.fact? n = some v → ∃ b, v = .bool b
+structure Snapshot.WellFormed (snapshot : Snapshot) : Prop where
+  classification : snapshot.classification = "classified" ∨ snapshot.classification = "quarantine"
+  baseFactsBoolean : ∀ n ∈ admitBaseFacts, ∀ v, snapshot.fact? n = some v → ∃ b, v = .bool b
   /-- B_W and λ(x) are sorted and unique (§ 2.2). -/
-  bindingsSorted : sortStrings S.workspaceBindings = S.workspaceBindings
-  bindingsUnique : sortDedup S.workspaceBindings = S.workspaceBindings
-  labelsSorted : sortStrings S.objectLabels = S.objectLabels
-  labelsUnique : sortDedup S.objectLabels = S.objectLabels
+  bindingsSorted : sortStrings snapshot.workspaceBindings = snapshot.workspaceBindings
+  bindingsUnique : sortDedup snapshot.workspaceBindings = snapshot.workspaceBindings
+  labelsSorted : sortStrings snapshot.objectLabels = snapshot.objectLabels
+  labelsUnique : sortDedup snapshot.objectLabels = snapshot.objectLabels
 
 /-- `Registry.WellFormed`, as a check. -/
-def Registry.wellFormed (Γ : Registry) : Bool :=
-  Γ.bindings.all fun (_, bd) => bd.readers.all Γ.observers.contains
+def Registry.wellFormed (registry : Registry) : Bool :=
+  registry.bindings.all fun (_, bd) => bd.readers.all registry.observers.contains
 
 /-- `Snapshot.WellFormed`, as a check. -/
-def Snapshot.wellFormed (S : Snapshot) : Bool :=
-  (S.classification == "classified" || S.classification == "quarantine") &&
-  admitBaseFacts.all (fun n => match S.fact? n with
+def Snapshot.wellFormed (snapshot : Snapshot) : Bool :=
+  (snapshot.classification == "classified" || snapshot.classification == "quarantine") &&
+  admitBaseFacts.all (fun n => match snapshot.fact? n with
     | none | some (.bool _) => true
     | _ => false) &&
-  sortStrings S.workspaceBindings == S.workspaceBindings &&
-  sortDedup S.workspaceBindings == S.workspaceBindings &&
-  sortStrings S.objectLabels == S.objectLabels &&
-  sortDedup S.objectLabels == S.objectLabels
+  sortStrings snapshot.workspaceBindings == snapshot.workspaceBindings &&
+  sortDedup snapshot.workspaceBindings == snapshot.workspaceBindings &&
+  sortStrings snapshot.objectLabels == snapshot.objectLabels &&
+  sortDedup snapshot.objectLabels == snapshot.objectLabels
 
 theorem mem_of_lookup {β : Type} {l : List (String × β)} {a : String} {b : β}
     (h : l.lookup a = some b) : (a, b) ∈ l := by
@@ -53,17 +53,19 @@ theorem mem_of_lookup {β : Type} {l : List (String × β)} {a : String} {b : β
       exact List.mem_cons_self
     · exact List.mem_cons_of_mem _ (ih h)
 
-theorem Registry.wellFormed_sound {Γ : Registry} (h : Γ.wellFormed = true) : Γ.WellFormed := by
+theorem Registry.wellFormed_sound {registry : Registry}
+    (h : registry.wellFormed = true) : registry.WellFormed := by
   intro b o ho
   unfold Registry.readersOf Registry.binding? at ho
   split at ho
   · next bd hbd =>
-    have hmem : (b, bd) ∈ Γ.bindings := mem_of_lookup hbd
+    have hmem : (b, bd) ∈ registry.bindings := mem_of_lookup hbd
     have := List.all_eq_true.1 h _ hmem
     exact List.contains_iff_mem.1 (List.all_eq_true.1 this o ho)
   · cases ho
 
-theorem Snapshot.wellFormed_sound {S : Snapshot} (h : S.wellFormed = true) : S.WellFormed := by
+theorem Snapshot.wellFormed_sound {snapshot : Snapshot}
+    (h : snapshot.wellFormed = true) : snapshot.WellFormed := by
   simp only [Snapshot.wellFormed, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq,
     List.all_eq_true] at h
   obtain ⟨⟨⟨⟨⟨hc, hf⟩, hbs⟩, hbu⟩, hls⟩, hlu⟩ := h

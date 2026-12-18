@@ -113,7 +113,7 @@ Die Dateien und was sie enthalten:
 | `Axioms.lean`, `check-axioms.sh` | Axiom-Prüfung der Hauptsätze |
 | `SYNC.sha256` | Prüfsummen der nachgebildeten Elixir-Module |
 
-Sätze und Kommentare verwenden die Schreibweise aus [RFC 0003](../../../docs/rfcs/0003-vertrauliche-ki-arbeitsraeume.md). Nur ⊑ stammt aus dem Modell (`KomkiSpec/Evaluator.lean`):
+Der Kalkül (`KomkiSpec/Calculus.lean`) und die Kommentare verwenden die Schreibweise aus [RFC 0003](../../../docs/rfcs/0003-vertrauliche-ki-arbeitsraeume.md). Nur ⊑ stammt aus dem Modell (`KomkiSpec/Evaluator.lean`). Das ausführbare Modell benennt seine Objekte dagegen wie der Elixir-Code, etwa `verify registry snapshot intent proof`. Γ und S aus Γ;S ⊢ a heißen dort `registry` und `snapshot`, den Γ des Kalküls liefert `registry.rules`. Namen von Annahmen wie `hΓ` oder `hS` behalten den kurzen Buchstaben. Die Zeichen des RFC:
 
 | Zeichen | Bedeutung |
 |---|---|

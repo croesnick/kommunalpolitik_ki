@@ -92,11 +92,11 @@ def decodeSnapshot (j : JVal) : Decode Snapshot := do
     factSources }
 
 def decodeWorld (j : JVal) : Decode (Registry × Snapshot) := do
-  let Γ ← decodeRegistry (← field j "registry")
-  let S ← decodeSnapshot (← field j "snapshot")
-  unless Γ.wellFormed do throw "registry outside the validated domain"
-  unless S.wellFormed do throw "snapshot outside the validated domain"
-  pure (Γ, S)
+  let registry ← decodeRegistry (← field j "registry")
+  let snapshot ← decodeSnapshot (← field j "snapshot")
+  unless registry.wellFormed do throw "registry outside the validated domain"
+  unless snapshot.wellFormed do throw "snapshot outside the validated domain"
+  pure (registry, snapshot)
 
 def decodeIntent (j : JVal) : Decode Intent := do
   pure { intentId := ← strAt j "intent_id", operation := ← strAt j "operation" }
@@ -125,8 +125,9 @@ def Outcome.label : Outcome → String
 
 /-- One case `{"registry", "snapshot", "intent", "proof"}` → verdict. -/
 def verifyCase (j : JVal) : Decode Outcome := do
-  let (Γ, S) ← decodeWorld j
-  pure (verify Γ S (← decodeIntent (← field j "intent")) (← decodeProof (← field j "proof")))
+  let (registry, snapshot) ← decodeWorld j
+  pure (verify registry snapshot (← decodeIntent (← field j "intent"))
+      (← decodeProof (← field j "proof")))
 
 /-! ## `derive`'s decision as JSON -/
 
@@ -154,40 +155,40 @@ def Blocker.toJson (b : Blocker) : Json :=
 def Evidence.toJson (e : Evidence) : Json :=
   Json.mkObj [("code", .str e.code), ("fact", optStr e.fact), ("binding", optStr e.binding)]
 
-def Proof.toJson (P : Proof) : Json :=
-  Json.mkObj [("schema", .str "komki-proof/1"), ("rule", .str P.rule),
-    ("conclusion", .str P.conclusion), ("registry_ref", .str P.registryRef),
-    ("snapshot_ref", .str P.snapshotRef), ("intent_ref", .str P.intentRef),
-    ("checked_label", Lean.toJson P.checkedLabel),
-    ("premises", .arr (P.premises.map fun p => (JVal.obj p.fields).toJson).toArray)]
+def Proof.toJson (proof : Proof) : Json :=
+  Json.mkObj [("schema", .str "komki-proof/1"), ("rule", .str proof.rule),
+    ("conclusion", .str proof.conclusion), ("registry_ref", .str proof.registryRef),
+    ("snapshot_ref", .str proof.snapshotRef), ("intent_ref", .str proof.intentRef),
+    ("checked_label", Lean.toJson proof.checkedLabel),
+    ("premises", .arr (proof.premises.map fun p => (JVal.obj p.fields).toJson).toArray)]
 
 /-- The fields of `Derive.decide/3` this model decides: everything but the
 echoes of the input and the remedies. -/
-def decisionJson (S : Snapshot) (rule : String) (d : Decision) : Json :=
-  let checked := Lean.toJson (checkedLabel rule S)
-  let (name, blockers, evidence, proof, assigned) : String × Json × Json × Json × Json :=
+def decisionJson (snapshot : Snapshot) (rule : String) (d : Decision) : Json :=
+  let checked := Lean.toJson (checkedLabel rule snapshot)
+  let (name, blockers, evidence, proofJson, assigned) : String × Json × Json × Json × Json :=
     match d with
-    | .permit P => ("permit", .null, .null, P.toJson, checked)
+    | .permit proof => ("permit", .null, .null, proof.toJson, checked)
     | .deny bs => ("deny", .arr (bs.map Blocker.toJson).toArray, .null, .null, .null)
     | .indeterminate es => ("indeterminate", .null, .arr (es.map Evidence.toJson).toArray, .null, .null)
-  let digest := ((S.facts.lookup "output_content_digest").map JVal.toJson).getD .null
+  let digest := ((snapshot.facts.lookup "output_content_digest").map JVal.toJson).getD .null
   let output :=
     if rule == "admit" then []
     else if rule == "emit" then [("assigned_label", assigned), ("content_digest", digest)]
     else [("content_digest", digest)]
   Json.mkObj <|
     [("decision", .str name), ("rule", .str rule), ("checked_label", checked),
-     ("blockers", blockers), ("missing_evidence", evidence), ("proof", proof)] ++ output
+     ("blockers", blockers), ("missing_evidence", evidence), ("proof", proofJson)] ++ output
 
-def Derived.toJson (S : Snapshot) (rule : String) : Derived → Json
-  | .decision d => decisionJson S rule d
+def Derived.toJson (snapshot : Snapshot) (rule : String) : Derived → Json
+  | .decision d => decisionJson snapshot rule d
   | .inputError code => Json.mkObj [("input_error", .str code)]
   | .unsupported => Json.mkObj [("unsupported", .bool true)]
 
 /-- One case `{"registry", "snapshot", "intent"}` → decision. -/
 def deriveCase (j : JVal) : Decode Json := do
-  let (Γ, S) ← decodeWorld j
-  let I ← decodeIntent (← field j "intent")
-  pure ((derive Γ S I).toJson S I.operation)
+  let (registry, snapshot) ← decodeWorld j
+  let intent ← decodeIntent (← field j "intent")
+  pure ((derive registry snapshot intent).toJson snapshot intent.operation)
 
 end KomkiSpec
