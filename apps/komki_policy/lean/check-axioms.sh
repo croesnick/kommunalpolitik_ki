@@ -18,7 +18,8 @@ for theorem in verify_sound verify_admitDerivable verify_emitDerivable verify_ha
   derive_deny_stable \
   Registry.wellFormed_sound Snapshot.wellFormed_sound Registry.wellFormed_authorities \
   aktion_permit offenlegung_permit release_single_use advance_cas \
-  catalog_aktion_effective catalog_offenlegung_effective \
+  catalog_aktion_effective catalog_offenlegung_effective catalog_ascending \
+  derive_deny_remedied derive_indeterminate_remedied release_remedied \
   eval_mono recipients_antitone \
   permitted_antitone no_forbidden_recipient step_iff_subset verify_step handover_within_admitted \
   isLowerSet_visible MayAdmit.visible MayEmit.visible visible_eq_powerset; do

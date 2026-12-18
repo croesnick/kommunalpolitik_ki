@@ -1,7 +1,7 @@
 import Lean.Data.Json
 import KomkiSpec.Derive
 import KomkiSpec.Domain
-import KomkiSpec.Release
+import KomkiSpec.Remedies
 
 /-!
 # Bridge: decoding the CLI's JSON into the model
@@ -72,10 +72,15 @@ def decodeRegistry (j : JVal) : Decode Registry := do
           pure (← strAt e "authority", ← strAt e "restriction", ← strAt e "output")
       | _ => pure []
     pure (id, { readers, operations := ← asObj (← field b "operations"), befugnisse : Binding })
+  let transformations ← match j.get? "transformations" with
+    | some (.obj ts) => ts.mapM fun (id, t) => do
+        pure (id, ← asStrs (← field t "input_labels"), ← asStrs (← field t "output_labels"))
+    | _ => pure []
   pure {
     registryId := ← strAt j "registry_id"
     observers := sortStrings (← asStrs (← field j "observers"))
-    environments, bindings }
+    environments, bindings
+    transformations := transformations.mergeSort fun a b => !decide (b.1 < a.1) }
 
 def decodeSnapshot (j : JVal) : Decode Snapshot := do
   let ws ← field j "workspace"
@@ -173,11 +178,27 @@ def Go.toJson : Go → Json
   | .offenlegung h art zl => Json.mkObj [("type", "offenlegungsfreigabe"), ("scope", "call"),
       ("call_hash", h), ("ausgabeart", art), ("ziellabel", Lean.toJson zl)]
 
+def Transition.toJson : Transition → Json
+  | .fakt facts => Json.mkObj [("type", "fakt_nachreichen"), ("facts", Lean.toJson facts)]
+  | .transformation id out => Json.mkObj [("type", "registrierte_transformation"),
+      ("transformation", .str id), ("output_labels", Lean.toJson out)]
+  | .neuerRaum rb rr => Json.mkObj [("type", "neuer_raum"), ("required_bindings", Lean.toJson rb),
+      ("required_recipients", Lean.toJson rr)]
+  | .go g => g.toJson
+
+/-- The `remedies` entries: each finding with its transitions. -/
+def remediesJson (findings : List Json) (catalogue : List (List Transition)) : Json :=
+  .arr ((findings.zip catalogue).map fun (f, ts) =>
+    match f with
+    | .obj kvs => Json.obj (kvs.insert "transitions" (.arr (ts.map Transition.toJson).toArray))
+    | other => other).toArray
+
 def gosJson (gos : List (List Go)) : Json :=
   .arr (gos.map fun g => Json.arr (g.map Go.toJson).toArray).toArray
 
 /-- The fields of `Derive.decide/3` this model decides: everything but the
-echoes of the input and the remedies apart from their GO offers. -/
+echoes of the input; the remedies come from `decisionRemedies`, the GO
+offers the theorems are about from `decisionGos`. -/
 def decisionJson (snapshot : Snapshot) (rule : String) (d : Decision) : Json :=
   let checked := Lean.toJson (checkedLabel rule snapshot)
   let (name, blockers, evidence, proofJson, assigned) : String × Json × Json × Json × Json :=
@@ -205,6 +226,16 @@ def decisionGos (registry : Registry) (snapshot : Snapshot)
     gosJson (catalogGos registry (normalCatalogCtx registry snapshot rule callHash)
       (es.map (·.code)))
 
+/-- The whole catalog of a `deny` or `indeterminate` (§ 2.8). -/
+def decisionRemedies (registry : Registry) (snapshot : Snapshot)
+    (rule callHash : String) : Decision → Json
+  | .permit _ => .null
+  | .deny bs => remediesJson (bs.map Blocker.toJson)
+      (catalog registry (normalCatalogCtx registry snapshot rule callHash) (bs.map Blocker.finding))
+  | .indeterminate es => remediesJson (es.map Evidence.toJson)
+      (catalog registry (normalCatalogCtx registry snapshot rule callHash)
+        (es.map Evidence.finding))
+
 def withField (j : Json) (k : String) (v : Json) : Json :=
   match j with
   | .obj kvs => .obj (kvs.insert k v)
@@ -212,8 +243,9 @@ def withField (j : Json) (k : String) (v : Json) : Json :=
 
 def Derived.toJson (registry : Registry) (snapshot : Snapshot)
     (rule callHash : String) : Derived → Json
-  | .decision d => withField (decisionJson snapshot rule d) "gos"
-    (decisionGos registry snapshot rule callHash d)
+  | .decision d => withField
+    (withField (decisionJson snapshot rule d) "gos" (decisionGos registry snapshot rule callHash d))
+      "remedies" (decisionRemedies registry snapshot rule callHash d)
   | .inputError code => Json.mkObj [("input_error", .str code)]
   | .unsupported => Json.mkObj [("unsupported", .bool true)]
 
@@ -295,16 +327,21 @@ def releaseDecisionJson (registry : Registry) (snapshot : Snapshot) (rule : Stri
     (release : Release)
     (callHash : String) (d : ReleaseDecision) : Json :=
   let checked := Lean.toJson (checkedLabel rule snapshot)
-  let (name, blockers, proposalJson, assigned, gos) : String × Json × Json × Json × Json :=
+  let (name, blockers, proposalJson, assigned, gos, remedies) :
+      String × Json × Json × Json × Json × Json :=
     match d with
-    | .permit proposal => ("permit", .null, proposal.toJson, checked, .null)
+    | .permit proposal => ("permit", .null, proposal.toJson, checked, .null, .null)
     | .deny bs => ("deny", .arr (bs.map Blocker.toJson).toArray, .null, .null,
         gosJson (catalogGos registry (releaseCatalogCtx registry snapshot rule release callHash)
-            (bs.map (·.code))))
+            (bs.map (·.code))),
+        remediesJson (bs.map Blocker.toJson)
+          (catalog registry (releaseCatalogCtx registry snapshot rule release callHash)
+              (bs.map Blocker.finding)))
   let digest := ((snapshot.facts.lookup "output_content_digest").map JVal.toJson).getD .null
   Json.mkObj <|
     [("decision", .str name), ("rule", .str rule), ("checked_label", checked),
-     ("blockers", blockers), ("release", proposalJson), ("content_digest", digest), ("gos", gos)] ++
+     ("blockers", blockers), ("release", proposalJson), ("content_digest", digest), ("gos", gos),
+     ("remedies", remedies)] ++
     if rule == "emit" then [("assigned_label", assigned)] else []
 
 /-- One case `{"registry", "snapshot", "intent", "release", "stand", "call_hash"}`. -/
@@ -326,5 +363,18 @@ def advanceCase (j : JVal) : Decode Json := do
   pure <| match advance stand proposal with
     | .ok stand' => Json.mkObj [("ok", stand'.toJson)]
     | .refused code => Json.mkObj [("refused", .str code)]
+
+/-- One case `{"expression", "facts"}` → the verdict of `eval` (§ 3). -/
+def evalCase (j : JVal) : Decode Json := do
+  let e ← match Expr.ofJVal (← field j "expression") with
+    | some e => pure e
+    | none => throw "expression outside B.4"
+  let facts ← (← asObj (← field j "facts")).mapM fun (name, entry) => do
+    pure (name, ← field entry "value")
+  let verdict := match eval (fun n => facts.lookup n) e with
+    | .true => "true"
+    | .false => "false"
+    | .unknown => "unknown"
+  pure (Json.mkObj [("verdict", .str verdict)])
 
 end KomkiSpec
