@@ -184,7 +184,7 @@ Regeln:
   - `workspace_contract_valid`: `{"name": "workspace_contract_valid", "kind": "fact", "fact": "workspace_contract_valid", "value": true, "source": "<workspace.valid>"}`
   - Basisfakten: `{"name": "<name>", "kind": "fact", "fact": "<name>", "value": true, "source": "<source>", "source_kind": "<kind>"}`
   - `label_inclusion`: `{"name": "label_inclusion", "kind": "computed", "value": true, "object_labels": [...], "checked_label": [...]}`
-  - `recipient_inclusion`: `{"name": "recipient_inclusion", "kind": "computed", "value": true, "actual_recipients": [...], "allowed_recipients": [...]}`. `actual_recipients` ist ρ_Γ(c), die Beobachter der Umgebung des Snapshots, `allowed_recipients` ist R_Γ(`checked_label`), der Empfängerkreis des geprüften Labels.
+  - `recipient_inclusion`: `{"name": "recipient_inclusion", "kind": "computed", "value": true, "actual_recipients": [...], "allowed_recipients": [...]}`. `actual_recipients` ist ρ_Γ(c), die Beobachter der Umgebung des Snapshots. `allowed_recipients` ist R_Γ(`checked_label`), der Empfängerkreis des geprüften Labels.
   - `label_preservation` (nur `store` und `transfer`): `{"name": "label_preservation", "kind": "computed", "value": true, "workspace_bindings": [...], "checked_label": [...]}` — B_W ⊆ λ(y).
   - `binding_condition`: `{"name": "binding_condition", "kind": "condition", "binding": "<id>", "expression": <Expression wie in Registry>, "value": true, "fact_refs": [...]}`
   - `label_assignment` (nur `emit`): `{"name": "label_assignment", "kind": "computed", "value": true, "assigned_label": [...], "checked_label": [...]}` — dokumentiert die Vermittler-Zuordnung λ(y) := B_W (RFC 5.5). Beide Mengen sind in der `emit`-Prämisse identisch B_W.

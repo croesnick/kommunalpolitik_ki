@@ -823,20 +823,22 @@ dürfen, und ist nicht mit einer technischen Zugriffsliste gleichzusetzen.
 
 **Sprache:** „Empfängerkreis“ allein lässt offen, ob eine Bindung oder ein
 Label gemeint ist. Im Text heißt es deshalb „Empfängerkreis der Bindung“
-(R_b) oder „Empfängerkreis des Labels“ (R_Γ(L)). „Leser“ steht nur für
-R_b. Das R in R_b und R_Γ hat nichts mit der Nummerierung der Regeln im
-RFC zu tun (R.5.2).
+(R_b) oder „Empfängerkreis des Labels“ (R_Γ(L)). „Leser“ steht im
+Sicherheitsmodell nur für R_b. Das R in R_b und R_Γ hat nichts mit den
+Abschnittsnummern R.N.M des RFC zu tun (etwa R.5.2).
 
 **Abgrenzung:** Im Datenvertrag heißt R_b `readers`, R_Γ(L)
-`allowed_recipients` und ρ_Γ(c) `actual_recipients`. 𝒪 sind die
-`observers` der Registry. Das Lean-Modell (#627) rechnet R_Γ(L) auf zwei
-Arten: im Kalkül als `recipients`, geschnitten mit 𝒪, im ausführbaren
-Modell als `allowedRecipients`, ohne diesen Schnitt. Beides stimmt nur
-überein, wenn jeder Leser in 𝒪 liegt (`Registry.WellFormed`).
+`allowed_recipients` und ρ_Γ(c) `actual_recipients`. 𝒪 ist das oberste
+`observers` der Registry. Die `observers` einer Umgebung bilden ρ_Γ(c).
+Das Lean-Modell (#627) rechnet R_Γ(L) auf zwei Arten: im Kalkül als
+`recipients`, geschnitten mit 𝒪, im ausführbaren Modell als
+`allowedRecipients`, ohne diesen Schnitt. Der Satz `allowedRecipients_eq`
+zeigt, dass beide übereinstimmen, wenn jeder Leser in 𝒪 liegt
+(`Registry.WellFormed`).
 
 **Siehe:** [RFC 0003](docs/rfcs/0003-vertrauliche-ki-arbeitsraeume.md)
-R.5.1 und R.5.2, [CONTRACT.md](apps/komki_policy/CONTRACT.md) § 2.1 und
-§ 4.3.
+R.5.1 und R.5.2, [CONTRACT.md](apps/komki_policy/CONTRACT.md) § 2.1,
+§ 2.2, § 2.5 und § 4.3.
 
 ---
 
