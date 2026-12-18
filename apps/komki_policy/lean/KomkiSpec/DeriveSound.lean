@@ -209,7 +209,7 @@ theorem actualRecipients_of_env : actualRecipients registry snapshot = sortStrin
   simp [actualRecipients, henv]
 
 omit hS in
-/-- The recipient premise is clean exactly when ρ_Γ(c) ⊆ R_Γ(L). -/
+/-- The recipient premise is clean exactly when ρ_Γ(σ) ⊆ R_Γ(L). -/
 theorem clean_recipient_iff {L : List String} :
     Clean (recipientFindings registry (actualRecipients registry snapshot) L) ↔
       RecipientsIncluded registry snapshot {b | b ∈ L} := by

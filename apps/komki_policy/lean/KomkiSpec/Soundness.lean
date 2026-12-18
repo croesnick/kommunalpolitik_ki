@@ -56,12 +56,12 @@ abbrev Snapshot.yLabel (snapshot : Snapshot) : Set String := {l | l ∈ snapshot
 abbrev Snapshot.wBindings (snapshot : Snapshot) : Set String := {b | b ∈ snapshot.workspaceBindings}
 
 /-- `recipient_inclusion` under the label `L`: the environment is registered,
-and its observers ρ_Γ(c) lie in R_Γ(L). -/
+and its observers ρ_Γ(σ) lie in R_Γ(L). -/
 def RecipientsIncluded (registry : Registry) (snapshot : Snapshot) (L : Set String) : Prop :=
   ∃ env, registry.environment? snapshot.environment = some env ∧
       {o | o ∈ env} ⊆ recipients registry.rules L
 
-/-- `binding_condition(b)` for the operation `a`, the P_b(c) of R.5.2: b has
+/-- `binding_condition(b)` for the operation `a`, the P_b(σ) of R.5.2: b has
 an expression for `a`, and it evaluates to `true` on the snapshot. -/
 def BindingCondition (registry : Registry) (snapshot : Snapshot) (a b : String) : Prop :=
   ∃ j e, registry.ruleExpr? b a = some j ∧ Expr.ofJVal j = some e ∧ eval snapshot.fact? e = .true
@@ -79,7 +79,7 @@ structure AdmitDerivable (registry : Registry) (snapshot : Snapshot) : Prop wher
   baseFacts : ∀ n ∈ admitBaseFacts, snapshot.fact? n = some (.bool true)
   /-- § 4.3.7 `label_inclusion`: λ(x) ⊆ B_W. -/
   labelInclusion : snapshot.xLabel ⊆ snapshot.wBindings
-  /-- § 4.3.8 `recipient_inclusion`: ρ_Γ(c) ⊆ R_Γ(B_W). -/
+  /-- § 4.3.8 `recipient_inclusion`: ρ_Γ(σ) ⊆ R_Γ(B_W). -/
   recipientInclusion : RecipientsIncluded registry snapshot snapshot.wBindings
   /-- § 4.3.9 `binding_condition(b)` for every b ∈ B_W. -/
   bindingConditions : ∀ b ∈ snapshot.wBindings, BindingCondition registry snapshot "admit" b
@@ -97,7 +97,7 @@ structure EmitDerivable (registry : Registry) (snapshot : Snapshot) : Prop where
   workspaceValid : snapshot.workspaceValid = true
   /-- § 4.5.2–4: the base facts are present and `true`. -/
   baseFacts : ∀ n ∈ outputBaseFacts, snapshot.fact? n = some (.bool true)
-  /-- § 4.5.5 `recipient_inclusion`: ρ_Γ(c) ⊆ R_Γ(B_W). -/
+  /-- § 4.5.5 `recipient_inclusion`: ρ_Γ(σ) ⊆ R_Γ(B_W). -/
   recipientInclusion : RecipientsIncluded registry snapshot snapshot.wBindings
   /-- § 4.5.6 `binding_condition(b)` for every b ∈ B_W. -/
   bindingConditions : ∀ b ∈ snapshot.wBindings, BindingCondition registry snapshot "emit" b
@@ -116,7 +116,7 @@ structure HandoverDerivable (registry : Registry) (snapshot : Snapshot) (a : Str
   baseFacts : ∀ n ∈ outputBaseFacts, snapshot.fact? n = some (.bool true)
   /-- 5 `label_preservation`: B_W ⊆ λ(y). -/
   labelPreservation : snapshot.wBindings ⊆ snapshot.yLabel
-  /-- 6 `recipient_inclusion`: ρ_Γ(c) ⊆ R_Γ(λ(y)). -/
+  /-- 6 `recipient_inclusion`: ρ_Γ(σ) ⊆ R_Γ(λ(y)). -/
   recipientInclusion : RecipientsIncluded registry snapshot snapshot.yLabel
   /-- 7 `binding_condition(b)` for every b ∈ λ(y). -/
   bindingConditions : ∀ b ∈ snapshot.yLabel, BindingCondition registry snapshot a b
@@ -279,7 +279,7 @@ theorem labelPreservation_of_labelPreservationOk {rule : String}
   simp only [hho, ite_true, List.all_eq_true, List.contains_iff_mem] at hall
   exact hall b hb
 
-/-- Step 7: ρ_Γ(c) ⊆ R_Γ(L) for the checked label L, recomputed from
+/-- Step 7: ρ_Γ(σ) ⊆ R_Γ(L) for the checked label L, recomputed from
 registry and snapshot. -/
 theorem recipientInclusion_of_recipientInclusionOk (wf : registry.WellFormed) {L : List String}
     (h : recipientInclusionOk registry snapshot L p = true) : RecipientsIncluded registry snapshot
@@ -535,10 +535,10 @@ theorem verify_emit_assigns (hop : intent.operation = "emit")
 /-! ## From CONTRACT.md § 4 to the rules of RFC 0003 R.5.4–R.5.6 -/
 
 /-- The Verarbeitungssituation Aufnahme(x, W) of R.5.4, read from the snapshot.
-Basis_Γ(c) collects what § 4.3 checks besides the recipient test and the
+Basis_Γ(σ) collects what § 4.3 checks besides the recipient test and the
 conditions: x is not in quarantine (R.5.4), Gültig_Γ(W), the base facts of
 § 4.2, and a known environment (unknown recipients are missing evidence,
-not ∅, R.5.1). ρ_Γ(c) is that environment's observers. P_b(c) evaluates b's
+not ∅, R.5.1). ρ_Γ(σ) is that environment's observers. P_b(σ) evaluates b's
 admit expression to `true`; a binding without one fails (CONTRACT.md § 2.1). -/
 def admitSituation (registry : Registry) (snapshot : Snapshot) : Situation String String where
   base := snapshot.classification = "classified" ∧ snapshot.workspaceValid = true ∧
@@ -548,11 +548,11 @@ def admitSituation (registry : Registry) (snapshot : Snapshot) : Situation Strin
   condition := BindingCondition registry snapshot "admit"
 
 /-- The Verarbeitungssituation of an output operation `a` (Erzeugen R.5.5,
-Speicherung and Übergabe R.5.6), read from the snapshot. Basis_Γ(c): the
+Speicherung and Übergabe R.5.6), read from the snapshot. Basis_Γ(σ): the
 snapshot prerequisite of #628 (a digest that identifies the output, a
 classified object), Gültig_Γ(W), the base facts of § 4.5 and a known
-environment. ρ_Γ(c) is that environment's observers: the room's for `emit`,
-the store's or the target's for `store` and `transfer`. P_b(c) evaluates b's
+environment. ρ_Γ(σ) is that environment's observers: the room's for `emit`,
+the store's or the target's for `store` and `transfer`. P_b(σ) evaluates b's
 expression for `a` to `true`. -/
 def outputSituation (registry : Registry) (snapshot : Snapshot)
     (a : String) : Situation String String where
