@@ -79,10 +79,10 @@ def refsError (ids : Option JVal) (against : List String) (path code : String) :
     | none => some ⟨"invalid_reference_list", path⟩
   | _ => some ⟨"invalid_reference_list", path⟩
 
-def bindingIds (Γ : Registry) : List String := Γ.bindings.map (·.1)
+def bindingIds (registry : Registry) : List String := registry.bindings.map (·.1)
 
 /-- `validate_workspace/2`. -/
-def workspaceError (Γ : Registry) : Option JVal → Option InputError
+def workspaceError (registry : Registry) : Option JVal → Option InputError
   | some (.obj kvs) =>
     let w := JVal.obj kvs
     match firstUnknown kvs workspaceFields with
@@ -94,15 +94,15 @@ def workspaceError (Γ : Registry) : Option JVal → Option InputError
           | some (.bool _) => true
           | _ => false) then some ⟨"invalid_flag", "$.workspace.valid"⟩
       else
-        (refsError (w.get? "bindings") (bindingIds Γ) "$.workspace.bindings"
+        (refsError (w.get? "bindings") (bindingIds registry) "$.workspace.bindings"
           "unknown_binding_reference").or
-        (if !strIn (Γ.environments.map (·.1)) (w.get? "environment") then
+        (if !strIn (registry.environments.map (·.1)) (w.get? "environment") then
           some ⟨"unknown_environment", "$.workspace.environment"⟩
         else none)
   | _ => some ⟨"invalid_record", "$.workspace"⟩
 
 /-- `validate_object/2`. -/
-def objectError (Γ : Registry) : Option JVal → Option InputError
+def objectError (registry : Registry) : Option JVal → Option InputError
   | some (.obj kvs) =>
     let o := JVal.obj kvs
     match firstUnknown kvs objectFields with
@@ -113,40 +113,42 @@ def objectError (Γ : Registry) : Option JVal → Option InputError
       else if !strIn ["classified", "quarantine"] (o.get? "classification") then
         some ⟨"invalid_classification", "$.object.classification"⟩
       else
-        refsError (o.get? "labels") (bindingIds Γ) "$.object.labels" "unknown_binding_reference"
+        refsError (o.get? "labels")
+            (bindingIds registry) "$.object.labels" "unknown_binding_reference"
   | _ => some ⟨"invalid_record", "$.object"⟩
 
 /-- The type a fact's value must have: a base fact is boolean (§ 4.2). -/
-def factType (Γ : Registry) (name : String) : String :=
-  if admitBaseFacts.contains name then "boolean" else (Γ.factFields.lookup name).getD "boolean"
+def factType (registry : Registry) (name : String) : String :=
+  if admitBaseFacts.contains name then "boolean"
+      else (registry.factFields.lookup name).getD "boolean"
 
 /-- `validate_fact_entry/2`. -/
-def factError (Γ : Registry) (name : String) : JVal → Option InputError
+def factError (registry : Registry) (name : String) : JVal → Option InputError
   | .obj kvs =>
     let e := JVal.obj kvs
     let path := "$.facts." ++ name
     match firstUnknown kvs factEntryFields with
     | some k => some ⟨"unknown_field", path ++ "." ++ k⟩
     | none =>
-      if !((Γ.factFields.lookup name).isSome || admitBaseFacts.contains name) then
+      if !((registry.factFields.lookup name).isSome || admitBaseFacts.contains name) then
         some ⟨"unknown_fact_field", path⟩
       else if !isStr (e.get? "source") then some ⟨"invalid_source", path ++ ".source"⟩
       else if !strIn sourceKinds (e.get? "source_kind") then
         some ⟨"invalid_source_kind", path ++ ".source_kind"⟩
       else if !(match e.get? "value" with
-          | some v => valueFits (factType Γ name) v
+          | some v => valueFits (factType registry name) v
           | none => false) then some ⟨"invalid_fact_value", path ++ ".value"⟩
       else none
   | _ => some ⟨"invalid_record", "$.facts." ++ name⟩
 
 /-- `validate_facts/2`: the entries in name order. -/
-def factsError (Γ : Registry) : Option JVal → Option InputError
+def factsError (registry : Registry) : Option JVal → Option InputError
   | some (.obj kvs) =>
-    (kvs.mergeSort fun a b => !decide (b.1 < a.1)).findSome? fun (n, e) => factError Γ n e
+    (kvs.mergeSort fun a b => !decide (b.1 < a.1)).findSome? fun (n, e) => factError registry n e
   | _ => some ⟨"invalid_record", "$.facts"⟩
 
 /-- `validate_snapshot/2`. -/
-def snapshotError (Γ : Registry) : JVal → Option InputError
+def snapshotError (registry : Registry) : JVal → Option InputError
   | .obj kvs =>
     let j := JVal.obj kvs
     match j.get? "schema" with
@@ -155,13 +157,13 @@ def snapshotError (Γ : Registry) : JVal → Option InputError
       | some k => some ⟨"unknown_field", "$." ++ k⟩
       | none =>
         if !kebabJ (j.get? "snapshot_id") then some ⟨"invalid_reference_id", "$.snapshot_id"⟩
-        else if !strIn [Γ.registryId] (j.get? "registry_ref") then
+        else if !strIn [registry.registryId] (j.get? "registry_ref") then
           some ⟨"registry_ref_mismatch", "$.registry_ref"⟩
-        else if !strIn Γ.observers (j.get? "identity") then
+        else if !strIn registry.observers (j.get? "identity") then
           some ⟨"unknown_observer", "$.identity"⟩
         else
-          (workspaceError Γ (j.get? "workspace")).or
-            ((objectError Γ (j.get? "object")).or (factsError Γ (j.get? "facts")))
+          (workspaceError registry (j.get? "workspace")).or
+            ((objectError registry (j.get? "object")).or (factsError registry (j.get? "facts")))
     | _ => some ⟨"invalid_schema", "$.schema"⟩
   | _ => some ⟨"invalid_record", "$"⟩
 

@@ -29,16 +29,19 @@ def failIf (ok : Bool) (code : String) : List Reason := reasonIf (!ok) { code }
 /-! ## Steps 1–3: structure -/
 
 /-- Step 1: `reference_reasons/4`. -/
-def referenceReasons (Γ : Registry) (S : Snapshot) (I : Intent) (P : Proof) : List Reason :=
-  reasonIf (P.snapshotRef != S.snapshotId) { code := "snapshot_mismatch" } ++
-  reasonIf (P.registryRef != Γ.registryId) { code := "registry_mismatch" } ++
-  reasonIf (P.intentRef != I.intentId) { code := "intent_mismatch" } ++
-  if proofRules.contains P.rule then reasonIf (P.rule != I.operation) { code := "rule_mismatch" }
+def referenceReasons (registry : Registry) (snapshot : Snapshot) (intent : Intent)
+    (proof : Proof) : List Reason :=
+  reasonIf (proof.snapshotRef != snapshot.snapshotId) { code := "snapshot_mismatch" } ++
+  reasonIf (proof.registryRef != registry.registryId) { code := "registry_mismatch" } ++
+  reasonIf (proof.intentRef != intent.intentId) { code := "intent_mismatch" } ++
+  if proofRules.contains proof.rule then reasonIf (proof.rule != intent.operation)
+      { code := "rule_mismatch" }
   else [{ code := "unsupported_rule" }]
 
 /-- Step 2: `label_mismatch_reasons/2`. -/
-def labelReasons (S : Snapshot) (P : Proof) : List Reason :=
-  reasonIf (sortStrings P.checkedLabel != checkedLabel P.rule S) { code := "checked_label_mismatch" }
+def labelReasons (snapshot : Snapshot) (proof : Proof) : List Reason :=
+  reasonIf (sortStrings proof.checkedLabel != checkedLabel proof.rule snapshot)
+      { code := "checked_label_mismatch" }
 
 /-- Step 3: `required_set_reasons/2`: the missing fixed slots, then a missing
 condition per binding of the checked label, then the premises that fit no
@@ -56,7 +59,7 @@ def requiredSetReasons (rule : String) (bindings : List String) (ps : List Premi
 
 /-- Step 4: `fact_premise_finding/2`, the claim before the value. Without a
 `fact` (unreachable after step 3) `verify.ex` looks up `nil`. -/
-def factReasons (S : Snapshot) (p : Premise) : List Reason :=
+def factReasons (snapshot : Snapshot) (p : Premise) : List Reason :=
   let claim (f : String) : JVal → List Reason
     | .bool b =>
       if p.value != b then [{ code := "fact_value_mismatch", fact := some f }]
@@ -65,15 +68,15 @@ def factReasons (S : Snapshot) (p : Premise) : List Reason :=
   match p.strField? "fact" with
   | none => [{ code := "fact_missing" }]
   | some f =>
-    if f == "workspace_contract_valid" then claim f (.bool S.workspaceValid)
+    if f == "workspace_contract_valid" then claim f (.bool snapshot.workspaceValid)
     else
-      match S.fact? f with
+      match snapshot.fact? f with
       | none => [{ code := "fact_missing", fact := some f }]
       | some v => claim f v
 
 /-- Step 5: `quarantine_reasons/2`. -/
-def quarantineReasons (S : Snapshot) (p : Premise) : List Reason :=
-  if S.classification != "classified" then [{ code := "object_quarantine" }]
+def quarantineReasons (snapshot : Snapshot) (p : Premise) : List Reason :=
+  if snapshot.classification != "classified" then [{ code := "object_quarantine" }]
   else reasonIf (!p.value) { code := "premise_not_true" }
 
 /-- Step 8: `condition_reasons/3`: expression, `fact_refs`, the recomputed
@@ -81,11 +84,11 @@ verdict, the claimed value. Without a registry entry only the expression
 check and the claim run. A compiled registry's expressions parse; were one
 not to, `Evaluator.evaluate/2` would raise, and the model reports
 `condition_unknown` so that no tree passes. -/
-def conditionReasons (Γ : Registry) (S : Snapshot) (rule : String) (p : Premise) :
+def conditionReasons (registry : Registry) (snapshot : Snapshot) (rule : String) (p : Premise) :
     List Reason :=
   let b := p.strField? "binding"
   let claimed := reasonIf (!p.value) { code := "condition_false", binding := b }
-  match b.bind (Γ.ruleExpr? · rule) with
+  match b.bind (registry.ruleExpr? · rule) with
   | none => { code := "expression_mismatch", binding := b } :: claimed
   | some j =>
     reasonIf (!(p.get? "expression" == some j)) { code := "expression_mismatch", binding := b } ++
@@ -94,25 +97,27 @@ def conditionReasons (Γ : Registry) (S : Snapshot) (rule : String) (p : Premise
      | some e =>
        reasonIf (!(p.get? "fact_refs" == some (strs (sortDedup e.fields))))
          { code := "fact_refs_mismatch", binding := b } ++
-       match eval S.fact? e with
+       match eval snapshot.fact? e with
        | .true => []
        | .false => [{ code := "condition_false", binding := b }]
        | .unknown => [{ code := "condition_unknown", binding := b }]) ++
     claimed
 
 /-- Steps 4–8 for one premise, dispatched as `premiseOk`. -/
-def premiseReasons (Γ : Registry) (S : Snapshot) (rule : String) (p : Premise) : List Reason :=
-  if p.kind == "fact" then factReasons S p
-  else if p.kind == "object_check" then quarantineReasons S p
-  else if p.kind == "condition" then conditionReasons Γ S rule p
+def premiseReasons (registry : Registry) (snapshot : Snapshot) (rule : String)
+    (p : Premise) : List Reason :=
+  if p.kind == "fact" then factReasons snapshot p
+  else if p.kind == "object_check" then quarantineReasons snapshot p
+  else if p.kind == "condition" then conditionReasons registry snapshot rule p
   else if p.kind == "computed" then
-    if p.name == "label_inclusion" then failIf (labelInclusionOk S p) "label_inclusion_false"
+    if p.name == "label_inclusion" then failIf (labelInclusionOk snapshot p) "label_inclusion_false"
     else if p.name == "label_assignment" then
-      failIf (rule != "emit" || labelAssignmentOk S p) "label_assignment_false"
+      failIf (rule != "emit" || labelAssignmentOk snapshot p) "label_assignment_false"
     else if p.name == "label_preservation" then
-      failIf (labelPreservationOk S rule p) "label_preservation_false"
+      failIf (labelPreservationOk snapshot rule p) "label_preservation_false"
     else if p.name == "recipient_inclusion" then
-      failIf (recipientInclusionOk Γ S (checkedLabel rule S) p) "recipient_inclusion_false"
+      failIf (recipientInclusionOk registry snapshot (checkedLabel rule snapshot) p)
+          "recipient_inclusion_false"
     else []
   else []
 
@@ -125,9 +130,11 @@ def categories : List String :=
   ["fact", "object_check", "label_inclusion", "label_assignment", "label_preservation",
    "recipient_inclusion", "condition"]
 
-def predicateReasons (Γ : Registry) (S : Snapshot) (rule : String) (ps : List Premise) :
+def predicateReasons (registry : Registry) (snapshot : Snapshot) (rule : String)
+    (ps : List Premise) :
     List Reason :=
-  categories.flatMap fun c => (ps.filter (category · == c)).flatMap (premiseReasons Γ S rule)
+  categories.flatMap fun c =>
+      (ps.filter (category · == c)).flatMap (premiseReasons registry snapshot rule)
 
 /-- Step 9: `conclusion_reasons/2`. -/
 def conclusionReasons (premiseFindings : List Reason) (conclusion : String) : List Reason :=
@@ -146,29 +153,31 @@ structure InputError where
 abbrev Report := Except InputError (List Reason)
 
 /-- `Context.ensure_output_input/1` for the output rules (§ 4.5, #628). -/
-def outputInputError? (S : Snapshot) (operation : String) : Option InputError :=
+def outputInputError? (snapshot : Snapshot) (operation : String) : Option InputError :=
   if !outputOperations.contains operation then none
-  else if (S.facts.lookup "output_content_digest").isNone then
+  else if (snapshot.facts.lookup "output_content_digest").isNone then
     some ⟨"emit_digest_missing", "$.facts.output_content_digest"⟩
-  else if S.classification != "classified" then
+  else if snapshot.classification != "classified" then
     some ⟨"emit_object_not_classified", "$.object.classification"⟩
   else none
 
 /-- Steps 1–9 on input that passed validation. -/
-def verifyReasons (Γ : Registry) (S : Snapshot) (I : Intent) (P : Proof) : List Reason :=
-  let r1 := referenceReasons Γ S I P
+def verifyReasons (registry : Registry) (snapshot : Snapshot) (intent : Intent)
+    (proof : Proof) : List Reason :=
+  let r1 := referenceReasons registry snapshot intent proof
   if !r1.isEmpty then r1 else
-  let r2 := labelReasons S P
+  let r2 := labelReasons snapshot proof
   if !r2.isEmpty then r2 else
-  let r3 := requiredSetReasons P.rule (checkedLabel P.rule S) P.premises
+  let r3 := requiredSetReasons proof.rule (checkedLabel proof.rule snapshot) proof.premises
   if !r3.isEmpty then r3 else
-  let rs := predicateReasons Γ S P.rule P.premises
-  rs ++ conclusionReasons rs P.conclusion
+  let rs := predicateReasons registry snapshot proof.rule proof.premises
+  rs ++ conclusionReasons rs proof.conclusion
 
-def verifyReport (Γ : Registry) (S : Snapshot) (I : Intent) (P : Proof) : Report :=
-  match outputInputError? S I.operation with
+def verifyReport (registry : Registry) (snapshot : Snapshot) (intent : Intent)
+    (proof : Proof) : Report :=
+  match outputInputError? snapshot intent.operation with
   | some e => .error e
-  | none => .ok (verifyReasons Γ S I P)
+  | none => .ok (verifyReasons registry snapshot intent proof)
 
 def Report.verdict : Report → Outcome
   | .error _ => .inputError
@@ -180,59 +189,65 @@ def Report.verdict : Report → Outcome
 theorem reasonIf_nil {b : Bool} {r : Reason} : reasonIf b r = [] ↔ b = false := by
   cases b <;> simp [reasonIf]
 
-theorem referenceReasons_nil {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof} :
-    referenceReasons Γ S I P = [] ↔ referencesOk Γ S I P = true := by
+theorem referenceReasons_nil {registry : Registry} {snapshot : Snapshot} {intent : Intent}
+    {proof : Proof} :
+    referenceReasons registry snapshot intent proof = [] ↔
+      referencesOk registry snapshot intent proof = true := by
   unfold referenceReasons referencesOk
-  by_cases h : P.rule ∈ proofRules <;> simp [h, reasonIf_nil, and_assoc]
+  by_cases h : proof.rule ∈ proofRules <;> simp [h, reasonIf_nil, and_assoc]
 
-theorem labelReasons_nil {S : Snapshot} {P : Proof} :
-    labelReasons S P = [] ↔ (sortStrings P.checkedLabel != checkedLabel P.rule S) = false :=
+theorem labelReasons_nil {snapshot : Snapshot} {proof : Proof} :
+    labelReasons snapshot proof = [] ↔
+      (sortStrings proof.checkedLabel != checkedLabel proof.rule snapshot) = false :=
   reasonIf_nil
 
 theorem requiredSetReasons_nil {rule : String} {bindings : List String} {ps : List Premise} :
     requiredSetReasons rule bindings ps = [] ↔ requiredSetOk rule bindings ps = true := by
   simp [requiredSetReasons, requiredSetOk, List.filter_eq_nil_iff, and_assoc]
 
-theorem factReasons_nil {S : Snapshot} {p : Premise} :
-    factReasons S p = [] ↔ factPremiseOk S p = true := by
+theorem factReasons_nil {snapshot : Snapshot} {p : Premise} :
+    factReasons snapshot p = [] ↔ factPremiseOk snapshot p = true := by
   unfold factReasons factPremiseOk
   cases p.strField? "fact" with
   | none => simp
   | some f =>
     by_cases hw : f = "workspace_contract_valid"
-    · cases hv : S.workspaceValid <;> cases p.value <;> simp [hw, reasonIf]
+    · cases hv : snapshot.workspaceValid <;> cases p.value <;> simp [hw, reasonIf]
     · simp only [hw, beq_iff_eq, ite_false]
-      cases S.fact? f with
+      cases snapshot.fact? f with
       | none => simp
       | some v =>
         cases v with
         | bool b => cases b <;> cases p.value <;> simp [reasonIf]
         | _ => simp
 
-theorem quarantineReasons_nil {S : Snapshot} {p : Premise} :
-    quarantineReasons S p = [] ↔ quarantineOk S p = true := by
+theorem quarantineReasons_nil {snapshot : Snapshot} {p : Premise} :
+    quarantineReasons snapshot p = [] ↔ quarantineOk snapshot p = true := by
   unfold quarantineReasons quarantineOk
-  by_cases h : S.classification = "classified" <;> simp [h, reasonIf_nil]
+  by_cases h : snapshot.classification = "classified" <;> simp [h, reasonIf_nil]
 
-theorem conditionReasons_nil {Γ : Registry} {S : Snapshot} {rule : String} {p : Premise} :
-    conditionReasons Γ S rule p = [] ↔ conditionOk Γ S rule p = true := by
+theorem conditionReasons_nil {registry : Registry} {snapshot : Snapshot} {rule : String}
+    {p : Premise} :
+    conditionReasons registry snapshot rule p = [] ↔
+      conditionOk registry snapshot rule p = true := by
   unfold conditionReasons conditionOk
   cases p.strField? "binding" with
   | none => simp
   | some b =>
     simp only [Option.bind_some]
-    cases Γ.ruleExpr? b rule with
+    cases registry.ruleExpr? b rule with
     | none => simp
     | some j =>
       rcases he : Expr.ofJVal j with _ | e
       · simp [he]
-      · cases hv : eval S.fact? e <;> simp [he, hv, reasonIf_nil, and_assoc]
+      · cases hv : eval snapshot.fact? e <;> simp [he, hv, reasonIf_nil, and_assoc]
 
 theorem failIf_nil {ok : Bool} {code : String} : failIf ok code = [] ↔ ok = true := by
   cases ok <;> simp [failIf, reasonIf]
 
-theorem premiseReasons_nil {Γ : Registry} {S : Snapshot} {rule : String} {p : Premise} :
-    premiseReasons Γ S rule p = [] ↔ premiseOk Γ S rule p = true := by
+theorem premiseReasons_nil {registry : Registry} {snapshot : Snapshot} {rule : String}
+    {p : Premise} :
+    premiseReasons registry snapshot rule p = [] ↔ premiseOk registry snapshot rule p = true := by
   unfold premiseReasons premiseOk
   split
   · exact factReasons_nil
@@ -253,8 +268,8 @@ theorem premiseReasons_nil {Γ : Registry} {S : Snapshot} {rule : String} {p : P
   · simp
 
 /-- A premise outside every group finds nothing. -/
-theorem premiseReasons_uncategorized {Γ : Registry} {S : Snapshot} {rule : String}
-    {p : Premise} (h : category p ∉ categories) : premiseReasons Γ S rule p = [] := by
+theorem premiseReasons_uncategorized {registry : Registry} {snapshot : Snapshot} {rule : String}
+    {p : Premise} (h : category p ∉ categories) : premiseReasons registry snapshot rule p = [] := by
   unfold category categories at h
   unfold premiseReasons
   by_cases hc : p.kind = "computed"
@@ -267,9 +282,10 @@ theorem premiseReasons_uncategorized {Γ : Registry} {S : Snapshot} {rule : Stri
     obtain ⟨h1, h2, _, _, _, _, h3⟩ := h
     simp [hc, h1, h2, h3]
 
-theorem predicateReasons_nil {Γ : Registry} {S : Snapshot} {rule : String}
+theorem predicateReasons_nil {registry : Registry} {snapshot : Snapshot} {rule : String}
     {ps : List Premise} :
-    predicateReasons Γ S rule ps = [] ↔ ps.all (premiseOk Γ S rule) = true := by
+    predicateReasons registry snapshot rule ps = [] ↔
+      ps.all (premiseOk registry snapshot rule) = true := by
   simp only [predicateReasons, List.flatMap_eq_nil_iff, List.mem_filter, beq_iff_eq,
     List.all_eq_true, ← premiseReasons_nil]
   constructor
@@ -285,18 +301,21 @@ theorem conclusionReasons_nil {rs : List Reason} {c : String} :
   cases rs <;> by_cases h : c = "permit" <;> simp [conclusionReasons, reasonIf, h]
 
 /-- Steps 1–9 find nothing exactly when every check of `verify` holds. -/
-theorem verifyReasons_nil {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof} :
-    verifyReasons Γ S I P = [] ↔
-      referencesOk Γ S I P = true ∧
-      (sortStrings P.checkedLabel != checkedLabel P.rule S) = false ∧
-      requiredSetOk P.rule (checkedLabel P.rule S) P.premises = true ∧
-      P.premises.all (premiseOk Γ S P.rule) = true ∧ (P.conclusion == "permit") = true := by
+theorem verifyReasons_nil {registry : Registry} {snapshot : Snapshot} {intent : Intent}
+    {proof : Proof} :
+    verifyReasons registry snapshot intent proof = [] ↔
+      referencesOk registry snapshot intent proof = true ∧
+      (sortStrings proof.checkedLabel != checkedLabel proof.rule snapshot) = false ∧
+      requiredSetOk proof.rule (checkedLabel proof.rule snapshot) proof.premises = true ∧
+      proof.premises.all (premiseOk registry snapshot proof.rule) = true ∧
+        (proof.conclusion == "permit") = true := by
   rw [← referenceReasons_nil, ← labelReasons_nil, ← requiredSetReasons_nil,
     ← predicateReasons_nil]
   unfold verifyReasons
-  by_cases h1 : referenceReasons Γ S I P = []
-  · by_cases h2 : labelReasons S P = []
-    · by_cases h3 : requiredSetReasons P.rule (checkedLabel P.rule S) P.premises = []
+  by_cases h1 : referenceReasons registry snapshot intent proof = []
+  · by_cases h2 : labelReasons snapshot proof = []
+    · by_cases h3 : requiredSetReasons proof.rule (checkedLabel proof.rule snapshot)
+        proof.premises = []
       · simp only [h1, h2, h3, List.isEmpty_nil, Bool.not_true, Bool.false_eq_true, ite_false,
           List.append_eq_nil_iff, conclusionReasons_nil, true_and]
         constructor
@@ -308,19 +327,21 @@ theorem verifyReasons_nil {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof
 
 /-- Main theorem: the report's verdict is `verify`'s. No findings exactly when
 the tree is `valid`, and an input error exactly when `verify` has one. -/
-theorem verifyReport_verdict {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof} :
-    (verifyReport Γ S I P).verdict = verify Γ S I P := by
-  have key := @verifyReasons_nil Γ S I P
+theorem verifyReport_verdict {registry : Registry} {snapshot : Snapshot} {intent : Intent}
+    {proof : Proof} :
+    (verifyReport registry snapshot intent proof).verdict = verify registry snapshot
+      intent proof := by
+  have key := @verifyReasons_nil registry snapshot intent proof
   unfold verifyReport verify outputInputOk outputInputError?
-  generalize referencesOk Γ S I P = a at key ⊢
-  generalize (sortStrings P.checkedLabel != checkedLabel P.rule S) = b at key ⊢
-  generalize requiredSetOk P.rule (checkedLabel P.rule S) P.premises = c at key ⊢
-  generalize P.premises.all (premiseOk Γ S P.rule) = d at key ⊢
-  generalize (P.conclusion == "permit") = e at key ⊢
-  generalize verifyReasons Γ S I P = l at key ⊢
-  generalize outputOperations.contains I.operation = o
-  by_cases hc : S.classification = "classified" <;>
-    cases S.facts.lookup "output_content_digest" <;> cases o <;>
+  generalize referencesOk registry snapshot intent proof = a at key ⊢
+  generalize (sortStrings proof.checkedLabel != checkedLabel proof.rule snapshot) = b at key ⊢
+  generalize requiredSetOk proof.rule (checkedLabel proof.rule snapshot) proof.premises = c at key ⊢
+  generalize proof.premises.all (premiseOk registry snapshot proof.rule) = d at key ⊢
+  generalize (proof.conclusion == "permit") = e at key ⊢
+  generalize verifyReasons registry snapshot intent proof = l at key ⊢
+  generalize outputOperations.contains intent.operation = o
+  by_cases hc : snapshot.classification = "classified" <;>
+    cases snapshot.facts.lookup "output_content_digest" <;> cases o <;>
     cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> cases l <;>
     simp_all [Report.verdict]
 

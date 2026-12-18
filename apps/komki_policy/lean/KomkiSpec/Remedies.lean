@@ -51,8 +51,8 @@ def requiredBindingsFor (c : CatalogCtx) : List String :=
 def neuerRaum (c : CatalogCtx) : Transition := .neuerRaum (requiredBindingsFor c) c.rho
 
 /-- `matching_transformations/2`: inputs within λ(x), outputs within the checked label. -/
-def matchingTransformations (Γ : Registry) (c : CatalogCtx) : List Transition :=
-  (Γ.transformations.filter fun (_, input, output) =>
+def matchingTransformations (registry : Registry) (c : CatalogCtx) : List Transition :=
+  (registry.transformations.filter fun (_, input, output) =>
       input.all c.objectLabels.contains && output.all c.checked.contains).map
     fun (id, _, output) => .transformation id output
 
@@ -64,13 +64,13 @@ def callGo (c : CatalogCtx) : List Transition :=
   else []
 
 /-- `regular_transitions/4`. -/
-def regularTransitions (Γ : Registry) (c : CatalogCtx) (f : Finding) : List Transition :=
+def regularTransitions (registry : Registry) (c : CatalogCtx) (f : Finding) : List Transition :=
   if f.code == "object_quarantine" then [.go (.object c.objectRef)]
   else if unbridgeableCodes.contains f.code then [neuerRaum c]
   else if !f.evidence &&
       ["basis_right_false", "binding_condition_false", "audit_path_not_ready"].contains f.code then
     [.fakt f.condition.toList, neuerRaum c] ++ callGo c
-  else if f.code == "label_not_included" then matchingTransformations Γ c ++ [neuerRaum c]
+  else if f.code == "label_not_included" then matchingTransformations registry c ++ [neuerRaum c]
   else if ["recipient_not_allowed", "missing_operation_rule"].contains f.code then
     [neuerRaum c] ++ callGo c
   else if f.evidence && ["missing_fact", "recipients_unproven"].contains f.code then
@@ -87,16 +87,17 @@ def releaseTransitions (c : CatalogCtx) (f : Finding) : List Transition :=
   else [.go (.aktion (c.callHash.getD ""))]
 
 /-- `catalog/3`: per finding, after `withhold_call_go/3`. -/
-def catalog (Γ : Registry) (c : CatalogCtx) (fs : List Finding) : List (List Transition) :=
+def catalog (registry : Registry) (c : CatalogCtx) (fs : List Finding) : List (List Transition) :=
   let codes := fs.map (·.code)
   let stripAktion0 := codes.any (unbridgeableFor c.rule) || observersUnproven c
   let stripOff := codes.any (fun k => unbridgeableCodes.contains k ||
       offenlegungUnbridgeableCodes.contains k) ||
     (c.rule == "release" && codes.contains "recipient_not_allowed") || observersUnproven c
   let instead := c.rule == "store" && codes.contains "recipient_not_allowed" &&
-    c.rule != "release" && offenlegungOfferable Γ c && !stripOff
+    c.rule != "release" && offenlegungOfferable registry c && !stripOff
   let built := fs.map fun f =>
-    (f, ordered (if c.rule == "release" then releaseTransitions c f else regularTransitions Γ c f))
+    (f, ordered (if c.rule == "release" then releaseTransitions c f
+        else regularTransitions registry c f))
   -- `:keep` fills nothing up. Observably the same as filling: every code
   -- `derive` reports already has a continuation (`derive_deny_remedied`).
   if !(stripAktion0 || stripOff || instead) then built.map (·.2)
