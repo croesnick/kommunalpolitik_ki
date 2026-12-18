@@ -4,6 +4,7 @@ import KomkiSpec.Domain
 import KomkiSpec.Input
 import KomkiSpec.CallHash
 import KomkiSpec.ContextInput
+import KomkiSpec.ReleaseInput
 
 /-!
 # Bridge: decoding the CLI's JSON into the model
@@ -21,18 +22,6 @@ because no theorem covers it.
 namespace KomkiSpec
 
 open Lean (Json)
-
-/-- `partial`: Lean cannot prove termination through `Array.toList`; no theorem
-unfolds this function. A number is `int` when Lean's parser leaves exponent 0.
-The parser folds a written exponent into the mantissa, so `1e2` becomes
-`int 100` where Elixir reads the float `100.0` (#706). -/
-partial def JVal.ofJson : Json → JVal
-  | .null => .null
-  | .bool b => .bool b
-  | .num n => if n.exponent == 0 then .int n.mantissa else .float n.mantissa n.exponent
-  | .str s => .str s
-  | .arr xs => .arr (xs.toList.map JVal.ofJson)
-  | .obj kvs => .obj (kvs.toList.map fun (k, v) => (k, JVal.ofJson v))
 
 /-- `abbrev`, so `do` sees through the name to `Except`'s `Monad` instance. -/
 abbrev Decode := Except String
@@ -170,7 +159,7 @@ def verifyCase (j : JVal) : Decode Report := do
 
 /-! ## `derive`'s decision as JSON -/
 
-/-- `partial`, as `JVal.ofJson`; no theorem unfolds this function. -/
+/-- `partial`: no theorem unfolds this function. -/
 partial def JVal.toJson : JVal → Json
   | .null => .null
   | .bool b => .bool b
@@ -265,6 +254,16 @@ def decisionRemedies (registry : Registry) (snapshot : Snapshot)
       (catalog registry (normalCatalogCtx registry snapshot rule callHash)
         (es.map Evidence.finding))
 
+/-- An input error of a decision: `{"input_error", "path"}`. -/
+def inputErrorJson (e : InputError) : Json :=
+  Json.mkObj [("input_error", .str e.code), ("path", .str e.path)]
+
+/-- The path of an input error the decision model raises itself. -/
+def modelErrorPath : String → String
+  | "unknown_environment" => "$.workspace.environment"
+  | "emit_digest_missing" => "$.facts.output_content_digest"
+  | _ => "$.object.classification"
+
 def withField (j : Json) (k : String) (v : Json) : Json :=
   match j with
   | .obj kvs => .obj (kvs.insert k v)
@@ -275,7 +274,7 @@ def Derived.toJson (registry : Registry) (snapshot : Snapshot)
   | .decision d => withField
     (withField (decisionJson snapshot rule d) "gos" (decisionGos registry snapshot rule callHash d))
       "remedies" (decisionRemedies registry snapshot rule callHash d)
-  | .inputError code => Json.mkObj [("input_error", .str code)]
+  | .inputError code => inputErrorJson ⟨code, modelErrorPath code⟩
   | .unsupported => Json.mkObj [("unsupported", .bool true)]
 
 def optStrAt (j : JVal) (k : String) : Decode (Option String) :=
@@ -286,8 +285,19 @@ def optStrAt (j : JVal) (k : String) : Decode (Option String) :=
 /-- One case `{"registry", "snapshot", "intent"}` → decision; the call hash
 is computed here (`callHashOf`). -/
 def deriveCase (j : JVal) : Decode Json := do
+  -- As `decide_validated?/4`: the intent, an unsupported operation, then
+  -- snapshot and coherence. With a release the order differs (#644).
+  let registry₀ ← decodeRegistry (← field j "registry")
+  let intentJson ← field j "intent"
+  let snapshotJson ← field j "snapshot"
+  if let some e := intentError intentJson then return inputErrorJson e
+  if !proofRules.contains (← decodeIntent intentJson).operation then
+    return Json.mkObj [("unsupported", .bool true)]
+  if let some e :=
+      (snapshotError registry₀ snapshotJson).or (coherenceError intentJson snapshotJson) then
+    return inputErrorJson e
   let (registry, snapshot) ← decodeWorld j
-  let intent ← decodeIntent (← field j "intent")
+  let intent ← decodeIntent intentJson
   pure ((derive registry snapshot intent).toJson registry snapshot intent.operation
       (callHashOf snapshot intent))
 
@@ -364,8 +374,14 @@ def releaseDecisionJson (registry : Registry) (snapshot : Snapshot) (rule : Stri
      ("remedies", remedies)] ++
     if rule == "emit" then [("assigned_label", assigned)] else []
 
-/-- One case `{"registry", "snapshot", "intent", "release", "stand"}`. -/
+/-- One case `{"registry", "snapshot", "intent", "release", "stand"}`. As
+`release_validated?/5`: intent, snapshot and coherence, then the schemas of
+release and stand. -/
 def releaseCase (j : JVal) : Decode Json := do
+  let registry₀ ← decodeRegistry (← field j "registry")
+  let err := (contextError registry₀ (← field j "intent") (← field j "snapshot")).or <|
+    (releaseError (← field j "release")).or (standError (← field j "stand"))
+  if let some e := err then return inputErrorJson e
   let (registry, snapshot) ← decodeWorld j
   let intent ← decodeIntent (← field j "intent")
   let release ← decodeRelease (← field j "release")
@@ -373,13 +389,17 @@ def releaseCase (j : JVal) : Decode Json := do
   let c := callHashOf snapshot intent
   pure <| match deriveWithRelease registry snapshot intent release stand c with
     | .decision d => releaseDecisionJson registry snapshot intent.operation release c d
-    | .inputError code => Json.mkObj [("input_error", .str code)]
+    | .inputError code => inputErrorJson ⟨code, modelErrorPath code⟩
     | .unsupported => Json.mkObj [("unsupported", .bool true)]
 
 /-- One case `{"stand", "proposal"}`. -/
 def advanceCase (j : JVal) : Decode Json := do
-  let stand ← decodeStand (← field j "stand")
-  let proposal ← decodeProposal (← field j "proposal")
+  let standJson ← field j "stand"
+  let proposalJson ← field j "proposal"
+  if let some e :=
+      (standError standJson).or (proposalError proposalJson) then return inputErrorJson e
+  let stand ← decodeStand standJson
+  let proposal ← decodeProposal proposalJson
   pure <| match advance stand proposal with
     | .ok stand' => Json.mkObj [("ok", stand'.toJson)]
     | .refused code => Json.mkObj [("refused", .str code)]
@@ -483,15 +503,10 @@ def cliCase (j : JVal) : Decode Json := do
       r.toJson)
   | "advance" =>
     let r ← advanceCase input
-    pure (cliResult (if (r.getObjVal? "ok").toOption.isSome then 0 else 1) r)
+    let exit := if (r.getObjVal? "ok").toOption.isSome then 0
+      else if (r.getObjVal? "input_error").toOption.isSome then 2 else 1
+    pure (cliResult exit r)
   | "decide" =>
-    -- Without a release, `decide` rejects an unsupported operation before it
-    -- validates the snapshot (`decide_validated?/4`); with one, the other
-    -- way round (`release_validated?/5`). #644 asks which order holds.
-    if (input.get? "release").isNone then
-      let intent ← decodeIntent (← field input "intent")
-      if !proofRules.contains intent.operation then
-        return cliResult 3 (Json.mkObj [("unsupported", .bool true)])
     let r ← if (input.get? "release").isSome then releaseCase input else deriveCase input
     let exit := if (r.getObjVal? "input_error").toOption.isSome then 2
       else if (r.getObjVal? "unsupported").toOption.isSome then 3 else 0
