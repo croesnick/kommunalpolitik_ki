@@ -31,23 +31,23 @@ namespace KomkiSpec.ReleaseGap
 def b : Binding := { readers := ["a"], operations := [("emit", .bool true), ("transfer", .bool true)] }
 
 /-- One binding `b@1` readable by `a`; the environment `env` holds only `w`. -/
-def Γ : Registry :=
+def registry : Registry :=
   { registryId := "r", observers := ["a", "w"], environments := [("env", ["w"])],
     bindings := [("b@1", b)],
     factFields := [("output_content_digest", "string")] }
 
 /-- An object labelled `b@1` in a room with `b@1`, its every fact true. -/
-def S : Snapshot :=
+def snapshot : Snapshot :=
   { snapshotId := "s", workspaceBindings := ["b@1"], workspaceValid := true,
     environment := "env", classification := "classified", objectLabels := ["b@1"],
     facts := [("audit_path_ready", .bool true), ("environment_observers_complete", .bool true),
       ("has_operation_right", .bool true), ("output_content_digest", .str "d")] }
 
-def R : Release :=
+def release : Release :=
   { releaseId := "g", kind := "aktionsfreigabe", callHash := "h", scope := "sc",
     authority := "a", validFrom := 0, validUntil := 10, nonce := "n" }
 
-def St : Stand := { standId := "st", version := 0, scope := "sc", asOf := 5, consumed := [] }
+def stand : Stand := { standId := "st", version := 0, scope := "sc", asOf := 5, consumed := [] }
 
 def deniesWith (code : String) : Derived → Bool
   | .decision (.deny bs) => bs.any (·.code == code)
@@ -57,20 +57,21 @@ def permits : ReleaseDerived → Bool
   | .decision (.permit _) => true
   | _ => false
 
-theorem compiledOk : Γ.compiledOk = true := by
-  simp [Registry.compiledOk, Γ, b, Expr.ofJVal, Registry.wellFormed, scalarType, subsetOfList,
+theorem compiledOk : registry.compiledOk = true := by
+  simp [Registry.compiledOk, registry, b, Expr.ofJVal, Registry.wellFormed, scalarType,
+        subsetOfList,
     Expr.typed]
 
-theorem validated : S.validated Γ = true := by decide +kernel
+theorem validated : snapshot.validated registry = true := by decide +kernel
 
 /-- The gap of #354: for `emit` and for `transfer`, in the validated domain,
 the normal branch denies `w` as a recipient of `b@1`, and an Aktionsfreigabe
 for the same call permits it. -/
 theorem aktion_bridges_recipient :
-    Γ.compiledOk = true ∧ S.validated Γ = true ∧
+    registry.compiledOk = true ∧ snapshot.validated registry = true ∧
     (∀ op ∈ ["emit", "transfer"],
-      deniesWith "recipient_not_allowed" (derive Γ S ⟨"i", op⟩) = true ∧
-      permits (deriveWithRelease Γ S ⟨"i", op⟩ R St "h") = true) := by
+      deniesWith "recipient_not_allowed" (derive registry snapshot ⟨"i", op⟩) = true ∧
+      permits (deriveWithRelease registry snapshot ⟨"i", op⟩ release stand "h") = true) := by
   refine ⟨compiledOk, validated, ?_⟩
   decide +kernel
 
@@ -83,14 +84,14 @@ def b2 : Binding := { readers := ["p", "q"], operations := [] }
 def rp : Binding := { readers := ["p"], operations := [] }
 
 /-- The store `ratsprojekte-bestand@1` is observed by `p`; `a` is an authority. -/
-def Γ : Registry :=
+def registry : Registry :=
   { registryId := "r", observers := ["a", "p", "q"],
     environments := [("ratsprojekte-bestand@1", ["p"])],
     bindings := [("b2", b2), ("ratsprojekte@1", rp)],
     factFields := [("output_content_digest", "string")] }
 
 /-- An object labelled `b2` and `ratsprojekte@1`, stored into the Bestand. -/
-def S : Snapshot :=
+def snapshot : Snapshot :=
   { snapshotId := "s", workspaceBindings := ["b2", "ratsprojekte@1"], workspaceValid := true,
     environment := "ratsprojekte-bestand@1", classification := "classified",
     objectLabels := ["b2", "ratsprojekte@1"],
@@ -98,18 +99,18 @@ def S : Snapshot :=
       ("has_operation_right", .bool true), ("output_content_digest", .str "d")] }
 
 /-- An Offenlegungsfreigabe of authority `a` to the Ziellabel `[ratsprojekte@1]`. -/
-def R : Release :=
+def release : Release :=
   { releaseId := "g", kind := "offenlegungsfreigabe", callHash := "h", scope := "sc",
     authority := "a", validFrom := 0, validUntil := 10, nonce := "n",
     ausgabeart := some "ratsprojekte-essenz", ziellabel := ["ratsprojekte@1"] }
 
-def St : Stand := { standId := "st", version := 0, scope := "sc", asOf := 5, consumed := [] }
+def stand : Stand := { standId := "st", version := 0, scope := "sc", asOf := 5, consumed := [] }
 
-theorem compiledOk : Γ.compiledOk = true := by
-  simp [Registry.compiledOk, Γ, b2, rp, Registry.wellFormed, scalarType, subsetOfList]
+theorem compiledOk : registry.compiledOk = true := by
+  simp [Registry.compiledOk, registry, b2, rp, Registry.wellFormed, scalarType, subsetOfList]
 
-theorem validated : S.validated Γ = true := by
-  simp [Snapshot.validated, Snapshot.wellFormed, S, Γ, sortStrings, sortDedup]
+theorem validated : snapshot.validated registry = true := by
+  simp [Snapshot.validated, Snapshot.wellFormed, snapshot, registry, sortStrings, sortDedup]
   decide
 
 /-- The question of #638: an Offenlegungsfreigabe that removes `b2` from the
@@ -117,10 +118,11 @@ object's label (`b2 ∈ L ∖ L'`) without any Befugnis of its authority for
 `b2` permits the store, because `b2`'s readers already cover the store's
 observers. R.5.7 asks the Befugnis for every removed binding. -/
 theorem offenlegung_drops_without_befugnis :
-    Γ.compiledOk = true ∧ S.validated Γ = true ∧
-    ReleaseGap.permits (deriveWithRelease Γ S ⟨"i", "store"⟩ R St "h") = true ∧
-    "b2" ∈ S.objectLabels ∧ "b2" ∉ R.ziellabel ∧
-    befugnis Γ "b2" R.authority "ratsprojekte-essenz" = false := by
+    registry.compiledOk = true ∧ snapshot.validated registry = true ∧
+    ReleaseGap.permits (deriveWithRelease registry snapshot ⟨"i",
+      "store"⟩ release stand "h") = true ∧
+    "b2" ∈ snapshot.objectLabels ∧ "b2" ∉ release.ziellabel ∧
+    befugnis registry "b2" release.authority "ratsprojekte-essenz" = false := by
   refine ⟨compiledOk, validated, ?_⟩
   decide +kernel
 
