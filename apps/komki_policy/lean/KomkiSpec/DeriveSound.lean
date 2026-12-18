@@ -27,21 +27,22 @@ def Clean (f : Findings) : Prop := f.blockers = [] ∧ f.evidence = []
 
 /-! ## One premise at a time -/
 
-theorem clean_quarantine {S : Snapshot} (hS : S.WellFormed) :
-    Clean (quarantineFindings S) ↔ S.classification = "classified" := by
+theorem clean_quarantine {snapshot : Snapshot} (hS : snapshot.WellFormed) :
+    Clean (quarantineFindings snapshot) ↔ snapshot.classification = "classified" := by
   unfold Clean quarantineFindings
   rcases hS.classification with h | h <;> simp [h, blocking, holds]
 
-theorem clean_workspace {S : Snapshot} :
-    Clean (workspaceFindings S) ↔ S.workspaceValid = true := by
+theorem clean_workspace {snapshot : Snapshot} :
+    Clean (workspaceFindings snapshot) ↔ snapshot.workspaceValid = true := by
   unfold Clean workspaceFindings
-  cases S.workspaceValid <;> simp [blocking, holds]
+  cases snapshot.workspaceValid <;> simp [blocking, holds]
 
-theorem factState_true {S : Snapshot} {n : String} (hS : S.WellFormed) (hn : n ∈ admitBaseFacts) :
-    factState S n = .true ↔ S.fact? n = some (.bool true) := by
+theorem factState_true {snapshot : Snapshot} {n : String} (hS : snapshot.WellFormed)
+    (hn : n ∈ admitBaseFacts) :
+    factState snapshot n = .true ↔ snapshot.fact? n = some (.bool true) := by
   constructor
   · intro h
-    cases hv : S.fact? n with
+    cases hv : snapshot.fact? n with
     | none => simp [factState, hv] at h
     | some v =>
       obtain ⟨b, rfl⟩ := hS.baseFactsBoolean n hn v hv
@@ -50,46 +51,49 @@ theorem factState_true {S : Snapshot} {n : String} (hS : S.WellFormed) (hn : n �
       · rfl
   · intro h; simp [factState, h]
 
-theorem clean_basis {S : Snapshot} {n : String} :
-    Clean (basisFindings S n) ↔ factState S n = .true := by
+theorem clean_basis {snapshot : Snapshot} {n : String} :
+    Clean (basisFindings snapshot n) ↔ factState snapshot n = .true := by
   unfold Clean basisFindings
-  cases factState S n <;> simp [blocking, lacking, holds]
+  cases factState snapshot n <;> simp [blocking, lacking, holds]
   split <;> simp
 
-theorem clean_env {S : Snapshot} :
-    Clean (envFindings S) ↔ factState S "environment_observers_complete" = .true := by
+theorem clean_env {snapshot : Snapshot} :
+    Clean (envFindings snapshot) ↔ factState snapshot "environment_observers_complete" = .true := by
   unfold Clean envFindings
-  cases factState S "environment_observers_complete" <;> simp [lacking, holds]
+  cases factState snapshot "environment_observers_complete" <;> simp [lacking, holds]
 
 theorem subsetOf_iff {xs ys : List String} : subsetOf xs ys = true ↔ ∀ x ∈ xs, x ∈ ys := by
   simp [subsetOf, List.all_eq_true]
 
-theorem clean_labelInclusion {S : Snapshot} {checked : List String} :
-    Clean (labelInclusionFindings S checked) ↔ ∀ l ∈ S.objectLabels, l ∈ checked := by
+theorem clean_labelInclusion {snapshot : Snapshot} {checked : List String} :
+    Clean (labelInclusionFindings snapshot checked) ↔ ∀ l ∈ snapshot.objectLabels, l ∈ checked := by
   unfold Clean labelInclusionFindings
   rw [← subsetOf_iff]
-  cases subsetOf S.objectLabels checked <;> simp [blocking, holds]
+  cases subsetOf snapshot.objectLabels checked <;> simp [blocking, holds]
 
-theorem clean_labelPreservation {S : Snapshot} {checked : List String} :
-    Clean (labelPreservationFindings S checked) ↔ ∀ b ∈ S.workspaceBindings, b ∈ checked := by
+theorem clean_labelPreservation {snapshot : Snapshot} {checked : List String} :
+    Clean (labelPreservationFindings snapshot checked) ↔ ∀ b ∈ snapshot.workspaceBindings,
+      b ∈ checked := by
   unfold Clean labelPreservationFindings
   rw [← subsetOf_iff]
-  cases subsetOf S.workspaceBindings checked <;> simp [blocking, holds]
+  cases subsetOf snapshot.workspaceBindings checked <;> simp [blocking, holds]
 
-theorem clean_recipient {Γ : Registry} {rho checked : List String} :
-    Clean (recipientFindings Γ rho checked) ↔ ∀ o ∈ rho, o ∈ allowedRecipients Γ checked := by
-  have key : (rho.filter fun o => !(allowedRecipients Γ checked).contains o) = [] ↔
-      ∀ o ∈ rho, o ∈ allowedRecipients Γ checked := by
+theorem clean_recipient {registry : Registry} {rho checked : List String} :
+    Clean (recipientFindings registry rho checked) ↔ ∀ o ∈ rho,
+      o ∈ allowedRecipients registry checked := by
+  have key : (rho.filter fun o => !(allowedRecipients registry checked).contains o) = [] ↔
+      ∀ o ∈ rho, o ∈ allowedRecipients registry checked := by
     simp [List.filter_eq_nil_iff]
   unfold Clean recipientFindings
   dsimp only
   rw [← key]
-  cases hf : (rho.filter fun o => !(allowedRecipients Γ checked).contains o) with
+  cases hf : (rho.filter fun o => !(allowedRecipients registry checked).contains o) with
   | nil => simp [holds]
   | cons x xs => simp [blocking]
 
-theorem clean_condition {Γ : Registry} {S : Snapshot} {rule b : String} :
-    Clean (conditionFindings Γ S rule b) ↔ BindingCondition Γ S rule b := by
+theorem clean_condition {registry : Registry} {snapshot : Snapshot} {rule b : String} :
+    Clean (conditionFindings registry snapshot rule b) ↔
+      BindingCondition registry snapshot rule b := by
   unfold Clean conditionFindings BindingCondition
   split
   · next h =>
@@ -102,22 +106,23 @@ theorem clean_condition {Γ : Registry} {S : Snapshot} {rule b : String} :
     · intro hc
       refine ⟨j, e, hj, he, ?_⟩
       revert hc
-      cases eval S.fact? e <;> simp [blocking, lacking, holds]
+      cases eval snapshot.fact? e <;> simp [blocking, lacking, holds]
     · rintro ⟨j', e', hj', he', hev⟩
       rw [hj] at hj'; cases hj'
       rw [he] at he'; cases he'
       simp [hev, holds]
 
 /-- `allowedRecipients` computes R_Γ(L), element by element. -/
-theorem mem_allowedRecipients {Γ : Registry} (wf : Γ.WellFormed) {L : List String} {o : String} :
-    o ∈ allowedRecipients Γ L ↔ o ∈ recipients Γ.rules {b | b ∈ L} := by
+theorem mem_allowedRecipients {registry : Registry} (wf : registry.WellFormed) {L : List String}
+    {o : String} :
+    o ∈ allowedRecipients registry L ↔ o ∈ recipients registry.rules {b | b ∈ L} := by
   rw [← allowedRecipients_eq wf]; rfl
 
 /-- With the snapshot's environment known, the recipient test speaks about
 its observers. -/
-theorem recipientsIncluded_of_env {Γ : Registry} {S : Snapshot} {L : Set String}
-    {env : List String} (henv : Γ.environment? S.environment = some env) :
-    RecipientsIncluded Γ S L ↔ ∀ o ∈ env, o ∈ recipients Γ.rules L := by
+theorem recipientsIncluded_of_env {registry : Registry} {snapshot : Snapshot} {L : Set String}
+    {env : List String} (henv : registry.environment? snapshot.environment = some env) :
+    RecipientsIncluded registry snapshot L ↔ ∀ o ∈ env, o ∈ recipients registry.rules L := by
   constructor
   · rintro ⟨env', henv', hsub⟩ o ho
     rw [henv] at henv'
@@ -128,9 +133,11 @@ theorem recipientsIncluded_of_env {Γ : Registry} {S : Snapshot} {L : Set String
 
 /-! ## The decision -/
 
-theorem decideRule_permit {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof}
-    (h : decideRule Γ S I = .permit P) :
-    (∀ f ∈ premiseFindings Γ S I.operation, Clean f) ∧ P = buildProof Γ S I := by
+theorem decideRule_permit {registry : Registry} {snapshot : Snapshot} {intent : Intent}
+    {proof : Proof}
+    (h : decideRule registry snapshot intent = .permit proof) :
+    (∀ f ∈ premiseFindings registry snapshot intent.operation, Clean f) ∧
+      proof = buildProof registry snapshot intent := by
   unfold decideRule at h
   dsimp only at h
   split at h
@@ -144,14 +151,14 @@ theorem decideRule_permit {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof
     · exact List.flatten_eq_nil_iff.1 hb _ (List.mem_map.2 ⟨f, hf, rfl⟩)
     · exact List.flatten_eq_nil_iff.1 he _ (List.mem_map.2 ⟨f, hf, rfl⟩)
 
-theorem decideRule_of_clean {Γ : Registry} {S : Snapshot} {I : Intent}
-    (h : ∀ f ∈ premiseFindings Γ S I.operation, Clean f) :
-    decideRule Γ S I = .permit (buildProof Γ S I) := by
-  have hb : blockersOf (premiseFindings Γ S I.operation) = [] :=
+theorem decideRule_of_clean {registry : Registry} {snapshot : Snapshot} {intent : Intent}
+    (h : ∀ f ∈ premiseFindings registry snapshot intent.operation, Clean f) :
+    decideRule registry snapshot intent = .permit (buildProof registry snapshot intent) := by
+  have hb : blockersOf (premiseFindings registry snapshot intent.operation) = [] :=
     List.flatten_eq_nil_iff.2 fun l hl => by
       obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hl
       exact (h f hf).1
-  have he : evidenceOf (premiseFindings Γ S I.operation) = [] :=
+  have he : evidenceOf (premiseFindings registry snapshot intent.operation) = [] :=
     List.flatten_eq_nil_iff.2 fun l hl => by
       obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hl
       exact (h f hf).2
@@ -160,11 +167,12 @@ theorem decideRule_of_clean {Γ : Registry} {S : Snapshot} {I : Intent}
 
 /-- What `derive` asks for besides the premises: a supported rule, a known
 environment and, for the output rules, the prerequisites (#628). -/
-theorem derive_decision {Γ : Registry} {S : Snapshot} {I : Intent} {d : Decision}
-    (h : derive Γ S I = .decision d) :
-    proofRules.contains I.operation = true ∧ (Γ.environment? S.environment).isSome = true ∧
-    (I.operation ∈ outputOperations → (S.fact? "output_content_digest").isSome = true ∧
-      S.classification = "classified") ∧ decideRule Γ S I = d := by
+theorem derive_decision {registry : Registry} {snapshot : Snapshot} {intent : Intent} {d : Decision}
+    (h : derive registry snapshot intent = .decision d) :
+    proofRules.contains intent.operation = true ∧
+      (registry.environment? snapshot.environment).isSome = true ∧
+    (intent.operation ∈ outputOperations → (snapshot.fact? "output_content_digest").isSome = true ∧
+      snapshot.classification = "classified") ∧ decideRule registry snapshot intent = d := by
   unfold derive at h
   split at h; · cases h
   next hr =>
@@ -178,7 +186,7 @@ theorem derive_decision {Γ : Registry} {S : Snapshot} {I : Intent} {d : Decisio
   simp only [Bool.not_eq_true', Bool.not_eq_false] at hr
   simp only [Option.isNone_iff_eq_none, ← ne_eq, Option.ne_none_iff_isSome] at henv
   refine ⟨hr, henv, fun ho => ?_, rfl⟩
-  have ho' : outputOperations.contains I.operation = true := List.contains_iff_mem.2 ho
+  have ho' : outputOperations.contains intent.operation = true := List.contains_iff_mem.2 ho
   simp only [ho', Bool.true_and, Option.isNone_iff_eq_none, ← ne_eq,
     Option.ne_none_iff_isSome] at hd
   simp only [ho', Bool.true_and, bne_iff_ne, ne_eq, Decidable.not_not] at hc
@@ -191,19 +199,20 @@ first), and its observers are `env`. -/
 
 section Branches
 
-variable {Γ : Registry} {S : Snapshot} {env : List String}
-  (wf : Γ.WellFormed) (hS : S.WellFormed) (henv : Γ.environment? S.environment = some env)
+variable {registry : Registry} {snapshot : Snapshot} {env : List String}
+  (wf : registry.WellFormed) (hS : snapshot.WellFormed)
+  (henv : registry.environment? snapshot.environment = some env)
 include wf hS henv
 
 omit wf hS in
-theorem actualRecipients_of_env : actualRecipients Γ S = sortStrings env := by
+theorem actualRecipients_of_env : actualRecipients registry snapshot = sortStrings env := by
   simp [actualRecipients, henv]
 
 omit hS in
 /-- The recipient premise is clean exactly when ρ_Γ(c) ⊆ R_Γ(L). -/
 theorem clean_recipient_iff {L : List String} :
-    Clean (recipientFindings Γ (actualRecipients Γ S) L) ↔
-      RecipientsIncluded Γ S {b | b ∈ L} := by
+    Clean (recipientFindings registry (actualRecipients registry snapshot) L) ↔
+      RecipientsIncluded registry snapshot {b | b ∈ L} := by
   rw [clean_recipient, recipientsIncluded_of_env henv, actualRecipients_of_env henv]
   constructor
   · intro h o ho
@@ -215,25 +224,27 @@ omit wf hS henv in
 /-- The condition premises are clean exactly when every binding of `L`
 satisfies its condition for `rule`. -/
 theorem clean_conditions_iff {rule : String} {L : List String} :
-    (∀ f ∈ L.map (conditionFindings Γ S rule), Clean f) ↔
-      ∀ b ∈ L, BindingCondition Γ S rule b := by
+    (∀ f ∈ L.map (conditionFindings registry snapshot rule), Clean f) ↔
+      ∀ b ∈ L, BindingCondition registry snapshot rule b := by
   simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
   exact forall₂_congr fun _ _ => clean_condition
 
 omit wf henv in
 theorem clean_basis_iff {n : String} (hn : n ∈ admitBaseFacts) :
-    Clean (basisFindings S n) ↔ S.fact? n = some (.bool true) :=
+    Clean (basisFindings snapshot n) ↔ snapshot.fact? n = some (.bool true) :=
   clean_basis.trans (factState_true hS hn)
 
 omit wf henv in
 theorem clean_env_iff :
-    Clean (envFindings S) ↔ S.fact? "environment_observers_complete" = some (.bool true) :=
+    Clean (envFindings snapshot) ↔
+      snapshot.fact? "environment_observers_complete" = some (.bool true) :=
   clean_env.trans (factState_true hS (by decide))
 
 /-- CONTRACT.md § 4.3: the `admit` premises are clean exactly when admit is
 derivable. -/
 theorem clean_admit_iff :
-    (∀ f ∈ premiseFindings Γ S "admit", Clean f) ↔ AdmitDerivable Γ S := by
+    (∀ f ∈ premiseFindings registry snapshot "admit", Clean f) ↔
+      AdmitDerivable registry snapshot := by
   simp only [premiseFindings, beq_self_eq_true, ite_true, List.forall_mem_append,
     List.forall_mem_cons, clean_conditions_iff]
   rw [clean_quarantine hS, clean_workspace, clean_basis_iff hS (by decide),
@@ -254,9 +265,10 @@ theorem clean_admit_iff :
 
 /-- CONTRACT.md § 4.5: with the prerequisites of #628 in place, the `emit`
 premises are clean exactly when emit is derivable. -/
-theorem clean_emit_iff (hdig : (S.fact? "output_content_digest").isSome = true)
-    (hcl : S.classification = "classified") :
-    (∀ f ∈ premiseFindings Γ S "emit", Clean f) ↔ EmitDerivable Γ S := by
+theorem clean_emit_iff (hdig : (snapshot.fact? "output_content_digest").isSome = true)
+    (hcl : snapshot.classification = "classified") :
+    (∀ f ∈ premiseFindings registry snapshot "emit", Clean f) ↔
+      EmitDerivable registry snapshot := by
   simp only [premiseFindings, (by decide : ("emit" == "admit") = false), beq_self_eq_true,
     Bool.false_eq_true, ite_false, ite_true, List.forall_mem_append, List.forall_mem_cons,
     clean_conditions_iff]
@@ -278,9 +290,10 @@ theorem clean_emit_iff (hdig : (S.fact? "output_content_digest").isSome = true)
 premises of `store` or `transfer` are clean exactly when the operation is
 derivable. -/
 theorem clean_handover_iff {a : String} (ha : a ∈ handoverOperations)
-    (hdig : (S.fact? "output_content_digest").isSome = true)
-    (hcl : S.classification = "classified") :
-    (∀ f ∈ premiseFindings Γ S a, Clean f) ↔ HandoverDerivable Γ S a := by
+    (hdig : (snapshot.fact? "output_content_digest").isSome = true)
+    (hcl : snapshot.classification = "classified") :
+    (∀ f ∈ premiseFindings registry snapshot a, Clean f) ↔
+      HandoverDerivable registry snapshot a := by
   have hna : (a == "admit") = false := by
     simp [handoverOperations] at ha; rcases ha with rfl | rfl <;> decide
   have hne : (a == "emit") = false := by
@@ -306,8 +319,9 @@ theorem clean_handover_iff {a : String} (ha : a ∈ handoverOperations)
 /-- The findings of a rule are clean exactly when it is derivable. -/
 theorem premises_clean_iff {rule : String} (hr : rule ∈ proofRules)
     (hout : rule ∈ outputOperations →
-      (S.fact? "output_content_digest").isSome = true ∧ S.classification = "classified") :
-    (∀ f ∈ premiseFindings Γ S rule, Clean f) ↔ Derivable Γ S rule := by
+      (snapshot.fact? "output_content_digest").isSome = true ∧
+        snapshot.classification = "classified") :
+    (∀ f ∈ premiseFindings registry snapshot rule, Clean f) ↔ Derivable registry snapshot rule := by
   rcases proofRules_cases hr with rfl | rfl | rfl | rfl
   · exact clean_admit_iff wf hS henv
   · exact clean_emit_iff wf hS henv (hout (by decide)).1 (hout (by decide)).2
@@ -318,14 +332,15 @@ end Branches
 
 /-! ## What `Derivable` carries besides the premises -/
 
-theorem Derivable.mem_proofRules {Γ : Registry} {S : Snapshot} {a : String}
-    (h : Derivable Γ S a) : a ∈ proofRules := by
+theorem Derivable.mem_proofRules {registry : Registry} {snapshot : Snapshot} {a : String}
+    (h : Derivable registry snapshot a) : a ∈ proofRules := by
   unfold Derivable at h
   split at h
   all_goals first | decide | exact h.elim
 
-theorem Derivable.environment {Γ : Registry} {S : Snapshot} {a : String}
-    (h : Derivable Γ S a) : ∃ env, Γ.environment? S.environment = some env := by
+theorem Derivable.environment {registry : Registry} {snapshot : Snapshot} {a : String}
+    (h : Derivable registry snapshot a) : ∃ env,
+      registry.environment? snapshot.environment = some env := by
   unfold Derivable at h
   split at h
   · obtain ⟨env, henv, -⟩ := h.recipientInclusion; exact ⟨env, henv⟩
@@ -334,9 +349,11 @@ theorem Derivable.environment {Γ : Registry} {S : Snapshot} {a : String}
   · obtain ⟨env, henv, -⟩ := h.recipientInclusion; exact ⟨env, henv⟩
   · exact h.elim
 
-theorem Derivable.output {Γ : Registry} {S : Snapshot} {a : String} (h : Derivable Γ S a)
+theorem Derivable.output {registry : Registry} {snapshot : Snapshot} {a : String}
+    (h : Derivable registry snapshot a)
     (ho : a ∈ outputOperations) :
-    (S.fact? "output_content_digest").isSome = true ∧ S.classification = "classified" := by
+    (snapshot.fact? "output_content_digest").isSome = true ∧
+      snapshot.classification = "classified" := by
   unfold Derivable at h
   split at h
   · exact absurd ho (by decide)
@@ -348,31 +365,35 @@ theorem Derivable.output {Γ : Registry} {S : Snapshot} {a : String} (h : Deriva
 /-! ## Soundness and completeness -/
 
 /-- `derive` permits only what the contract derives, with the tree of § 2.5. -/
-theorem derive_sound {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof}
-    (wf : Γ.WellFormed) (hS : S.WellFormed) (h : derive Γ S I = .decision (.permit P)) :
-    Derivable Γ S I.operation ∧ P = buildProof Γ S I := by
+theorem derive_sound {registry : Registry} {snapshot : Snapshot} {intent : Intent} {proof : Proof}
+    (wf : registry.WellFormed) (hS : snapshot.WellFormed)
+    (h : derive registry snapshot intent = .decision (.permit proof)) :
+    Derivable registry snapshot intent.operation ∧ proof = buildProof registry snapshot intent := by
   obtain ⟨hr, henv, hout, hd⟩ := derive_decision h
   obtain ⟨env, henv'⟩ := Option.isSome_iff_exists.1 henv
   obtain ⟨hclean, hP⟩ := decideRule_permit hd
   exact ⟨(premises_clean_iff wf hS henv' (List.contains_iff_mem.1 hr) hout).1 hclean, hP⟩
 
 /-- `derive` permits whatever the contract derives. -/
-theorem derive_complete {Γ : Registry} {S : Snapshot} {I : Intent}
-    (wf : Γ.WellFormed) (hS : S.WellFormed) (h : Derivable Γ S I.operation) :
-    derive Γ S I = .decision (.permit (buildProof Γ S I)) := by
+theorem derive_complete {registry : Registry} {snapshot : Snapshot} {intent : Intent}
+    (wf : registry.WellFormed) (hS : snapshot.WellFormed)
+    (h : Derivable registry snapshot intent.operation) :
+    derive registry snapshot intent = .decision
+      (.permit (buildProof registry snapshot intent)) := by
   have hr := h.mem_proofRules
   obtain ⟨env, henv⟩ := h.environment
   have hclean := (premises_clean_iff wf hS henv hr h.output).2 h
-  have hdig : (outputOperations.contains I.operation &&
-      (S.facts.lookup "output_content_digest").isNone) = false := by
-    by_cases ho : I.operation ∈ outputOperations
+  have hdig : (outputOperations.contains intent.operation &&
+      (snapshot.facts.lookup "output_content_digest").isNone) = false := by
+    by_cases ho : intent.operation ∈ outputOperations
     · have hs := (h.output ho).1
       simp only [Snapshot.fact?] at hs
       simp [hs]
     · simp [ho]
-  have hcls : (outputOperations.contains I.operation && S.classification != "classified") =
+  have hcls : (outputOperations.contains intent.operation &&
+      snapshot.classification != "classified") =
       false := by
-    by_cases ho : I.operation ∈ outputOperations
+    by_cases ho : intent.operation ∈ outputOperations
     · simp [(h.output ho).2]
     · simp [ho]
   unfold derive
@@ -382,45 +403,49 @@ theorem derive_complete {Γ : Registry} {S : Snapshot} {I : Intent}
 
 /-! ## More facts, the same verdict -/
 
-/-- `S'` knows at least the facts of `S` and agrees on everything else. -/
-structure Snapshot.Refines (S S' : Snapshot) : Prop where
-  facts : S.fact? ⊑ S'.fact?
-  bindings : S'.workspaceBindings = S.workspaceBindings
-  valid : S'.workspaceValid = S.workspaceValid
-  environment : S'.environment = S.environment
-  classification : S'.classification = S.classification
-  labels : S'.objectLabels = S.objectLabels
+/-- `snapshot'` knows at least the facts of `snapshot` and agrees on everything
+else. -/
+structure Snapshot.Refines (snapshot snapshot' : Snapshot) : Prop where
+  facts : snapshot.fact? ⊑ snapshot'.fact?
+  bindings : snapshot'.workspaceBindings = snapshot.workspaceBindings
+  valid : snapshot'.workspaceValid = snapshot.workspaceValid
+  environment : snapshot'.environment = snapshot.environment
+  classification : snapshot'.classification = snapshot.classification
+  labels : snapshot'.objectLabels = snapshot.objectLabels
 
 section Refines
 
-variable {Γ : Registry} {S S' : Snapshot} (hR : S.Refines S')
+variable {registry : Registry} {snapshot snapshot' : Snapshot} (hR : snapshot.Refines snapshot')
 include hR
 
-theorem Snapshot.Refines.checked (rule : String) : checkedLabel rule S' = checkedLabel rule S := by
+theorem Snapshot.Refines.checked (rule : String) : checkedLabel rule snapshot' = checkedLabel rule
+    snapshot := by
   simp only [checkedLabel, hR.labels, hR.bindings]
 
-theorem Snapshot.Refines.fact {n : String} {v : JVal} (h : S.fact? n = some v) :
-    S'.fact? n = some v :=
+theorem Snapshot.Refines.fact {n : String} {v : JVal} (h : snapshot.fact? n = some v) :
+    snapshot'.fact? n = some v :=
   hR.facts n v h
 
-theorem RecipientsIncluded.refines {L : Set String} (h : RecipientsIncluded Γ S L) :
-    RecipientsIncluded Γ S' L := by
+theorem RecipientsIncluded.refines {L : Set String} (h : RecipientsIncluded registry snapshot L) :
+    RecipientsIncluded registry snapshot' L := by
   obtain ⟨env, henv, hsub⟩ := h
   exact ⟨env, hR.environment ▸ henv, hsub⟩
 
-theorem BindingCondition.refines {a b : String} (h : BindingCondition Γ S a b) :
-    BindingCondition Γ S' a b := by
+theorem BindingCondition.refines {a b : String} (h : BindingCondition registry snapshot a b) :
+    BindingCondition registry snapshot' a b := by
   obtain ⟨j, e, hj, he, hev⟩ := h
   exact ⟨j, e, hj, he, eval_true_stable hR.facts hev⟩
 
-theorem derivable_refines {rule : String} (h : Derivable Γ S rule) : Derivable Γ S' rule := by
-  have hdig : (S.fact? "output_content_digest").isSome = true →
-      (S'.fact? "output_content_digest").isSome = true := fun hd => by
+theorem derivable_refines {rule : String}
+    (h : Derivable registry snapshot rule) : Derivable registry snapshot' rule := by
+  have hdig : (snapshot.fact? "output_content_digest").isSome = true →
+      (snapshot'.fact? "output_content_digest").isSome = true := fun hd => by
     obtain ⟨v, hv⟩ := Option.isSome_iff_exists.1 hd
     rw [hR.fact hv]; rfl
-  have hw : S'.wBindings = S.wBindings := by simp only [Snapshot.wBindings, hR.bindings]
-  have hx : S'.xLabel = S.xLabel := by simp only [Snapshot.xLabel, hR.labels]
-  have hy : S'.yLabel = S.yLabel := by simp only [Snapshot.yLabel, hR.labels]
+  have hw : snapshot'.wBindings = snapshot.wBindings := by simp only [Snapshot.wBindings,
+      hR.bindings]
+  have hx : snapshot'.xLabel = snapshot.xLabel := by simp only [Snapshot.xLabel, hR.labels]
+  have hy : snapshot'.yLabel = snapshot.yLabel := by simp only [Snapshot.yLabel, hR.labels]
   unfold Derivable at h ⊢
   split at h
   · exact { notQuarantine := hR.classification ▸ h.notQuarantine
@@ -451,21 +476,23 @@ theorem derivable_refines {rule : String} (h : Derivable Γ S rule) : Derivable 
 end Refines
 
 /-- A `permit` stays a `permit` when more facts are known. -/
-theorem derive_permit_stable {Γ : Registry} {S S' : Snapshot} {I : Intent} {P : Proof}
-    (wf : Γ.WellFormed) (hS : S.WellFormed) (hS' : S'.WellFormed) (hR : S.Refines S')
-    (h : derive Γ S I = .decision (.permit P)) :
-    derive Γ S' I = .decision (.permit (buildProof Γ S' I)) :=
+theorem derive_permit_stable {registry : Registry} {snapshot snapshot' : Snapshot} {intent : Intent}
+    {proof : Proof}
+    (wf : registry.WellFormed) (hS : snapshot.WellFormed) (hS' : snapshot'.WellFormed)
+    (hR : snapshot.Refines snapshot')
+    (h : derive registry snapshot intent = .decision (.permit proof)) :
+    derive registry snapshot' intent = .decision (.permit (buildProof registry snapshot' intent)) :=
   derive_complete wf hS' (derivable_refines hR (derive_sound wf hS h).1)
 
 /-- A blocking base fact stays blocking: a known `false` stays known. -/
-theorem blocks_basis {S S' : Snapshot} {n : String} (hR : S.Refines S')
-    (h : (basisFindings S n).blockers ≠ []) : (basisFindings S' n).blockers ≠ [] := by
-  have hf : factState S n = .false := by
+theorem blocks_basis {snapshot snapshot' : Snapshot} {n : String} (hR : snapshot.Refines snapshot')
+    (h : (basisFindings snapshot n).blockers ≠ []) : (basisFindings snapshot' n).blockers ≠ [] := by
+  have hf : factState snapshot n = .false := by
     unfold basisFindings at h
-    cases hs : factState S n <;> simp [hs, holds, lacking] at h ⊢
-  have hf' : factState S' n = .false := by
+    cases hs : factState snapshot n <;> simp [hs, holds, lacking] at h ⊢
+  have hf' : factState snapshot' n = .false := by
     unfold factState at hf ⊢
-    cases hv : S.fact? n with
+    cases hv : snapshot.fact? n with
     | none => simp [hv] at hf
     | some v => rw [hR.facts n v hv]; simpa [hv] using hf
   simp only [basisFindings, hf']
@@ -473,32 +500,35 @@ theorem blocks_basis {S S' : Snapshot} {n : String} (hR : S.Refines S')
 
 /-- A blocking condition stays blocking: a missing rule stays missing, a
 known `false` stays `false` (`eval_mono`). -/
-theorem blocks_condition {Γ : Registry} {S S' : Snapshot} {rule b : String} (hR : S.Refines S')
-    (h : (conditionFindings Γ S rule b).blockers ≠ []) :
-    (conditionFindings Γ S' rule b).blockers ≠ [] := by
+theorem blocks_condition {registry : Registry} {snapshot snapshot' : Snapshot} {rule b : String}
+    (hR : snapshot.Refines snapshot')
+    (h : (conditionFindings registry snapshot rule b).blockers ≠ []) :
+    (conditionFindings registry snapshot' rule b).blockers ≠ [] := by
   unfold conditionFindings at h ⊢
   split
   · simp [blocking]
   · next e he =>
     rw [he] at h
     dsimp only at h
-    have hfalse : eval S.fact? e = .false := by
-      cases hv : eval S.fact? e <;> simp [hv, holds, lacking] at h ⊢
-    have hfalse' : eval S'.fact? e = .false := by
+    have hfalse : eval snapshot.fact? e = .false := by
+      cases hv : eval snapshot.fact? e <;> simp [hv, holds, lacking] at h ⊢
+    have hfalse' : eval snapshot'.fact? e = .false := by
       rcases eval_mono hR.facts e with hu | heq
       · rw [hfalse] at hu; cases hu
       · rw [← heq, hfalse]
     rw [hfalse']
     simp [blocking]
 
-theorem actualRecipients_refines {Γ : Registry} {S S' : Snapshot} (hR : S.Refines S') :
-    actualRecipients Γ S' = actualRecipients Γ S := by
+theorem actualRecipients_refines {registry : Registry} {snapshot snapshot' : Snapshot}
+    (hR : snapshot.Refines snapshot') :
+    actualRecipients registry snapshot' = actualRecipients registry snapshot := by
   simp only [actualRecipients, hR.environment]
 
-/-- Every blocker of `S` has a counterpart in `S'`. -/
-theorem blockers_stable {Γ : Registry} {S S' : Snapshot} {rule : String} (hR : S.Refines S')
-    (h : blockersOf (premiseFindings Γ S rule) ≠ []) :
-    blockersOf (premiseFindings Γ S' rule) ≠ [] := by
+/-- Every blocker of `snapshot` has a counterpart in `snapshot'`. -/
+theorem blockers_stable {registry : Registry} {snapshot snapshot' : Snapshot} {rule : String}
+    (hR : snapshot.Refines snapshot')
+    (h : blockersOf (premiseFindings registry snapshot rule) ≠ []) :
+    blockersOf (premiseFindings registry snapshot' rule) ≠ [] := by
   have hex : ∀ fs : List Findings, blockersOf fs ≠ [] ↔ ∃ f ∈ fs, f.blockers ≠ [] := by
     intro fs
     simp only [blockersOf, ne_eq, List.flatten_eq_nil_iff, List.mem_map, forall_exists_index,
@@ -511,26 +541,30 @@ theorem blockers_stable {Γ : Registry} {S S' : Snapshot} {rule : String} (hR : 
       exact hb (h a ha)
   rw [hex] at h ⊢
   obtain ⟨f, hf, hb⟩ := h
-  have hq : quarantineFindings S' = quarantineFindings S := by
+  have hq : quarantineFindings snapshot' = quarantineFindings snapshot := by
     simp only [quarantineFindings, hR.classification]
-  have hw : workspaceFindings S' = workspaceFindings S := by
+  have hw : workspaceFindings snapshot' = workspaceFindings snapshot := by
     simp only [workspaceFindings, hR.valid]
-  have hli : labelInclusionFindings S' (checkedLabel rule S') =
-      labelInclusionFindings S (checkedLabel rule S) := by
+  have hli : labelInclusionFindings snapshot' (checkedLabel rule snapshot') =
+      labelInclusionFindings snapshot (checkedLabel rule snapshot) := by
     simp only [labelInclusionFindings, hR.labels, hR.checked]
-  have hlp : labelPreservationFindings S' (checkedLabel rule S') =
-      labelPreservationFindings S (checkedLabel rule S) := by
+  have hlp : labelPreservationFindings snapshot' (checkedLabel rule snapshot') =
+      labelPreservationFindings snapshot (checkedLabel rule snapshot) := by
     simp only [labelPreservationFindings, hR.bindings, hR.checked]
-  have hrec : recipientFindings Γ (actualRecipients Γ S') (checkedLabel rule S') =
-      recipientFindings Γ (actualRecipients Γ S) (checkedLabel rule S) := by
+  have hrec : recipientFindings registry (actualRecipients registry snapshot')
+      (checkedLabel rule snapshot') =
+      recipientFindings registry (actualRecipients registry snapshot)
+          (checkedLabel rule snapshot) := by
     rw [actualRecipients_refines hR, hR.checked]
-  have henv : (envFindings S).blockers = [] := by
+  have henv : (envFindings snapshot).blockers = [] := by
     unfold envFindings; split <;> rfl
   unfold premiseFindings at hf ⊢
   dsimp only at hf ⊢
   rw [hli, hlp, hrec]
-  have hc : ∀ b ∈ checkedLabel rule S, (conditionFindings Γ S rule b).blockers ≠ [] →
-      ∃ a, a ∈ checkedLabel rule S' ∧ (conditionFindings Γ S' rule a).blockers ≠ [] :=
+  have hc : ∀ b ∈ checkedLabel rule snapshot,
+      (conditionFindings registry snapshot rule b).blockers ≠ [] →
+      ∃ a, a ∈ checkedLabel rule snapshot' ∧
+          (conditionFindings registry snapshot' rule a).blockers ≠ [] :=
     fun b hbm hbb => ⟨b, by rw [hR.checked]; exact hbm, blocks_condition hR hbb⟩
   by_cases ha : (rule == "admit") = true
   · simp only [ha, ite_true, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
@@ -572,31 +606,33 @@ theorem blockers_stable {Γ : Registry} {S S' : Snapshot} {rule : String} (hR : 
 
 /-- A `deny` stays a `deny` when more facts are known: every known-false
 premise stays known false (§ 4.4, R.5.2). -/
-theorem derive_deny_stable {Γ : Registry} {S S' : Snapshot} {I : Intent} {bs : List Blocker}
-    (hR : S.Refines S') (h : derive Γ S I = .decision (.deny bs)) :
-    ∃ bs', derive Γ S' I = .decision (.deny bs') := by
+theorem derive_deny_stable {registry : Registry} {snapshot snapshot' : Snapshot} {intent : Intent}
+    {bs : List Blocker}
+    (hR : snapshot.Refines snapshot') (h : derive registry snapshot intent = .decision (.deny bs)) :
+    ∃ bs', derive registry snapshot' intent = .decision (.deny bs') := by
   obtain ⟨hr, henv, hout, hd⟩ := derive_decision h
-  have hb : blockersOf (premiseFindings Γ S I.operation) ≠ [] := by
+  have hb : blockersOf (premiseFindings registry snapshot intent.operation) ≠ [] := by
     intro hnil
     unfold decideRule at hd
     simp [hnil] at hd
     split at hd <;> cases hd
-  have hb' := blockers_stable (Γ := Γ) hR hb
-  refine ⟨blockersOf (premiseFindings Γ S' I.operation), ?_⟩
-  have hdig : (outputOperations.contains I.operation &&
-      (S'.facts.lookup "output_content_digest").isNone) = false := by
-    by_cases ho : I.operation ∈ outputOperations
+  have hb' := blockers_stable (registry := registry) hR hb
+  refine ⟨blockersOf (premiseFindings registry snapshot' intent.operation), ?_⟩
+  have hdig : (outputOperations.contains intent.operation &&
+      (snapshot'.facts.lookup "output_content_digest").isNone) = false := by
+    by_cases ho : intent.operation ∈ outputOperations
     · obtain ⟨v, hv⟩ := Option.isSome_iff_exists.1 (hout ho).1
       have hv' := hR.facts _ _ hv
       simp only [Snapshot.fact?] at hv'
       simp [hv']
     · simp [ho]
-  have hcls : (outputOperations.contains I.operation && S'.classification != "classified") =
+  have hcls : (outputOperations.contains intent.operation &&
+      snapshot'.classification != "classified") =
       false := by
-    by_cases ho : I.operation ∈ outputOperations
+    by_cases ho : intent.operation ∈ outputOperations
     · simp [hR.classification, (hout ho).2]
     · simp [ho]
-  have henv' : (Γ.environment? S'.environment).isNone = false := by
+  have henv' : (registry.environment? snapshot'.environment).isNone = false := by
     rw [hR.environment]; simpa using henv
   unfold derive decideRule
   simp only [hr, henv', hdig, hcls, Bool.not_true, Bool.false_eq_true, ite_false]
