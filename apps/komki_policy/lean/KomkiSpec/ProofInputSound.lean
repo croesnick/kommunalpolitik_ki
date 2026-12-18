@@ -92,7 +92,7 @@ theorem isStrList_some {o : Option JVal} (h : isStrList o = true) :
 /-- Main theorem: every proof `validate_proof/1` accepts decodes into the
 model, each premise with a kind of § 2.5. -/
 theorem proofError_decodes {j : JVal} (h : proofError j = none) :
-    ∃ P, decodeProof j = .ok P ∧ ∀ p ∈ P.premises, p.kind ∈ premiseKinds := by
+    ∃ proof, decodeProof j = .ok proof ∧ ∀ p ∈ proof.premises, p.kind ∈ premiseKinds := by
   unfold proofError at h
   split at h <;> try (simp at h; done)
   rename_i kvs
