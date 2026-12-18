@@ -20,7 +20,7 @@ Every decision reads `consumed` only through `lookup`; the output
 namespace KomkiSpec
 
 /-- Every nonce appears at most once in `consumed`. -/
-def Stand.Ledger (St : Stand) : Prop := (St.consumed.map (·.1)).Nodup
+def Stand.Ledger (stand : Stand) : Prop := (stand.consumed.map (·.1)).Nodup
 
 theorem lookup_none {l : List (String × String)} {n : String} (h : l.lookup n = none) :
     n ∉ l.map (·.1) := by
@@ -35,15 +35,15 @@ theorem lookup_none {l : List (String × String)} {n : String} (h : l.lookup n =
       simp only [List.map_cons, List.mem_cons, not_or]
       exact ⟨fun e => by simp [e] at hne, ih h⟩
 
-theorem advance_ledger {St St' : Stand} {P : Proposal} (hl : St.Ledger)
-    (h : advance St P = .ok St') : St'.Ledger := by
+theorem advance_ledger {stand stand' : Stand} {proposal : Proposal} (hl : stand.Ledger)
+    (h : advance stand proposal = .ok stand') : stand'.Ledger := by
   obtain ⟨_, _, hfresh, _, hc⟩ := advance_ok h
   unfold Stand.Ledger at hl ⊢
   rw [hc, List.map_cons, List.nodup_cons]
   exact ⟨lookup_none hfresh, hl⟩
 
-theorem advances_ledger {St St' : Stand} (h : Relation.ReflTransGen Advance St St')
-    (hl : St.Ledger) : St'.Ledger := by
+theorem advances_ledger {stand stand' : Stand} (h : Relation.ReflTransGen Advance stand stand')
+    (hl : stand.Ledger) : stand'.Ledger := by
   induction h with
   | refl => exact hl
   | tail _ ha ih =>
@@ -79,8 +79,9 @@ theorem mapM_keys {f : String × JVal → Decode (String × String)}
 
 /-- A stand the bridge decodes from a strictly parsed file (`Json.parse_strict`)
 satisfies the ledger invariant: its keys are strictly sorted. -/
-theorem decodeStand_ledger {j : JVal} {St : Stand} (hj : j.Strict) (h : decodeStand j = .ok St) :
-    St.Ledger := by
+theorem decodeStand_ledger {j : JVal} {stand : Stand} (hj : j.Strict)
+    (h : decodeStand j = .ok stand) :
+    stand.Ledger := by
   unfold decodeStand field at h
   cases hc : j.get? "consumed" with
   | none => simp [hc, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
@@ -110,10 +111,10 @@ theorem decodeStand_ledger {j : JVal} {St : Stand} (hj : j.Strict) (h : decodeSt
 
 /-- On a ledger, `lookup` is a map lookup: it finds a nonce's release exactly
 when the pair is consumed, independent of the order of the list. -/
-theorem ledger_lookup {St : Stand} (hl : St.Ledger) {n r : String} :
-    St.consumed.lookup n = some r ↔ (n, r) ∈ St.consumed := by
+theorem ledger_lookup {stand : Stand} (hl : stand.Ledger) {n r : String} :
+    stand.consumed.lookup n = some r ↔ (n, r) ∈ stand.consumed := by
   unfold Stand.Ledger at hl
-  generalize St.consumed = l at hl ⊢
+  generalize stand.consumed = l at hl ⊢
   induction l with
   | nil => simp
   | cons p l ih =>
@@ -145,9 +146,10 @@ file (`Json.parse_strict`) or any field of one (`get?_strict`), so this
 covers the CLI's stand file and the `stand` field of a case alike. The
 output of a stand (`Stand.toJson`) is not covered; that stays with the
 differential test. -/
-theorem advances_ledger_decoded {j : JVal} {St St' : Stand}
-    (hj : j.Strict) (hd : decodeStand j = .ok St) (ha : Relation.ReflTransGen Advance St St') :
-    St'.Ledger ∧ ∀ n r, St'.consumed.lookup n = some r ↔ (n, r) ∈ St'.consumed :=
+theorem advances_ledger_decoded {j : JVal} {stand stand' : Stand}
+    (hj : j.Strict) (hd : decodeStand j = .ok stand)
+    (ha : Relation.ReflTransGen Advance stand stand') :
+    stand'.Ledger ∧ ∀ n r, stand'.consumed.lookup n = some r ↔ (n, r) ∈ stand'.consumed :=
   have hl := advances_ledger ha (decodeStand_ledger hj hd)
   ⟨hl, fun _ _ => ledger_lookup hl⟩
 

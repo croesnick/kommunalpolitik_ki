@@ -45,16 +45,17 @@ def Expr.typed (ff : List (String × String)) : Expr → Bool
 def subsetOfList (xs ys : List String) : Bool := xs.all ys.contains
 
 /-- What `Registry.compile/1` guarantees and the model uses (§ 2.1). -/
-def Registry.compiledOk (Γ : Registry) : Bool :=
-  Γ.wellFormed &&
-  Γ.factFields.all (fun (_, ty) => scalarType ty || ty == "string_set") &&
-  Γ.environments.all (fun (_, obs) => !obs.isEmpty && subsetOfList obs Γ.observers) &&
-  Γ.bindings.all (fun (_, bd) => !bd.readers.isEmpty &&
+def Registry.compiledOk (registry : Registry) : Bool :=
+  registry.wellFormed &&
+  registry.factFields.all (fun (_, ty) => scalarType ty || ty == "string_set") &&
+  registry.environments.all (fun (_, obs) => !obs.isEmpty && subsetOfList obs registry.observers) &&
+  registry.bindings.all (fun (_, bd) => !bd.readers.isEmpty &&
     bd.operations.all fun (_, j) => match Expr.ofJVal j with
-      | some e => e.typed Γ.factFields
+      | some e => e.typed registry.factFields
       | none => false) &&
-  Γ.transformations.all (fun (_, input, output) => !input.isEmpty &&
-    subsetOfList input (Γ.bindings.map (·.1)) && subsetOfList output (Γ.bindings.map (·.1)))
+  registry.transformations.all (fun (_, input, output) => !input.isEmpty &&
+    subsetOfList input (registry.bindings.map (·.1)) &&
+        subsetOfList output (registry.bindings.map (·.1)))
 
 /-- A fact value of its declared type. -/
 def valueFits (ty : String) : JVal → Bool
@@ -65,27 +66,28 @@ def valueFits (ty : String) : JVal → Bool
   | _ => false
 
 /-- What `Context.validate_snapshot/2` guarantees against a compiled registry (§ 2.2). -/
-def Snapshot.validated (Γ : Registry) (S : Snapshot) : Bool :=
-  S.wellFormed && (Γ.environment? S.environment).isSome &&
-  subsetOfList S.workspaceBindings (Γ.bindings.map (·.1)) &&
-  subsetOfList S.objectLabels (Γ.bindings.map (·.1)) &&
-  S.facts.all fun (n, v) =>
+def Snapshot.validated (registry : Registry) (snapshot : Snapshot) : Bool :=
+  snapshot.wellFormed && (registry.environment? snapshot.environment).isSome &&
+  subsetOfList snapshot.workspaceBindings (registry.bindings.map (·.1)) &&
+  subsetOfList snapshot.objectLabels (registry.bindings.map (·.1)) &&
+  snapshot.facts.all fun (n, v) =>
     if admitBaseFacts.contains n then valueFits "boolean" v
-    else match Γ.factFields.lookup n with
+    else match registry.factFields.lookup n with
       | some ty => valueFits ty v
       | none => false
 
 /-- Every registry `Registry.compile/1` accepts meets the registry premises
 of the theorems. -/
-theorem Registry.compiledOk_sound {Γ : Registry} (h : Γ.compiledOk = true) :
-    Γ.WellFormed ∧ Γ.AuthoritiesKnown := by
+theorem Registry.compiledOk_sound {registry : Registry} (h : registry.compiledOk = true) :
+    registry.WellFormed ∧ registry.AuthoritiesKnown := by
   simp only [Registry.compiledOk, Bool.and_eq_true] at h
   exact ⟨Registry.wellFormed_sound h.1.1.1.1, Registry.wellFormed_authorities h.1.1.1.1⟩
 
 /-- Every snapshot `Context.validate_snapshot/2` accepts meets the snapshot
 premise of the theorems, and its environment is registered. -/
-theorem Snapshot.validated_sound {Γ : Registry} {S : Snapshot} (h : S.validated Γ = true) :
-    S.WellFormed ∧ (Γ.environment? S.environment).isSome := by
+theorem Snapshot.validated_sound {registry : Registry} {snapshot : Snapshot}
+    (h : snapshot.validated registry = true) :
+    snapshot.WellFormed ∧ (registry.environment? snapshot.environment).isSome := by
   simp only [Snapshot.validated, Bool.and_eq_true] at h
   exact ⟨Snapshot.wellFormed_sound h.1.1.1.1, h.1.1.1.2⟩
 
