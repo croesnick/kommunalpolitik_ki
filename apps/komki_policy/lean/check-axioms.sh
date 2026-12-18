@@ -23,11 +23,12 @@ for theorem in verify_sound verify_admitDerivable verify_emitDerivable verify_ha
   Json.parse_canonical Json.parse_canonical_iff Json.parse_noFuel Sha256.known_answers \
   ReleaseGap.aktion_bridges_recipient ReleaseGap638.offenlegung_drops_without_befugnis \
   ReleaseGap673.release_any_environment jsonCase_canonical Json.finiteDouble_iff \
-  Json.parse_floatsOk Json.parse_validUTF8 Json.parse_invalid_utf8 Json.surrogate_answers \
-  advances_ledger_decoded deriveCase_decides domainCase_rejected domainCase_accepted \
-  releaseCase_decides deriveCase_unsupported advanceCase_decides verifyCase_decides \
-  verifyCase_verdict verifyCase_outputError cliCase_verify cliCase_decide cliCase_decide_release \
-  cliCase_advance cliCase_registry_parseError cliCase_registry_rejected cliCase_stand_parseError \
+  Json.parse_floatsOk Json.parse_validUTF8 Json.parse_invalid_utf8 Json.parseP_fst \
+  Json.parseP_error Json.parseP_ok Json.surrogate_answers advances_ledger_decoded \
+  deriveCase_decides domainCase_rejected domainCase_accepted releaseCase_decides \
+  deriveCase_unsupported advanceCase_decides verifyCase_decides verifyCase_verdict \
+  verifyCase_outputError cliCase_verify cliCase_decide cliCase_decide_release cliCase_advance \
+  cliCase_registry_parseError cliCase_registry_rejected cliCase_stand_parseError \
   cliCase_validate cliCase_plan decodeRegistry_transformations_sorted \
   matchingTransformations_sorted verifyReasons_grounded aktion_permit offenlegung_permit \
   release_single_use advance_cas catalog_aktion_effective catalog_offenlegung_effective \
