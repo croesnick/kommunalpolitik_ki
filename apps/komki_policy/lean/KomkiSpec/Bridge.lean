@@ -1,6 +1,7 @@
 import Lean.Data.Json
 import KomkiSpec.Derive
 import KomkiSpec.Domain
+import KomkiSpec.Release
 
 /-!
 # Bridge: decoding the CLI's JSON into the model
@@ -66,7 +67,11 @@ def decodeRegistry (j : JVal) : Decode Registry := do
     pure (id, sortStrings (← asStrs (← field env "observers")))
   let bindings ← (← asObj (← field j "bindings")).mapM fun (id, b) => do
     let readers := sortStrings (← asStrs (← field b "readers"))
-    pure (id, { readers, operations := ← asObj (← field b "operations") : Binding })
+    let befugnisse ← match b.get? "relaxation_authorities" with
+      | some (.arr es) => es.mapM fun e => do
+          pure (← strAt e "authority", ← strAt e "restriction", ← strAt e "output")
+      | _ => pure []
+    pure (id, { readers, operations := ← asObj (← field b "operations"), befugnisse : Binding })
   pure {
     registryId := ← strAt j "registry_id"
     observers := sortStrings (← asStrs (← field j "observers"))
@@ -162,8 +167,17 @@ def Proof.toJson (proof : Proof) : Json :=
     ("checked_label", Lean.toJson proof.checkedLabel),
     ("premises", .arr (proof.premises.map fun p => (JVal.obj p.fields).toJson).toArray)]
 
+def Go.toJson : Go → Json
+  | .aktion h => Json.mkObj [("type", "aktionsfreigabe"), ("scope", "call"), ("call_hash", h)]
+  | .object r => Json.mkObj [("type", "aktionsfreigabe"), ("scope", "object"), ("object", r)]
+  | .offenlegung h art zl => Json.mkObj [("type", "offenlegungsfreigabe"), ("scope", "call"),
+      ("call_hash", h), ("ausgabeart", art), ("ziellabel", Lean.toJson zl)]
+
+def gosJson (gos : List (List Go)) : Json :=
+  .arr (gos.map fun g => Json.arr (g.map Go.toJson).toArray).toArray
+
 /-- The fields of `Derive.decide/3` this model decides: everything but the
-echoes of the input and the remedies. -/
+echoes of the input and the remedies apart from their GO offers. -/
 def decisionJson (snapshot : Snapshot) (rule : String) (d : Decision) : Json :=
   let checked := Lean.toJson (checkedLabel rule snapshot)
   let (name, blockers, evidence, proofJson, assigned) : String × Json × Json × Json × Json :=
@@ -180,15 +194,137 @@ def decisionJson (snapshot : Snapshot) (rule : String) (d : Decision) : Json :=
     [("decision", .str name), ("rule", .str rule), ("checked_label", checked),
      ("blockers", blockers), ("missing_evidence", evidence), ("proof", proofJson)] ++ output
 
-def Derived.toJson (snapshot : Snapshot) (rule : String) : Derived → Json
-  | .decision d => decisionJson snapshot rule d
+/-- The GO offers per finding of a `deny` or `indeterminate`. -/
+def decisionGos (registry : Registry) (snapshot : Snapshot)
+    (rule callHash : String) : Decision → Json
+  | .permit _ => .null
+  | .deny bs =>
+    gosJson (catalogGos registry (normalCatalogCtx registry snapshot rule callHash)
+      (bs.map (·.code)))
+  | .indeterminate es =>
+    gosJson (catalogGos registry (normalCatalogCtx registry snapshot rule callHash)
+      (es.map (·.code)))
+
+def withField (j : Json) (k : String) (v : Json) : Json :=
+  match j with
+  | .obj kvs => .obj (kvs.insert k v)
+  | other => other
+
+def Derived.toJson (registry : Registry) (snapshot : Snapshot)
+    (rule callHash : String) : Derived → Json
+  | .decision d => withField (decisionJson snapshot rule d) "gos"
+    (decisionGos registry snapshot rule callHash d)
   | .inputError code => Json.mkObj [("input_error", .str code)]
   | .unsupported => Json.mkObj [("unsupported", .bool true)]
 
-/-- One case `{"registry", "snapshot", "intent"}` → decision. -/
+def optStrAt (j : JVal) (k : String) : Decode (Option String) :=
+  match j.get? k with
+  | some (.str s) => pure (some s)
+  | _ => pure none
+
+/-- One case `{"registry", "snapshot", "intent", "call_hash"}` → decision. -/
 def deriveCase (j : JVal) : Decode Json := do
   let (registry, snapshot) ← decodeWorld j
   let intent ← decodeIntent (← field j "intent")
-  pure ((derive registry snapshot intent).toJson snapshot intent.operation)
+  let callHash := (← optStrAt j "call_hash").getD ""
+  pure ((derive registry snapshot intent).toJson registry snapshot intent.operation callHash)
+
+/-! ## Release branches and `advance` -/
+
+def asInt : JVal → Decode Int
+  | .int i => pure i
+  | _ => throw "expected an integer"
+
+def asNat (j : JVal) : Decode Nat := do
+  let i ← asInt j
+  if i < 0 then throw "expected a non-negative integer" else pure i.toNat
+
+def decodeRelease (j : JVal) : Decode Release := do
+  pure {
+    releaseId := ← strAt j "release_id", kind := ← strAt j "kind"
+    callHash := ← strAt j "call_hash", scope := ← strAt j "scope"
+    authority := ← strAt j "authority", validFrom := ← asInt (← field j "valid_from")
+    validUntil := ← asInt (← field j "valid_until"), nonce := ← strAt j "nonce"
+    ausgabeart := ← optStrAt j "ausgabeart"
+    ziellabel := ← match j.get? "ziellabel" with
+      | some v => asStrs v
+      | none => pure [] }
+
+def decodeStand (j : JVal) : Decode Stand := do
+  let consumed ← (← asObj (← field j "consumed")).mapM fun (n, r) => do pure (n, ← asStr r)
+  pure {
+    standId := ← strAt j "stand_id", version := ← asNat (← field j "version")
+    scope := ← strAt j "scope", asOf := ← asInt (← field j "as_of"), consumed }
+
+def decodeProposal (j : JVal) : Decode Proposal := do
+  pure {
+    releaseId := ← strAt j "release_id", nonce := ← strAt j "nonce"
+    standRef := ← strAt j "stand_ref"
+    standVersionAfter := ← asNat (← field j "stand_version_after")
+    callHash := ← strAt j "call_hash", ausgabeart := ← optStrAt j "ausgabeart"
+    ziellabel := ← match j.get? "ziellabel" with
+      | some v => asStrs v
+      | none => pure [] }
+
+def Proposal.toJson (proposal : Proposal) : Json :=
+  Json.mkObj <|
+    [("release_id", .str proposal.releaseId), ("nonce", .str proposal.nonce),
+     ("stand_ref", .str proposal.standRef),
+     ("stand_version_after", Lean.toJson proposal.standVersionAfter),
+     ("call_hash", .str proposal.callHash)] ++
+    match proposal.ausgabeart with
+    | some art => [("ausgabeart", .str art), ("ziellabel", Lean.toJson proposal.ziellabel)]
+    | none => []
+
+def Stand.toJson (stand : Stand) : Json :=
+  Json.mkObj [("stand_id", .str stand.standId), ("version", Lean.toJson stand.version),
+    ("scope", .str stand.scope), ("as_of", Lean.toJson stand.asOf),
+    ("consumed", Json.mkObj (stand.consumed.map fun (n, r) => (n, .str r)))]
+
+/-- `release_remedies_context/4`. -/
+def releaseCatalogCtx (registry : Registry) (snapshot : Snapshot) (rule : String)
+    (release : Release)
+    (callHash : String) : CatalogCtx :=
+  { rule := "release", releaseKind := some release.kind, callHash := some callHash,
+    objectRef := snapshot.objectRef, checked := checkedLabel rule snapshot, rho :=
+        actualRecipients registry snapshot,
+    observersProven := factState snapshot "environment_observers_complete" == .true,
+    ausgabeart := release.ausgabeart, ziellabel := release.ziellabel }
+
+def releaseDecisionJson (registry : Registry) (snapshot : Snapshot) (rule : String)
+    (release : Release)
+    (callHash : String) (d : ReleaseDecision) : Json :=
+  let checked := Lean.toJson (checkedLabel rule snapshot)
+  let (name, blockers, proposalJson, assigned, gos) : String × Json × Json × Json × Json :=
+    match d with
+    | .permit proposal => ("permit", .null, proposal.toJson, checked, .null)
+    | .deny bs => ("deny", .arr (bs.map Blocker.toJson).toArray, .null, .null,
+        gosJson (catalogGos registry (releaseCatalogCtx registry snapshot rule release callHash)
+            (bs.map (·.code))))
+  let digest := ((snapshot.facts.lookup "output_content_digest").map JVal.toJson).getD .null
+  Json.mkObj <|
+    [("decision", .str name), ("rule", .str rule), ("checked_label", checked),
+     ("blockers", blockers), ("release", proposalJson), ("content_digest", digest), ("gos", gos)] ++
+    if rule == "emit" then [("assigned_label", assigned)] else []
+
+/-- One case `{"registry", "snapshot", "intent", "release", "stand", "call_hash"}`. -/
+def releaseCase (j : JVal) : Decode Json := do
+  let (registry, snapshot) ← decodeWorld j
+  let intent ← decodeIntent (← field j "intent")
+  let release ← decodeRelease (← field j "release")
+  let stand ← decodeStand (← field j "stand")
+  let c ← strAt j "call_hash"
+  pure <| match deriveWithRelease registry snapshot intent release stand c with
+    | .decision d => releaseDecisionJson registry snapshot intent.operation release c d
+    | .inputError code => Json.mkObj [("input_error", .str code)]
+    | .unsupported => Json.mkObj [("unsupported", .bool true)]
+
+/-- One case `{"stand", "proposal"}`. -/
+def advanceCase (j : JVal) : Decode Json := do
+  let stand ← decodeStand (← field j "stand")
+  let proposal ← decodeProposal (← field j "proposal")
+  pure <| match advance stand proposal with
+    | .ok stand' => Json.mkObj [("ok", stand'.toJson)]
+    | .refused code => Json.mkObj [("refused", .str code)]
 
 end KomkiSpec

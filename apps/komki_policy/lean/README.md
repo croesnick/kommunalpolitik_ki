@@ -19,11 +19,11 @@ Für jede Art von Operation legt CONTRACT.md eine eigene Regel mit eigenen Präm
 - `store` legt eine Ausgabe in einen dauerhaften Speicher,
 - `transfer` übergibt eine Ausgabe an ein Ziel außerhalb des Raums, etwa als Anfrage an einen externen Dienst.
 
-Modell und Beweis decken alle vier Zweige ab. Von `derive` bilden wir den normalen Zweig nach, ohne die Zweige für Freigaben und ohne den Remedy-Katalog (#629).
+Modell und Beweis decken alle vier Zweige ab. Von `derive` bilden wir außerdem die beiden Freigabe-Zweige nach (#629). Legt die Person eine [Aktions- oder Offenlegungsfreigabe](../../../GLOSSARY.md#aktionsfreigabe-und-offenlegungsfreigabe) vor, entscheidet `derive` über `emit`, `store` oder `transfer` in einem eigenen Zweig und ohne Beweisbaum (CONTRACT.md § 4.6, § 4.9). Dazu kommen aus dem Remedy-Katalog die GO-Angebote, also welche Freigabe eine Ablehnung anbietet (§ 2.8), und `advance`, das den Verbrauch einer Freigabe im Offenlegungsstand festschreibt (§ 2.7).
 
 Der Gewinn gegenüber Tests: Ein Test mit Beispielbäumen findet nur Fälle, an die jemand gedacht hat. So nahm `verify` drei Arten manipulierter Bäume an, bis ein Audit sie fand (#477, #479, #480). Der Beweis gilt dagegen für jeden Baum, solange die Voraussetzungen des Modells erfüllt sind. Die Arbeit am Beweis deckte selbst eine weitere Lücke auf: `verify` nahm Bäume für `emit`, `store` und `transfer` auch dann an, wenn das Objekt in Quarantäne lag oder der Digest fehlte, also die Prüfsumme, über die komki eine Ausgabe identifiziert. `derive` entscheidet in diesem Fall gar nicht, sondern meldet einen Eingabefehler. Ohne dieselbe Prüfung in `verify` ließ sich der Satz nicht beweisen (#628).
 
-Bewiesen ist damit das Modell, nicht der Elixir-Code in `verify.ex` und `derive.ex`. Für ihn bringt das Modell eine Referenz mit bewiesenen Eigenschaften: Was das Modell von `verify` annimmt, ist ableitbar, und das Modell von `derive` erlaubt genau, was ableitbar ist. Gegen diese Referenz prüfen zwei Differenztests (differential testing) `verify.ex` und `derive.ex`. Sie legen Code und Modell dieselben Fälle vor und scheitern, sobald ein Ergebnis abweicht. Für `verify` sind das neben den Beispieldaten rund 73 000 Fälle aus Bäumen, die `derive` zu zufällig erzeugten Szenarien ableitet, für `derive` rund 56 000 Entscheidungen. Ein fester Seed hält diese Fälle von Lauf zu Lauf gleich. So fiel ein Fehler beim Vergleich von Zahlen auf: `verify.ex` nahm im Beweisbaum `3.0` an, wo die Registry `3` enthält (#626). Damit Modell und Code nicht auseinanderlaufen, halten Prüfsummen in `SYNC.sha256` den Stand der nachgebildeten Elixir-Module fest. Ändert sich eines, scheitert der reguläre `mix test`, bis jemand das Modell gegen die Änderung geprüft und die Prüfsummen erneuert hat. Wie die Teile zusammenspielen, steht unter [Wie Modell und Elixir-Code zusammenhängen](#wie-modell-und-elixir-code-zusammenhängen).
+Bewiesen ist damit das Modell, nicht der Elixir-Code in `verify.ex` und `derive.ex`. Für ihn bringt das Modell eine Referenz mit bewiesenen Eigenschaften: Was das Modell von `verify` annimmt, ist ableitbar, und das Modell von `derive` erlaubt genau, was ableitbar ist. Gegen diese Referenz prüfen Differenztests (differential testing) `verify.ex`, `derive.ex` und die nachgebildeten Teile von `remedies.ex` und `stand.ex`. Sie legen Code und Modell dieselben Fälle vor und scheitern, sobald ein Ergebnis abweicht. Für `verify` sind das neben den Beispieldaten rund 67 000 Fälle aus Bäumen, die `derive` zu zufällig erzeugten Szenarien ableitet, für `derive` rund 56 000 Entscheidungen im normalen Zweig und rund 36 000 in den Freigabe-Zweigen. Ein fester Seed hält diese Fälle von Lauf zu Lauf gleich, bis auf die Fälle der Freigabe-Zweige: Welche Felder einer erzeugten Freigabe falsch sind, hängt auch von der Reihenfolge ab, in der Elixir Atome anlegt (#682). Ihre Zahlen nennen wir deshalb gerundet. So fiel ein Fehler beim Vergleich von Zahlen auf: `verify.ex` nahm im Beweisbaum `3.0` an, wo die Registry `3` enthält (#626). Damit Modell und Code nicht auseinanderlaufen, halten Prüfsummen in `SYNC.sha256` den Stand der nachgebildeten Elixir-Module fest. Ändert sich eines, scheitert der reguläre `mix test`, bis jemand das Modell gegen die Änderung geprüft und die Prüfsummen erneuert hat. Wie die Teile zusammenspielen, steht unter [Wie Modell und Elixir-Code zusammenhängen](#wie-modell-und-elixir-code-zusammenhängen).
 
 ## Wie `derive` und `verify` zusammenarbeiten
 
@@ -91,7 +91,9 @@ Zwei Wege, einen Satz ohne Beweis durchzubringen, schließen wir aus. Das Schlü
 
 `KomkiSpec/Verify.lean` bildet `Verify.check/4` aus `lib/komki_policy/verify.ex` Schritt für Schritt nach, für Bäume aller vier Regelzweige. Dazu gehört die Prüfung aus #628, die vor Schritt 1 läuft: Fehlt in einem Snapshot für `emit`, `store` oder `transfer` der Digest oder liegt das Objekt in Quarantäne, meldet das Modell wie `verify.ex` einen Eingabefehler.
 
-`KomkiSpec/Derive.lean` bildet `Derive.decide/3` im normalen Zweig nach: die Prämissen jedes Zweigs in ihrer festen Reihenfolge, je Prämisse einen Blocker, wenn sie bekannt falsch ist, oder einen fehlenden Beleg, wenn ein Fakt fehlt, die Entscheidung nach CONTRACT.md § 4.4 und bei `permit` den Beweisbaum aus § 2.5. Vor den Prämissen prüft es wie `derive.ex`, ob die Operation unterstützt ist, ob die Umgebung bekannt ist und, für die Ausgaben, die Voraussetzung aus #628. Die Zweige für Freigaben (§ 4.6, § 4.9) und den Remedy-Katalog (§ 2.8) bildet es nicht nach.
+`KomkiSpec/Derive.lean` bildet `Derive.decide/3` im normalen Zweig nach: die Prämissen jedes Zweigs in ihrer festen Reihenfolge, je Prämisse einen Blocker, wenn sie bekannt falsch ist, oder einen fehlenden Beleg, wenn ein Fakt fehlt, die Entscheidung nach CONTRACT.md § 4.4 und bei `permit` den Beweisbaum aus § 2.5. Vor den Prämissen prüft es wie `derive.ex`, ob die Operation unterstützt ist, ob die Umgebung bekannt ist und, für die Ausgaben, die Voraussetzung aus #628.
+
+`KomkiSpec/Release.lean` bildet die Freigabe-Zweige aus `Derive.decide_with_release/5` nach (CONTRACT.md § 4.6, § 4.9): die Prüfungen in fester Reihenfolge, je verletzter Prüfung einen Blocker und bei `permit` den geplanten Verbrauch der Freigabe. Dazu kommen `Stand.advance/2` (§ 2.7) und aus `Remedies.catalog/3` die GO-Angebote je Befund (§ 2.8). Die übrigen Fortsetzungen des Katalogs (`fakt_nachreichen`, `registrierte_transformation`, `neuer_raum`) bildet es nicht nach. Den Call-Hash, eine SHA-256-Prüfsumme über den Aufruf (§ 2.6), rechnet das Modell nicht aus, es nimmt ihn als Eingabe.
 
 Die Dateien und was sie enthalten:
 
@@ -107,7 +109,10 @@ Die Dateien und was sie enthalten:
 | `KomkiSpec/Domain.lean` | der Wertebereich nach der Eingabeprüfung (`Snapshot.WellFormed`) und dieselben Bedingungen als Prüfung, die `komki-spec` an jedem Fall ausführt |
 | `KomkiSpec/DeriveSound.lean` | der Beweis, dass `derive` genau dann erlaubt, wenn die Operation ableitbar ist, und dass mehr Fakten kein `permit` und kein `deny` ändern |
 | `KomkiSpec/DeriveVerify.lean` | der Beweis, dass `verify` jeden Baum von `derive` annimmt |
-| `KomkiSpec/Examples.lean` | je Regelzweig ein Baum, den `verify` annimmt, manipulierte Bäume, die es verwirft, darunter die aus dem Audit, dieselben Szenarien für `derive` und ein Beispiel, warum `verify_sound` `Registry.WellFormed` braucht |
+| `KomkiSpec/Release.lean` | die Freigabe-Zweige von `derive`, `advance` und die GO-Angebote des Remedy-Katalogs |
+| `KomkiSpec/ReleaseSound.lean` | der Beweis, was eine Freigabe nicht überbrückt und dass sie nur einmal wirkt |
+| `KomkiSpec/CatalogSound.lean` | der Beweis, dass jedes GO-Angebot des Katalogs zu einer Freigabe führt, die der Freigabe-Zweig erlaubt |
+| `KomkiSpec/Examples.lean` | je Regelzweig ein Baum, den `verify` annimmt, manipulierte Bäume, die es verwirft, darunter die aus dem Audit, dieselben Szenarien für `derive`, Freigaben, die der Freigabe-Zweig erlaubt oder ablehnt, und ein Beispiel, warum `verify_sound` `Registry.WellFormed` braucht |
 | `KomkiSpec/Bridge.lean` | liest die JSON-Eingaben ins Modell ein und schreibt die Entscheidung von `derive` als JSON (unbewiesen) |
 | `Main.lean` | das Programm `komki-spec`, das die Differenztests aufrufen |
 | `Axioms.lean`, `check-axioms.sh` | Axiom-Prüfung der Hauptsätze |
@@ -131,7 +136,7 @@ Der Kalkül (`KomkiSpec/Calculus.lean`) und die Kommentare verwenden die Schreib
 
 ## Was bewiesen ist
 
-Die ersten vier Sätze betreffen `verify`, gemeint ist hier das Modell in `KomkiSpec/Verify.lean`. Der erste ist das Ziel dieses Verzeichnisses. Der zweite zeigt, dass stimmt, was ein angenommener Baum über sich selbst sagt. Der dritte verbindet den ersten mit den Regeln des RFC. Der vierte belegt, welches Label ein angenommener `emit`-Baum der Ausgabe gibt. Die nächsten drei betreffen `derive` (`KomkiSpec/Derive.lean`) und wie es mit `verify` zusammenpasst. Die übrigen betreffen weder `verify` noch `derive` selbst, sondern die Regeln aus RFC 0003, wie das Modell sie umsetzt: wie Bedingungen ausgewertet werden und wie Bindungen den Empfängerkreis begrenzen.
+Die ersten vier Sätze betreffen `verify`, gemeint ist hier das Modell in `KomkiSpec/Verify.lean`. Der erste ist das Ziel dieses Verzeichnisses. Der zweite zeigt, dass stimmt, was ein angenommener Baum über sich selbst sagt. Der dritte verbindet den ersten mit den Regeln des RFC. Der vierte belegt, welches Label ein angenommener `emit`-Baum der Ausgabe gibt. Die nächsten drei betreffen `derive` (`KomkiSpec/Derive.lean`) und wie es mit `verify` zusammenpasst, die drei danach die Freigabe-Zweige, `advance` und den Remedy-Katalog (`KomkiSpec/Release.lean`). Die übrigen betreffen weder `verify` noch `derive` selbst, sondern die Regeln aus RFC 0003, wie das Modell sie umsetzt: wie Bedingungen ausgewertet werden und wie Bindungen den Empfängerkreis begrenzen.
 
 ### Was `verify` annimmt, ist ableitbar (`verify_sound`)
 
@@ -173,6 +178,24 @@ Erlaubt `derive` eine Operation, nimmt `verify` den beigelegten Baum gegen diese
 
 Kennt ein Snapshot S' jeden Fakt von S mit demselben Wert und vielleicht weitere, und stimmt er sonst mit S überein, dann bleibt ein `permit` auf S ein `permit` auf S' und ein `deny` ein `deny`. Nur ein `indeterminate` kann sich durch nachgereichte Fakten auflösen. Ein fehlender Fakt wirkt also nie wie ein stiller Standardwert (R.5.2, B.4). Der Baum und die Blocker dürfen sich dabei ändern. Für `permit` müssen beide Snapshots die Voraussetzungen von `Context` erfüllen, für `deny` braucht es keine.
 
+### Eine Freigabe überbrückt nur, was sie überbrücken darf (`aktion_permit`, `offenlegung_permit`)
+
+Eine Aktionsfreigabe ersetzt die Erlaubnis für genau einen Aufruf. Sie überbrückt etwa ein fehlendes Recht zur Operation oder eine Bedingung, die nicht erfüllt ist. Einiges darf sie aber nicht überbrücken (CONTRACT.md § 4.6 Schritt 2). Erlaubt der Zweig mit Aktionsfreigabe, dann ist der Vertrag des Raums gültig, und bei `store` und `transfer` trägt die Ausgabe alle Bindungen des Raums (B_W ⊆ λ(y)). Bei `store` ist außerdem belegt, wer den Speicher beobachtet (#432), und diese Beobachter liegen im Empfängerkreis von λ(y) (#417). Dazu stimmen Call-Hash, Zeitfenster, Nonce, Geltungsbereich und Autorität der Freigabe (Schritt 3). Im Modell fasst `AktionDerivable` diese Prämissen zusammen.
+
+Eine Offenlegungsfreigabe erlaubt zusätzlich eine [Lockerung](../../../GLOSSARY.md#lockerung-und-lockerungsbefugnis): Die gespeicherte Ausgabe steht danach unter einem Ziellabel statt unter λ(y) und darf an Beobachter gehen, die λ(y) nicht zulässt. Erlaubt der Zweig mit Offenlegungsfreigabe, dann ist die Operation `store`, und die Prämissen aus § 4.9 gelten (`OffenlegungDerivable`). Ausgabeart und Ziellabel folgen aus der Zielumgebung, und jede Bindung des Ziellabels ist registriert. Für jede Bindung von λ(y), deren Empfängerkreis die Beobachter des Speichers nicht abdeckt, hält die Autorität der Freigabe die Befugnis zur Lockerung. Die Beobachter des Speichers liegen im Empfängerkreis des Ziellabels.
+
+Anders als bei `verify_sound_rfc` verbinden wir diese Prämissen nicht mit einer Regel des RFC. Eine Aktionsfreigabe überbrückt Basis und Bedingungen der Bindungen, bei `emit` und `transfer` auch den Empfängertest (CONTRACT.md § 4.6). Für sie hat RFC 0003 keine Regel mit Formel (R.6.1), und `Step` hat einen Fall je Regel. Eine Lockerung (R.5.7) ist kein regulärer Schritt, weil A.3 nur ohne sie gilt. `Step` kennt sie deshalb nicht. Ob R.5.7 die Befugnis für jede entfernte Bindung verlangt, ist offen (#638, siehe [Was nicht bewiesen ist](#was-nicht-bewiesen-ist)).
+
+### Eine Freigabe wirkt nur einmal (`release_single_use`, `advance_cas`)
+
+Erlaubt ein Freigabe-Zweig, plant er den Verbrauch der Freigabe: Ihre Nonce soll in den Offenlegungsstand eingehen. Der Ausführer schreibt den Verbrauch mit `advance` fest, bevor die Wirkung eintritt (CONTRACT.md § 2.7, B.8). Danach erlaubt dieselbe Freigabe nie wieder, weder am nächsten Stand noch an einem, den weitere Übergänge mit `advance` erreichen (`release_single_use`). Bewerben sich zwei Vorschläge um denselben Stand, schreibt `advance` höchstens einen fest. Der zweite findet die Version schon erhöht (`advance_cas`).
+
+### Jedes GO-Angebot wirkt (`catalog_aktion_effective`, `catalog_offenlegung_effective`)
+
+Lehnt der normale Zweig ab, bietet der Remedy-Katalog je Befund Fortsetzungen an, darunter ein GO, also eine Freigabe für genau diesen Aufruf (CONTRACT.md § 2.8). Ein solches Angebot darf nicht leer sein. Stellt die Person die angebotene Freigabe aus, mit frischer Nonce, für den Geltungsbereich des Stands und gültig zu seinem Zeitpunkt, erlaubt der Freigabe-Zweig. Für eine Aktionsfreigabe genügt jede Autorität aus 𝒪. Für eine Offenlegungsfreigabe muss die Autorität die Befugnis für jede Bindung halten, die die Lockerung braucht. Ein Gegenbeispiel war #631: Der Katalog bot eine Offenlegungsfreigabe an, die nicht wirken konnte.
+
+Der Satz zur Offenlegungsfreigabe braucht eine weitere Eigenschaft geprüfter Registries (`Registry.AuthoritiesKnown`): Jede Autorität, die eine Befugnis zur Lockerung hält, steht in 𝒪. `Registry.compile/1` setzt das durch, und `komki-spec` prüft es an jedem Fall (`Registry.wellFormed_authorities`).
+
 ### Neue Fakten ändern kein bekanntes Ergebnis (`eval_mono`)
 
 Der Auswerter für Bedingungen kennt drei Ergebnisse: wahr, falsch und unbekannt. Unbekannt heißt, dass ein benötigter Fakt im Snapshot fehlt. Kommen Fakten hinzu, kann aus „unbekannt“ noch wahr oder falsch werden. Ein bekanntes Ergebnis bleibt, wie es ist (R.5.2, CONTRACT.md § 3). Für ein `permit` heißt das: Eine Bedingung, die schon mit unvollständigen Fakten wahr ist, bleibt wahr, welche Fakten auch hinzukommen. Mit der Informationsordnung ⊑ geschrieben: Sind f und g die Fakten zweier Snapshots und gilt f ⊑ g, dann gilt `eval f e` ⊑ `eval g e` für jede Bedingung e. `eval` ist der Auswerter.
@@ -187,7 +210,7 @@ Daraus folgt `permitted_antitone`: Ist eine Verarbeitung unter einem Label erlau
 
 Gehört ein Beobachter nicht zum Empfängerkreis von λ(x), erlauben die Regeln keine Verarbeitung, die er mitbekommt, weder von x noch von Daten, die aus x hervorgehen. Ein Beispiel: Steht x unter einer Bindung, die nur Alice als Empfängerin nennt, ist keine Verarbeitung erlaubt, die Bob mitbekommt, auch nicht die einer Zusammenfassung von x. Das gilt, solange keine [Lockerung](../../../GLOSSARY.md#lockerung-und-lockerungsbefugnis) Bindungen entfernt (Kern von A.3). Eine Lockerung ist der einzige vorgesehene Weg dazu: Sie erzeugt aus einer Ausgabe eine neue mit weniger Bindungen und braucht eine Offenlegungsfreigabe, die Ausgabeart und Ziellabel der Lockerung nennt.
 
-Die Verarbeitungsschritte modellieren wir dabei nur über ihre Wirkung auf Labels. Wird x in einen Raum W aufgenommen und erzeugt W eine Ausgabe y, trägt y mindestens die Bindungen des Raums (λ(x) ⊆ B_W ⊆ λ(y)). Speichern und Übergabe entfernen keine Bindung. Eine Lockerung kommt im Modell bewusst nicht vor. Auf Labels betrachtet ist ein Schritt damit genau eine Inklusion: Das Label danach enthält das Label davor (`step_iff_subset`). Der eigentliche Gehalt von A.3 steckt deshalb in der Modellierung. `Step` bildet Aufnahme, Erzeugen sowie Speichern und Übergabe je durch einen eigenen Fall ab, und keiner davon entfernt eine Bindung. Jeder Fall verlangt die ganze Regel aus R.5.4, R.5.5 oder R.5.6. Eine Übergabe führt dabei von B_W zu λ(y), denn sie trägt mindestens die Bindungen des Raums. `no_forbidden_recipient` zeigt also, dass die Regeln des RFC keinen verbotenen Empfänger zulassen, nicht aber, dass komkis Operationen diese Regeln einhalten. Für das Modell von `verify` deckt `verify_step` einen Teil davon ab: Jede Operation, die `verify` annimmt, ist ein solcher Schritt. Ob `verify.ex` ebenso urteilt, prüft der Differenztest.
+Die Verarbeitungsschritte modellieren wir dabei nur über ihre Wirkung auf Labels. Wird x in einen Raum W aufgenommen und erzeugt W eine Ausgabe y, trägt y mindestens die Bindungen des Raums (λ(x) ⊆ B_W ⊆ λ(y)). Speichern und Übergabe entfernen keine Bindung. Eine Lockerung kommt in `Step` bewusst nicht vor. Die Offenlegungsfreigabe bilden wir nur als Zweig von `derive` nach, die Aktionsfreigabe ebenso. Ein Weg mit einem Schritt, den erst eine Freigabe erlaubt, fällt deshalb nicht unter `preservation` und `no_forbidden_recipient`. Auf Labels betrachtet ist ein Schritt damit genau eine Inklusion: Das Label danach enthält das Label davor (`step_iff_subset`). Der eigentliche Gehalt von A.3 steckt deshalb in der Modellierung. `Step` bildet Aufnahme, Erzeugen sowie Speichern und Übergabe je durch einen eigenen Fall ab, und keiner davon entfernt eine Bindung. Jeder Fall verlangt die ganze Regel aus R.5.4, R.5.5 oder R.5.6. Eine Übergabe führt dabei von B_W zu λ(y), denn sie trägt mindestens die Bindungen des Raums. `no_forbidden_recipient` zeigt also, dass die Regeln des RFC keinen verbotenen Empfänger zulassen, nicht aber, dass komkis Operationen diese Regeln einhalten. Für das Modell von `verify` deckt `verify_step` einen Teil davon ab: Jede Operation, die `verify` annimmt, ist ein solcher Schritt. Ob `verify.ex` ebenso urteilt, prüft der Differenztest.
 
 `handover_within_admitted` wendet das auf zwei Bäume an, die `verify` annimmt: einen für die Aufnahme von x in W und einen für eine Speicherung oder Übergabe aus demselben Raum. Zusammen ergeben sie einen Weg von λ(x) über B_W nach λ(y). Jeder Beobachter am Ziel liegt deshalb im Empfängerkreis von λ(x). Eine Verbindung zwischen x und y verlangt der Satz nicht: Jedes Objekt, das W aufgenommen hat, begrenzt jede Übergabe aus W. Vorausgesetzt ist, dass beide Snapshots dieselben Raumbindungen B_W nennen. B_W ist fest (RFC 4.1). Das durchzusetzen ist Sache des Vermittlers, nicht von `komki_policy`.
 
@@ -199,7 +222,11 @@ V_o sind die Labels, deren Daten der Beobachter o sehen darf. Mit jedem Label en
 
 Was das Modell nicht abdeckt:
 
-- **Ohne Freigaben.** Die Zweige für Freigaben (CONTRACT.md § 4.6, § 4.9), den Remedy-Katalog (§ 2.8) und `advance` (§ 2.7) bilden wir nicht nach. Sie folgen in #629.
+- **Freigaben ohne Regel des RFC.** Für die Freigabe-Zweige zeigen wir die Prämissen aus CONTRACT.md § 4.6 und § 4.9, aber keine Regel aus RFC 0003 (siehe [`aktion_permit`, `offenlegung_permit`](#eine-freigabe-überbrückt-nur-was-sie-überbrücken-darf-aktion_permit-offenlegung_permit)).
+- **Lockerung nach dem Vertrag.** `BerechtigtZurLockerung` folgt CONTRACT.md § 4.9 Schritt 6: Eine Befugnis braucht nur eine Bindung, deren Empfängerkreis die Beobachter des Speichers nicht abdeckt. R.5.7 verlangt sie für jede entfernte Bindung (∀ b ∈ L∖L′). Die Abweichung liegt im Vertrag, nicht im Code. Entscheiden soll das #638.
+- **Vom Remedy-Katalog nur die GO-Angebote.** Welche Fortsetzung ein Befund ohne GO bekommt (`fakt_nachreichen`, `registrierte_transformation`, `neuer_raum`), bilden wir nicht nach.
+- **Katalogsätze nur für den normalen Zweig.** `catalog_aktion_effective` und `catalog_offenlegung_effective` gelten für die Angebote einer Ablehnung im normalen Zweig. Dass ein Angebot nach einer Ablehnung im Freigabe-Zweig wirkt, prüft nur ein Test in Elixir (siehe [Differenztest](#differenztest)).
+- **Call-Hash als Eingabe.** SHA-256 über den Aufruf (§ 2.6) rechnet das Modell nicht. Es nimmt den Hash des entschiedenen Aufrufs als Parameter, die Sätze gelten für jeden Wert, und der Differenztest reicht den Hash durch, den Elixir berechnet. Die Schemaprüfung von Freigabe und Stand bilden wir nicht nach.
 - **Ohne Zielarbeitsraum.** Übergibt ein Raum eine Ausgabe an einen anderen Arbeitsraum, verlangt R.5.6 zusätzlich dessen Aufnahmeregel. CONTRACT.md § 4.8 klammert das aus (#270), das Modell auch.
 - **Nur einzelne Entscheidungen.** Dass der Vermittler einer Ausgabe das Label gibt, das der `emit`-Baum nennt, und dass ein späteres `store` oder `transfer` genau dieses Label im Snapshot sieht, beweisen wir nicht. Beim Speichern und Übergeben prüft `label_preservation` aber erneut, dass λ(y) alle Bindungen des Raums enthält.
 - **Die Umkehrung nur für den Baum von `derive`.** `verify_complete` sagt, dass `verify` den Baum annimmt, den `derive` baut. Über andere korrekte Bäume sagt der Satz nichts.
@@ -218,7 +245,7 @@ flowchart LR
   Vertrag["RFC 0003 und CONTRACT.md<br/>(Prosa)"]
   Modell["Lean-Modell<br/>KomkiSpec/"]
   Saetze["bewiesene Sätze<br/>verify_sound, derive_sound …"]
-  Elixir["verify.ex, derive.ex"]
+  Elixir["verify.ex, derive.ex,<br/>remedies.ex, stand.ex"]
   Vertrag ---|"① Review"| Modell
   Modell -->|"② Lean-Kernel"| Saetze
   Modell ---|"③ Differenztests"| Elixir
@@ -227,7 +254,7 @@ flowchart LR
 
 1. Ob das Modell RFC 0003 und CONTRACT.md richtig wiedergibt, lässt sich nicht beweisen. Das prüft das Review.
 2. Die Beweise prüft der Lean-Kernel. Was die CI dazu verlangt, steht unter [CI](#ci).
-3. Den Vergleich mit `verify.ex` und `derive.ex` leisten die [Differenztests](#differenztest).
+3. Den Vergleich mit `verify.ex`, `derive.ex`, `remedies.ex` und `stand.ex` leisten die [Differenztests](#differenztest).
 4. Änderungen am Elixir-Code meldet `SYNC.sha256` (siehe [Wenn sich der Elixir-Code ändert](#wenn-sich-der-elixir-code-ändert)).
 
 ### Differenztest
@@ -254,11 +281,15 @@ Ohne die Abwandlungen gäbe es zu wenige `permit`-Bäume. Jeden Baum prüfen wir
 
 Dazu kommt je Snapshot ein Baum, der jede Behauptung aus dem Snapshot abschreibt, auch einen falschen Fakt als `false`, wie in #480. Prüfen wir einen Baum aus den Abwandlungen gegen den ersten Snapshot und die ursprüngliche Registry, stützt er sich auf Angaben aus dem abgewandelten Snapshot oder auf Regeln, die es dort nicht gibt. Er gleicht dann den manipulierten Bäumen aus dem Audit.
 
-Verglichen werden nur Fälle, in denen Elixir ein Urteil fällt oder die Prüfung aus #628 einen Eingabefehler meldet. Lehnt Elixir die Eingabe aus einem anderen Grund als fehlerhaft ab, lassen wir den Fall weg, weil das Modell geprüfte Eingaben voraussetzt. Mit dem festen Seed werden aus den erzeugten Szenarien rund 72 900 Fälle verglichen, rund 1 200 weitere lehnt Elixir ab. Unter den verglichenen sind rund 9 900 `valid`, 53 400 `invalid` und 9 600 Eingabefehler. Der Test verlangt mindestens 150 `valid` je Operation und 200 Eingabefehler, damit jede Regel oft genug verglichen wird. Für Beispieldaten und Audit-Bäume gelten eigene Mindestzahlen (6 `valid`, 500 `invalid`, 6 Eingabefehler).
+Verglichen werden nur Fälle, in denen Elixir ein Urteil fällt oder die Prüfung aus #628 einen Eingabefehler meldet. Lehnt Elixir die Eingabe aus einem anderen Grund als fehlerhaft ab, lassen wir den Fall weg, weil das Modell geprüfte Eingaben voraussetzt. Mit dem festen Seed werden aus den erzeugten Szenarien rund 66 900 Fälle verglichen, rund 1 100 weitere lehnt Elixir ab. Unter den verglichenen sind rund 8 200 `valid`, 50 100 `invalid` und 8 700 Eingabefehler. Der Test verlangt mindestens 150 `valid` je Operation und 200 Eingabefehler, damit jede Regel oft genug verglichen wird. Für Beispieldaten und Audit-Bäume gelten eigene Mindestzahlen (6 `valid`, 500 `invalid`, 6 Eingabefehler).
 
-Dass der Test Fehler findet, haben wir an älteren Ständen nachgewiesen. Gegen `verify.ex` vor den Audit-Fixes (Commit `ed7c4574^`) findet er unter den Beispieldaten und Audit-Bäumen alle drei Arten manipulierter Bäume wieder. Unter den erzeugten Bäumen findet er mit dem festen Seed manipulierte Bäume wie in #479 und #480, aber keinen wie in #477. Gegen `verify.ex` vor #628 (Commit `01e01e73`) meldet er 6 Abweichungen unter den Beispieldaten und 9 617 unter den erzeugten Fällen. Abweichend sind genau die Ausgabebäume mit Objekt in Quarantäne oder ohne Digest: `verify.ex` fällte dort ein Urteil, statt einen Eingabefehler zu melden. Außerdem deckte er vor #626 einen Fehler auf, den bis dahin niemand bemerkt hatte: `verify.ex` hatte im Baum `3.0` angenommen, wo die Registry `3` enthält. Seitdem verwirft `verify.ex` einen solchen Baum mit `expression_mismatch`, weil CONTRACT.md § 5 verlangt, dass der Ausdruck im Baum exakt dem aus der Registry entspricht.
+Dass der Test Fehler findet, haben wir an älteren Ständen nachgewiesen. Gegen `verify.ex` vor den Audit-Fixes (Commit `ed7c4574^`) findet er unter den Beispieldaten und Audit-Bäumen alle drei Arten manipulierter Bäume wieder. Unter den erzeugten Bäumen findet er mit dem festen Seed manipulierte Bäume wie in #479 und #480, aber keinen wie in #477. Gegen `verify.ex` vor #628 (Commit `01e01e73`) meldete er mit den Szenarien von #630 6 Abweichungen unter den Beispieldaten und 9 617 unter den erzeugten Fällen. Abweichend sind genau die Ausgabebäume mit Objekt in Quarantäne oder ohne Digest: `verify.ex` fällte dort ein Urteil, statt einen Eingabefehler zu melden. Außerdem deckte er vor #626 einen Fehler auf, den bis dahin niemand bemerkt hatte: `verify.ex` hatte im Baum `3.0` angenommen, wo die Registry `3` enthält. Seitdem verwirft `verify.ex` einen solchen Baum mit `expression_mismatch`, weil CONTRACT.md § 5 verlangt, dass der Ausdruck im Baum exakt dem aus der Registry entspricht.
 
-Der Differenztest von `derive` vergleicht die Entscheidungen von `derive.ex` und Modell über dieselben Szenarien und die Beispieldaten. Je Szenario entscheiden beide sechsmal: über den ersten, den zweiten und den abgewandelten Snapshot, je mit der ursprünglichen Registry und mit der, in der jede Bindung eine Regel für jede Operation hat. Dazu kommt die Operation `start`, für die `derive` keinen Zweig hat. Verglichen werden Urteil, Prüflabel, Blocker samt `condition` und `recipients_outside`, fehlende Belege, der ganze Beweisbaum, `assigned_label`, `content_digest`, `unsupported` sowie die Eingabefehler aus #628 und `unknown_environment`. Nicht verglichen werden die Echos der Eingabe und die Remedies. Mit dem festen Seed sind das 56 000 Entscheidungen. Der Test verlangt je Operation mindestens 150 `permit`, `deny` und `indeterminate`. Unter den Beispieldaten muss jedes der fünf Ergebnisse mindestens einmal vorkommen.
+Der Differenztest von `derive` vergleicht die Entscheidungen von `derive.ex` und Modell über dieselben Szenarien und die Beispieldaten. Je Szenario entscheiden beide sechsmal: über den ersten, den zweiten und den abgewandelten Snapshot, je mit der ursprünglichen Registry und mit der, in der jede Bindung eine Regel für jede Operation hat. Dazu kommt die Operation `start`, für die `derive` keinen Zweig hat. Verglichen werden Urteil, Prüflabel, Blocker samt `condition` und `recipients_outside`, fehlende Belege, der ganze Beweisbaum, `assigned_label`, `content_digest`, `unsupported` sowie die Eingabefehler aus #628 und `unknown_environment`. Von den Remedies vergleicht er die GO-Angebote je Befund. Nicht verglichen werden die Echos der Eingabe und die übrigen Fortsetzungen des Katalogs. Mit dem festen Seed sind das 56 000 Entscheidungen. Der Test verlangt je Operation mindestens 150 `permit`, `deny` und `indeterminate`. Unter den Beispieldaten muss jedes der fünf Ergebnisse mindestens einmal vorkommen.
+
+Für die Freigabe-Zweige vergleicht ein weiterer Differenztest dasselbe samt geplantem Verbrauch der Freigabe. Die Fälle sind die Beispieldaten mit Freigabe und je erzeugter Welt drei Freigaben, gültig oder mit einem oder zwei falschen Feldern: falscher Call-Hash, fremder Geltungsbereich, Zeitfenster davor oder danach, verbrauchte Nonce, unbekannte Autorität, bei Offenlegungsfreigaben passende oder falsche Ausgabeart und Ziellabel. Mit dem festen Seed sind das rund 36 000 Entscheidungen, davon rund 3 200 `permit`. Der Test verlangt je Ausgabe mindestens 100 `permit` und 100 `deny` und mindestens 20 erlaubte Offenlegungsfreigaben. Für `advance` vergleicht ein eigener Test den nächsten Stand oder den Grund der Ablehnung, auch für die Wiederholung nach einem Commit, mit dem festen Seed rund 10 000 Fälle.
+
+Ein letzter Test prüft in Elixir, was `catalog_aktion_effective` und `catalog_offenlegung_effective` für das Modell beweisen: Aus jedem GO-Angebot für den exakten Aufruf entsteht eine Freigabe mit frischer Nonce, und der Freigabe-Zweig muss sie erlauben. Er nimmt dabei auch die Angebote nach einer Ablehnung im Freigabe-Zweig. Mit dem festen Seed sind das rund 17 400 Angebote einer Aktionsfreigabe und rund 95 einer Offenlegungsfreigabe.
 
 ## Ausführen
 
@@ -282,7 +313,7 @@ Lokal laufen dieselben Prüfungen wie in der CI. Einmalig elan installieren, die
    KOMKI_SPEC_BIN=<pfad> mix test --only lean_spec                      # anderes komki-spec
    ```
 
-   Die Mindestzahlen gelten unabhängig von `KOMKI_SPEC_RUNS`. Mit 500 Szenarien etwa entstehen nur 129 gültige `admit`-Bäume, und der Differenztest von `verify` scheitert.
+   Die Mindestzahlen gelten unabhängig von `KOMKI_SPEC_RUNS`. Mit 500 Szenarien etwa entstehen nur 112 gültige `admit`-Bäume, und der Differenztest von `verify` scheitert.
 
 3. Meldet ein Differenztest Abweichungen, die Fälle einzeln prüfen. Der Test schreibt sie als JSONL-Datei ins Temp-Verzeichnis. Die Fehlermeldung nennt den Pfad und für die ersten fünf Fälle beide Urteile. Die Datei im Verzeichnis `apps/komki_policy/lean` an `komki-spec` übergeben:
 
@@ -290,7 +321,7 @@ Lokal laufen dieselben Prüfungen wie in der CI. Einmalig elan installieren, die
    .lake/build/bin/komki-spec verify-batch <datei>
    ```
 
-   Das Programm gibt je Fall eine Zeile aus: `<id> valid`, `<id> invalid` oder, bei der Prüfung aus #628, `<id> input_error`. Bei einer Eingabe, die das Modell nicht einlesen kann oder die außerhalb des Wertebereichs liegt, lautet sie `<id> error <grund>`. Abweichungen von `derive` spielt `komki-spec derive-batch <datei>` nach. Es gibt je Fall die Entscheidung des Modells als JSON aus, in der Form von `Derive.decide/3` ohne Remedies. Eine Zeile, die kein JSON ist, erscheint als `? error <grund>`. `<id>` ist die Fallnummer aus der Fehlermeldung. Die Datei enthält alle abweichenden Fälle, aber nur ihre Eingaben. Das Urteil von `verify.ex` zu einem Fall liefert das Escript `komki-policy verify` (siehe [README von komki_policy](../README.md)). Es erwartet die Felder `registry`, `snapshot`, `intent` und `proof` der Zeile als einzelne Dateien. Für Fall 7 geht das im Verzeichnis `apps/komki_policy` etwa so. Die Zeile lesen wir mit Elixir, damit Gleitkommazahlen wie `3.0` erhalten bleiben (#626):
+   Das Programm gibt je Fall eine Zeile aus: `<id> valid`, `<id> invalid` oder, bei der Prüfung aus #628, `<id> input_error`. Bei einer Eingabe, die das Modell nicht einlesen kann oder die außerhalb des Wertebereichs liegt, lautet sie `<id> error <grund>`. Abweichungen von `derive` spielt `komki-spec derive-batch <datei>` nach, die der Freigabe-Zweige `release-batch` und die von `advance` `advance-batch`. Sie geben je Fall das Ergebnis des Modells als JSON aus, `derive-batch` in der Form von `Derive.decide/3` und von den Remedies nur die GO-Angebote (Feld `gos`). Eine Zeile, die kein JSON ist, erscheint als `? error <grund>`. `<id>` ist die Fallnummer aus der Fehlermeldung. Die Datei enthält alle abweichenden Fälle, aber nur ihre Eingaben. Das Urteil von `verify.ex` zu einem Fall liefert das Escript `komki-policy verify` (siehe [README von komki_policy](../README.md)). Es erwartet die Felder `registry`, `snapshot`, `intent` und `proof` der Zeile als einzelne Dateien. Für Fall 7 geht das im Verzeichnis `apps/komki_policy` etwa so. Die Zeile lesen wir mit Elixir, damit Gleitkommazahlen wie `3.0` erhalten bleiben (#626):
 
    ```bash
    mix escript.build                     # erzeugt ./komki-policy
@@ -319,17 +350,19 @@ Die Prüfsummen in `SYNC.sha256` prüft der reguläre `mix test` im Workflow `CI
 
 ## Wenn sich der Elixir-Code ändert
 
-Das Modell bildet sechs Elixir-Module nach. `SYNC.sha256` hält ihre Prüfsummen von dem Stand fest, gegen den wir das Modell zuletzt geprüft haben. Ändert sich eines der Module, scheitert `lean_sync_test.exs` im regulären `mix test`. Die Prüfsummen zeigen nur, dass sich etwas geändert hat, nicht, ob das Modell danach noch stimmt.
+Das Modell bildet acht Elixir-Module nach. `SYNC.sha256` hält ihre Prüfsummen von dem Stand fest, gegen den wir das Modell zuletzt geprüft haben. Ändert sich eines der Module, scheitert `lean_sync_test.exs` im regulären `mix test`. Die Prüfsummen zeigen nur, dass sich etwas geändert hat, nicht, ob das Modell danach noch stimmt.
 
 Die Module und ihre Gegenstücke im Modell:
 
 | Elixir-Modul | Gegenstück im Lean-Modell |
 |---|---|
-| `derive.ex` | `KomkiSpec/Derive.lean` |
+| `derive.ex` | `KomkiSpec/Derive.lean` (normaler Zweig), `KomkiSpec/Release.lean` (Freigabe-Zweige) |
+| `remedies.ex` | `catalogGos` in `KomkiSpec/Release.lean` (nur die GO-Angebote) |
+| `stand.ex` | `advance` in `KomkiSpec/Release.lean` |
 | `verify.ex` | `KomkiSpec/Verify.lean` |
 | `evaluator.ex` | `KomkiSpec/Evaluator.lean` |
-| `calculus.ex` | `allowedRecipients` in `KomkiSpec/Verify.lean` |
-| `registry.ex` | Sortierung in `KomkiSpec/Bridge.lean`, `Registry.WellFormed` in `KomkiSpec/Model.lean`, `Expr.ofJVal` in `KomkiSpec/Evaluator.lean` |
+| `calculus.ex` | `allowedRecipients` in `KomkiSpec/Verify.lean`, `lockerungsbeduerftig` und `lockerungsbefugte` in `KomkiSpec/Release.lean` |
+| `registry.ex` | Sortierung in `KomkiSpec/Bridge.lean`, `Registry.WellFormed` in `KomkiSpec/Model.lean`, `Registry.AuthoritiesKnown` in `KomkiSpec/Release.lean`, `Expr.ofJVal` in `KomkiSpec/Evaluator.lean` |
 | `context.ex` | `KomkiSpec/Model.lean` und `KomkiSpec/Domain.lean` (Wertebereich nach der Eingabeprüfung), `outputInputOk` in `KomkiSpec/Verify.lean` (#628) |
 
 Wer eines dieser Module ändert:
@@ -340,12 +373,12 @@ Wer eines dieser Module ändert:
 4. ebenda die Prüfsummen erneuern:
 
    ```bash
-   shasum -a 256 lib/komki_policy/{calculus,context,derive,evaluator,registry,verify}.ex > lean/SYNC.sha256
+   shasum -a 256 lib/komki_policy/{calculus,context,derive,evaluator,registry,remedies,stand,verify}.ex > lean/SYNC.sha256
    ```
 
 Ohne lokales Lean laufen die Schritte 2 und 3 im Workflow `Lean` des PR (siehe [docs/prerequisites.md](../../../docs/prerequisites.md#lean-4-und-elan)). Scheitert dort ein Beweis, nennt das Log Datei und Zeile. Wer ihn nicht selbst anpassen kann, erneuert die Prüfsummen nicht, damit `lean_sync_test.exs` rot bleibt, und hält im Ticket fest, welcher Beweis nach welcher Änderung scheitert.
 
-Die festen Tabellen aus `derive.ex` (Prämissen je Regel, Regelzweige, Ausgabe- und Übergaberegeln) gleicht außerdem ein Test in `lean_spec_test.exs` direkt mit `komki-spec constants` ab. Derselbe Test prüft, dass `Derive.checked_label/3` das Prüflabel liefert, das das Modell annimmt: B_W für `admit` und `emit`, λ(y) für `store` und `transfer`.
+Die festen Tabellen aus `derive.ex` (Prämissen je Regel, Regelzweige, Ausgabe- und Übergaberegeln) gleicht außerdem ein Test in `lean_spec_test.exs` direkt mit `komki-spec constants` ab. Derselbe Test prüft, dass `Derive.checked_label/3` das Prüflabel liefert, das das Modell annimmt: B_W für `admit` und `emit`, λ(y) für `store` und `transfer`. Die Tabellen der Freigabe-Zweige (`zielAusgabeart`, `ausgabeartZiellabel`, die Listen der Befund-Codes) gleicht er nicht ab. Ihr Verhalten prüfen die Differenztests.
 
 Ein Modul fehlt in der Liste. `validations.ex` enthält die Hilfsfunktionen, mit denen `registry.ex`, `context.ex` und `verify.ex` ihre Eingaben prüfen. Es hat in diesem Stand keine Prüfsumme, und Änderungen dort meldet der reguläre `mix test` nicht. Soll es dazukommen, gehört es nach einem Abgleich mit dem Modell in die Tabelle oben und in den `shasum`-Befehl, hier und in der Fehlermeldung von `lean_sync_test.exs`.
 

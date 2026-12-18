@@ -16,7 +16,10 @@ for theorem in verify_sound verify_admitDerivable verify_emitDerivable verify_ha
   handoverDerivable_iff_mayHandover derivable_iff_mayPerform \
   derive_sound derive_complete derive_verifies verify_complete derive_permit_stable \
   derive_deny_stable \
-  Registry.wellFormed_sound Snapshot.wellFormed_sound eval_mono recipients_antitone \
+  Registry.wellFormed_sound Snapshot.wellFormed_sound Registry.wellFormed_authorities \
+  aktion_permit offenlegung_permit release_single_use advance_cas \
+  catalog_aktion_effective catalog_offenlegung_effective \
+  eval_mono recipients_antitone \
   permitted_antitone no_forbidden_recipient step_iff_subset verify_step handover_within_admitted \
   isLowerSet_visible MayAdmit.visible MayEmit.visible visible_eq_powerset; do
   if ! printf '%s\n' "$out" | grep -q "^'KomkiSpec\.$theorem' "; then

@@ -1,13 +1,14 @@
-import KomkiSpec.Verify
+import KomkiSpec.Release
 
 /-!
 # The validated domain, checked at runtime
 
 The theorems assume what `Registry.compile/1` and `Context` enforce
-(`Registry.WellFormed`, `Snapshot.WellFormed`). The bridge checks both on
-every case of the differential test, so an input Elixir lets through outside
-that domain turns the test red instead of slipping past the theorems. The
-executable `komki-spec` imports this file, so it stays free of Mathlib.
+(`Registry.WellFormed`, `Registry.AuthoritiesKnown`, `Snapshot.WellFormed`).
+The bridge checks them on every case of the differential test, so an input
+Elixir lets through outside that domain turns the test red instead of
+slipping past the theorems. The executable `komki-spec` imports this file,
+so it stays free of Mathlib.
 -/
 
 namespace KomkiSpec
@@ -23,9 +24,11 @@ structure Snapshot.WellFormed (snapshot : Snapshot) : Prop where
   labelsSorted : sortStrings snapshot.objectLabels = snapshot.objectLabels
   labelsUnique : sortDedup snapshot.objectLabels = snapshot.objectLabels
 
-/-- `Registry.WellFormed`, as a check. -/
+/-- `Registry.WellFormed` and `Registry.AuthoritiesKnown`, as a check. -/
 def Registry.wellFormed (registry : Registry) : Bool :=
-  registry.bindings.all fun (_, bd) => bd.readers.all registry.observers.contains
+  registry.bindings.all fun (_, bd) =>
+    bd.readers.all registry.observers.contains && bd.befugnisse.all fun x =>
+        registry.observers.contains x.1
 
 /-- `Snapshot.WellFormed`, as a check. -/
 def Snapshot.wellFormed (snapshot : Snapshot) : Bool :=
@@ -61,8 +64,18 @@ theorem Registry.wellFormed_sound {registry : Registry}
   · next bd hbd =>
     have hmem : (b, bd) ∈ registry.bindings := mem_of_lookup hbd
     have := List.all_eq_true.1 h _ hmem
-    exact List.contains_iff_mem.1 (List.all_eq_true.1 this o ho)
+    simp only [Bool.and_eq_true] at this
+    exact List.contains_iff_mem.1 (List.all_eq_true.1 this.1 o ho)
   · cases ho
+
+/-- The check also establishes `Registry.AuthoritiesKnown`. -/
+theorem Registry.wellFormed_authorities {registry : Registry} (h : registry.wellFormed = true) :
+    registry.AuthoritiesKnown := by
+  intro b bd hbd x hx
+  unfold Registry.binding? at hbd
+  have := List.all_eq_true.1 h _ (mem_of_lookup hbd)
+  simp only [Bool.and_eq_true] at this
+  exact List.contains_iff_mem.1 (List.all_eq_true.1 this.2 x hx)
 
 theorem Snapshot.wellFormed_sound {snapshot : Snapshot}
     (h : snapshot.wellFormed = true) : snapshot.WellFormed := by

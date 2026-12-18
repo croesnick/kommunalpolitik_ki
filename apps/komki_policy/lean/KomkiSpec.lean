@@ -8,4 +8,7 @@ import KomkiSpec.Derive
 import KomkiSpec.Domain
 import KomkiSpec.DeriveSound
 import KomkiSpec.DeriveVerify
+import KomkiSpec.Release
+import KomkiSpec.ReleaseSound
+import KomkiSpec.CatalogSound
 import KomkiSpec.Examples

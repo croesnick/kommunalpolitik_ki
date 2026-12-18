@@ -1,4 +1,5 @@
 import KomkiSpec.Derive
+import KomkiSpec.Release
 import KomkiSpec.Soundness
 
 /-!
@@ -10,8 +11,10 @@ accepts for each operation.
 Against the same world it replays the forged trees of the audit (#477, #479,
 #480), built as in `lean_spec_test.exs`, and manipulated trees for `emit`,
 `store` and `transfer`. On the same worlds `derive` permits, and `verify`
-accepts its trees. `#guard` evaluates while `lake build` runs, and a
-failing guard fails the build. The last theorem shows that `verify_sound`
+accepts its trees. The release branches permit what the normal branch
+denies, refuse manipulated releases, and refuse a release once `advance` has
+committed it. `#guard` evaluates while `lake build` runs, and a failing
+guard fails the build. The last theorem shows that `verify_sound`
 needs `Registry.WellFormed`.
 -/
 
@@ -214,6 +217,102 @@ def derivedTree (registry : Registry) (snapshot : Snapshot) (intent : Intent) : 
 #guard match derive registry₁ snapshot₂ intent₁ with
   | .decision (.deny _) => true
   | _ => false
+
+/-! ## Release branches and `advance` -/
+
+/-- Whether a release branch permits. -/
+def releasePermits : ReleaseDerived → Bool
+  | .decision (.permit _) => true
+  | _ => false
+
+/-- A stand at time 5 that has consumed nothing yet. -/
+def stand₁ : Stand := { standId := "st", version := 0, scope := "sc", asOf := 5, consumed := [] }
+
+/-- An Aktionsfreigabe by Alice for the call with hash `h`, valid from 0 to 10. -/
+def releaseₐ : Release :=
+  { releaseId := "rel", kind := "aktionsfreigabe", callHash := "h", scope := "sc",
+    authority := "alice", validFrom := 0, validUntil := 10, nonce := "n" }
+
+/-- `snapshotₑ`, with the right to the operation `false`. -/
+def snapshotₑ₂ : Snapshot :=
+    { snapshotₑ with facts := snapshot₂.facts ++ [("output_content_digest", .str "d")] }
+
+-- The normal branch denies `emit` without the right to the operation, and its
+-- catalog offers an Aktionsfreigabe for the call; that release permits.
+#guard match derive registry₁ snapshotₑ₂ intentₑ with
+  | .decision (.deny bs) =>
+    (catalogGos registry₁ (normalCatalogCtx registry₁ snapshotₑ₂ "emit" "h")
+        (bs.map (·.code))).flatten.contains
+      (.aktion "h")
+  | _ => false
+#guard releasePermits (deriveWithRelease registry₁ snapshotₑ₂ intentₑ releaseₐ stand₁ "h")
+
+-- § 4.6 step 3: a release for another call, an expired one.
+#guard !releasePermits (deriveWithRelease registry₁ snapshotₑ₂ intentₑ releaseₐ stand₁ "other")
+#guard !releasePermits
+    (deriveWithRelease registry₁ snapshotₑ₂ intentₑ releaseₐ { stand₁ with asOf := 11 } "h")
+
+-- § 4.6 step 2: a GO restores no dropped binding, and for a store it replaces
+-- neither the recipient test (#417) nor a proven observer list (#432).
+#guard !releasePermits
+    (deriveWithRelease registry₁ { snapshotₕ with objectLabels := [] } intentₛ releaseₐ stand₁ "h")
+#guard !releasePermits
+    (deriveWithRelease registry₁ { snapshotₕ with environment := "shared" } intentₛ
+        releaseₐ stand₁ "h")
+#guard !releasePermits (deriveWithRelease registry₁
+    { snapshotₕ with facts := snapshotₕ.facts.filter (·.1 != "environment_observers_complete") }
+        intentₛ releaseₐ stand₁ "h")
+
+-- B.8: once `advance` has committed the consumption, the same release denies.
+#guard match deriveWithRelease registry₁ snapshotₑ₂ intentₑ releaseₐ stand₁ "h" with
+  | .decision (.permit proposal) =>
+    match advance stand₁ proposal with
+    | .ok stand' =>
+        !releasePermits (deriveWithRelease registry₁ snapshotₑ₂ intentₑ releaseₐ stand' "h")
+    | .refused _ => false
+  | _ => false
+
+/-- A store into `ratsprojekte-bestand@1`, which Alice and Bob observe. Only
+Alice reads `b`, and she holds the Befugnis to relax `b` for the Ausgabeart
+`ratsprojekte-essenz`; both read the Ziellabel `ratsprojekte@1`. -/
+def registryₒ : Registry where
+  registryId := "r"
+  observers := ["alice", "bob"]
+  environments := [("ratsprojekte-bestand@1", ["alice", "bob"])]
+  bindings := [
+    ("b",
+      { readers := ["alice"]
+        operations := [("store", .bool true)]
+        befugnisse := [("alice", "readers", "ratsprojekte-essenz")] }),
+    ("ratsprojekte@1", { readers := ["alice", "bob"], operations := [] })]
+
+def snapshotₒ : Snapshot := { snapshotₕ with environment := "ratsprojekte-bestand@1" }
+
+/-- An Offenlegungsfreigabe by Alice from λ(y) = {b} to the Ziellabel. -/
+def releaseₒ : Release :=
+  { releaseₐ with
+    kind := "offenlegungsfreigabe"
+    ausgabeart := some "ratsprojekte-essenz"
+    ziellabel := ["ratsprojekte@1"] }
+
+-- The normal branch denies the store, since Bob may not receive data under
+-- `b`; its catalog offers the Offenlegungsfreigabe (#631), which permits.
+#guard match derive registryₒ snapshotₒ intentₛ with
+  | .decision (.deny bs) =>
+    (catalogGos registryₒ (normalCatalogCtx registryₒ snapshotₒ "store" "h")
+        (bs.map (·.code))).flatten.contains
+      (.offenlegung "h" "ratsprojekte-essenz" ["ratsprojekte@1"])
+  | _ => false
+#guard releasePermits (deriveWithRelease registryₒ snapshotₒ intentₛ releaseₒ stand₁ "h")
+
+-- § 4.9 step 6: Bob holds no Befugnis for `b`.
+#guard !releasePermits
+    (deriveWithRelease registryₒ snapshotₒ intentₛ { releaseₒ with authority := "bob" } stand₁ "h")
+-- § 4.9: the Ziellabel is fixed by the Ausgabeart.
+#guard !releasePermits
+    (deriveWithRelease registryₒ snapshotₒ intentₛ { releaseₒ with ziellabel := ["b"] } stand₁ "h")
+-- § 4.9: only a store.
+#guard !releasePermits (deriveWithRelease registryₒ snapshotₒ intentₜ releaseₒ stand₁ "h")
 
 /-- Not well-formed: Bob observes the room's environment, and the room's only
 binding names Bob, but 𝒪 = {alice} leaves Bob out. -/
