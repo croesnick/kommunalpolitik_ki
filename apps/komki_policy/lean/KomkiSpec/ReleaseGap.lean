@@ -1,8 +1,9 @@
 import KomkiSpec.ReleaseSound
 import KomkiSpec.Input
+import KomkiSpec.CallHash
 
 /-!
-# Open release questions as theorems (#354, #638)
+# Open release questions as theorems (#354, #638, #673)
 
 `enginePath_handover` (A.3 along a path) covers the normal branch with a
 proof tree only. An Aktionsfreigabe decides without one, and for `emit` and
@@ -23,6 +24,13 @@ the store, while R.5.7 asks the Befugnis for every removed binding. With
 the binding its operation rules go too (§ 4.9 step 8). The fixture
 `case_offenlegung_permit` is such a case already: `web-oeffentlich-fall@1`
 goes without a Befugnis.
+
+`ReleaseGap673.release_any_environment` records #673: the call hash binds
+digest, object, operation and workspace, not the environment
+(`callHashOf_environment`), and the release branch reads it only as
+`release.callHash == c` (`permits_callHash`). A release a person gave for the emit
+into one environment permits the same emit into another, though R.6.2 asks
+a release to fix its target.
 -/
 
 namespace KomkiSpec.ReleaseGap
@@ -127,3 +135,107 @@ theorem offenlegung_drops_without_befugnis :
   decide +kernel
 
 end KomkiSpec.ReleaseGap638
+
+namespace KomkiSpec.ReleaseGap673
+open ReleaseGap
+
+/-- The call hash names digest, object, operation and workspace, not the
+environment. -/
+theorem callHashOf_environment (snapshot : Snapshot) (intent : Intent) (e : String) :
+    callHashOf { snapshot with environment := e } intent = callHashOf snapshot intent := rfl
+
+/-- `b@1`, read by `a`, `w` and `x`: both environments are allowed
+recipients, so the witness does not lean on #354. -/
+def b2 : Binding :=
+  { readers := ["a", "w", "x"], operations := [("emit", .bool true), ("transfer", .bool true)] }
+
+def envs2 : List (String × List String) := [("env", ["w"]), ("env2", ["x"])]
+
+/-- Two environments, `env` observed by `w` and `env2` observed by `x`. -/
+def registry2 : Registry :=
+  { registryId := "r", observers := ["a", "w", "x"], environments := envs2,
+    bindings := [("b@1", b2)], factFields := [("output_content_digest", "string")] }
+
+/-- The object of `ReleaseGap`, but the operation right is false: the
+normal branch blocks with `basis_right_false`, which an Aktionsfreigabe
+bridges. -/
+def snapshot2 : Snapshot :=
+  { ReleaseGap.snapshot with
+    facts := [("audit_path_ready", .bool true), ("environment_observers_complete", .bool true),
+      ("has_operation_right", .bool false), ("output_content_digest", .str "d")] }
+
+def intent : Intent := ⟨"i", "emit"⟩
+
+/-- `permits` as the branch's guards and empty blockers. -/
+theorem permits_eq (registry : Registry) (snapshot : Snapshot) (intent : Intent) (release : Release)
+    (stand : Stand)
+    (c : String) :
+    permits (deriveWithRelease registry snapshot intent release stand c) =
+      ((registry.environment? snapshot.environment).isSome &&
+        outputOperations.contains intent.operation &&
+        (release.kind == "aktionsfreigabe" ||
+          (release.kind == "offenlegungsfreigabe" && intent.operation == "store")) &&
+        (snapshot.facts.lookup "output_content_digest").isSome &&
+          snapshot.classification == "classified" &&
+        (releaseBlockers registry snapshot intent.operation release stand c).isEmpty) := by
+  unfold deriveWithRelease
+  cases he : registry.environment? snapshot.environment <;>
+    cases ho : outputOperations.contains intent.operation <;>
+    cases hk : (release.kind == "aktionsfreigabe" ||
+        (release.kind == "offenlegungsfreigabe" && intent.operation == "store")) <;>
+    cases hd : snapshot.facts.lookup "output_content_digest" <;>
+    cases hc : snapshot.classification == "classified" <;>
+    cases hb : releaseBlockers registry snapshot intent.operation release stand c <;>
+    simp_all [permits]
+
+/-- The release branch reads the call hash only as `release.callHash == c`: a
+release bound to its call decides as one bound to any other matching hash. -/
+theorem permits_callHash (registry : Registry) (snapshot : Snapshot) (intent : Intent)
+    (release : Release) (stand : Stand)
+    (c c' : String) :
+    permits (deriveWithRelease registry snapshot intent { release with callHash := c } stand c) =
+      permits (deriveWithRelease registry snapshot intent { release with callHash := c' }
+          stand c') := by
+  have hb : ∀ op, releaseBlockers registry snapshot op { release with callHash := c } stand c =
+      releaseBlockers registry snapshot op { release with callHash := c' } stand c' := by
+    intro op
+    simp [releaseBlockers, aktionBlockers, offenlegungBlockers, releaseChecks, befugnisBlockers,
+      ziellabelBlockers, ziellabelRecipientBlockers, befugnis]
+  rw [permits_eq, permits_eq, hb]
+
+theorem compiledOk : registry2.compiledOk = true := by
+  simp [Registry.compiledOk, registry2, b2, envs2, Expr.ofJVal, Registry.wellFormed, scalarType,
+    subsetOfList, Expr.typed]
+
+theorem validated : ∀ e ∈ ["env", "env2"],
+    ({ snapshot2 with environment := e }).validated registry2 = true := by
+  decide +kernel
+
+/-- The gap of #673: a release bound to the call hash of the emit into `env`
+also binds the same emit into `env2`, and permits both, though the normal
+branch blocks both (`basis_right_false`). R.6.2 asks a release to fix its
+target. Independent of #354 in substance: both environments are allowed
+recipients, and closing only #354 keeps both permits. The proof would need
+work then, though: the release branch would compute the recipient check,
+which `decide +kernel` does not reduce, so prove that part by `simp`. -/
+theorem release_any_environment :
+    registry2.compiledOk = true ∧
+    callHashOf { snapshot2 with environment := "env2" } intent = callHashOf
+      { snapshot2 with environment := "env" } intent ∧
+    ∀ e ∈ ["env", "env2"],
+      ({ snapshot2 with environment := e }).validated registry2 = true ∧
+      ReleaseGap.deniesWith "basis_right_false"
+          (derive registry2 { snapshot2 with environment := e } intent) = true ∧
+      permits (deriveWithRelease registry2 { snapshot2 with environment := e } intent
+        { ReleaseGap.release with
+            callHash := callHashOf { snapshot2 with environment := "env" } intent } ReleaseGap.stand
+        (callHashOf { snapshot2 with environment := e } intent)) = true := by
+  refine ⟨compiledOk, rfl, ?_⟩
+  intro e he
+  refine ⟨validated e he, ?_⟩
+  erw [permits_callHash registry2 _ intent ReleaseGap.release ReleaseGap.stand
+      (callHashOf { snapshot2 with environment := "env" } intent) "h"]
+  revert e
+  decide +kernel
+
+end KomkiSpec.ReleaseGap673
