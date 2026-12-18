@@ -22,19 +22,20 @@ theorem mkPremise_get {n k key : String} {e : List (String × JVal)} :
     (mkPremise n k e).get? key =
       ([("name", JVal.str n), ("kind", JVal.str k), ("value", JVal.bool true)] ++ e).lookup key :=
   rfl
-@[simp] theorem basisPremise_name {S : Snapshot} {n : String} : (basisPremise S n).name = n := rfl
-@[simp] theorem basisPremise_kind {S : Snapshot} {n : String} :
-    (basisPremise S n).kind = "fact" := rfl
-@[simp] theorem conditionPremise_name {Γ : Registry} {r b : String} :
-    (conditionPremise Γ r b).name = "binding_condition" := rfl
-@[simp] theorem conditionPremise_kind {Γ : Registry} {r b : String} :
-    (conditionPremise Γ r b).kind = "condition" := rfl
-theorem conditionPremise_binding {Γ : Registry} {r b : String} :
-    (conditionPremise Γ r b).strField? "binding" = some b := by
+@[simp] theorem basisPremise_name {snapshot : Snapshot}
+    {n : String} : (basisPremise snapshot n).name = n := rfl
+@[simp] theorem basisPremise_kind {snapshot : Snapshot} {n : String} :
+    (basisPremise snapshot n).kind = "fact" := rfl
+@[simp] theorem conditionPremise_name {registry : Registry} {r b : String} :
+    (conditionPremise registry r b).name = "binding_condition" := rfl
+@[simp] theorem conditionPremise_kind {registry : Registry} {r b : String} :
+    (conditionPremise registry r b).kind = "condition" := rfl
+theorem conditionPremise_binding {registry : Registry} {r b : String} :
+    (conditionPremise registry r b).strField? "binding" = some b := by
   simp [conditionPremise, mkPremise, Premise.strField?, Premise.get?, List.lookup]
 
-theorem conditionBindings_conditions {Γ : Registry} {rule : String} (L : List String) :
-    conditionBindings (L.map (conditionPremise Γ rule)) = L := by
+theorem conditionBindings_conditions {registry : Registry} {rule : String} (L : List String) :
+    conditionBindings (L.map (conditionPremise registry rule)) = L := by
   induction L with
   | nil => rfl
   | cons b bs ih =>
@@ -51,36 +52,38 @@ theorem strings_strs (xs : List String) : strings? (xs.map JVal.str) = some xs :
     rfl
 
 
-theorem conditionPremise_ok {Γ : Registry} {S : Snapshot} {rule b : String}
-    (h : BindingCondition Γ S rule b) :
-    premiseOk Γ S rule (conditionPremise Γ rule b) = true := by
+theorem conditionPremise_ok {registry : Registry} {snapshot : Snapshot} {rule b : String}
+    (h : BindingCondition registry snapshot rule b) :
+    premiseOk registry snapshot rule (conditionPremise registry rule b) = true := by
   obtain ⟨j, e, hj, he, hev⟩ := h
   simp [premiseOk, conditionOk, conditionPremise, mkPremise, Premise.strField?, Premise.get?,
     List.lookup, hj, he, hev]
 
-theorem requiredSet_built {Γ : Registry} {S : Snapshot} {rule : String}
+theorem requiredSet_built {registry : Registry} {snapshot : Snapshot} {rule : String}
     (hr : rule ∈ proofRules) :
-    requiredSetOk rule (checkedLabel rule S) (proofPremises Γ S rule) = true := by
+    requiredSetOk rule (checkedLabel rule snapshot)
+    (proofPremises registry snapshot rule) = true := by
   rcases proofRules_cases hr with rfl | rfl | rfl | rfl <;>
   simp [requiredSetOk, proofPremises, fixedPremises, admitBaseFacts, outputBaseFacts,
     conditionBindings, fitsSlot, requiredPremises, kindTable, List.lookup, mkPremise, basisPremise,
     Premise.strField?, Premise.get?, conditionPremise, boundTo, List.filterMap_map]
 
-theorem premises_built_ok {Γ : Registry} {S : Snapshot} {rule : String}
-    (wf : Γ.WellFormed) (hS : S.WellFormed) (hr : rule ∈ proofRules)
-    {env : List String} (henv : Γ.environment? S.environment = some env)
-    (hd : Derivable Γ S rule) :
-    (proofPremises Γ S rule).all (premiseOk Γ S rule) = true := by
-  have hrho : actualRecipients Γ S = sortStrings env := actualRecipients_of_env henv
-  have hallowed (h : RecipientsIncluded Γ S {b | b ∈ checkedLabel rule S}) :
-      ∀ o ∈ sortStrings env, o ∈ allowedRecipients Γ (checkedLabel rule S) :=
+theorem premises_built_ok {registry : Registry} {snapshot : Snapshot} {rule : String}
+    (wf : registry.WellFormed) (hS : snapshot.WellFormed) (hr : rule ∈ proofRules)
+    {env : List String} (henv : registry.environment? snapshot.environment = some env)
+    (hd : Derivable registry snapshot rule) :
+    (proofPremises registry snapshot rule).all (premiseOk registry snapshot rule) = true := by
+  have hrho : actualRecipients registry snapshot = sortStrings env := actualRecipients_of_env henv
+  have hallowed (h : RecipientsIncluded registry snapshot {b | b ∈ checkedLabel rule snapshot}) :
+      ∀ o ∈ sortStrings env, o ∈ allowedRecipients registry (checkedLabel rule snapshot) :=
     fun o ho => (mem_allowedRecipients wf).2
       ((recipientsIncluded_of_env henv).1 h o (mem_sortStrings.1 ho))
-  have hconds (h : ∀ b ∈ checkedLabel rule S, BindingCondition Γ S rule b) :
-      ∀ b ∈ checkedLabel rule S, premiseOk Γ S rule (conditionPremise Γ rule b) = true :=
+  have hconds (h : ∀ b ∈ checkedLabel rule snapshot, BindingCondition registry snapshot rule b) :
+      ∀ b ∈ checkedLabel rule snapshot,
+          premiseOk registry snapshot rule (conditionPremise registry rule b) = true :=
     fun b hb => conditionPremise_ok (h b hb)
   rcases proofRules_cases hr with rfl | rfl | rfl | rfl
-  · have h : AdmitDerivable Γ S := hd
+  · have h : AdmitDerivable registry snapshot := hd
     have hf := h.baseFacts
     simp only [admitBaseFacts, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
       forall_eq] at hf
@@ -92,7 +95,7 @@ theorem premises_built_ok {Γ : Registry} {S : Snapshot} {rule : String}
       h.workspaceValid, h.notQuarantine, hf, henv, hrho, hS.labelsSorted, checkedLabel_admit,
       List.all_eq_true]
     exact ⟨fun l hl => h.labelInclusion hl, ha, fun b hb => by simpa [premiseOk] using hc b hb⟩
-  · have h : EmitDerivable Γ S := hd
+  · have h : EmitDerivable registry snapshot := hd
     have hf := h.baseFacts
     simp only [outputBaseFacts, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
       forall_eq] at hf
@@ -104,7 +107,7 @@ theorem premises_built_ok {Γ : Registry} {S : Snapshot} {rule : String}
       h.workspaceValid, hf, henv, hrho, checkedLabel_emit, hS.bindingsUnique, List.all_eq_true]
     exact ⟨ha, fun b hb => by simpa [premiseOk] using hc b hb⟩
   · have hh : "transfer" ∈ handoverOperations := by decide
-    have h : HandoverDerivable Γ S "transfer" := hd
+    have h : HandoverDerivable registry snapshot "transfer" := hd
     have hf := h.baseFacts
     simp only [outputBaseFacts, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
       forall_eq] at hf
@@ -116,7 +119,7 @@ theorem premises_built_ok {Γ : Registry} {S : Snapshot} {rule : String}
       hf, henv, hrho, checkedLabel_handover hh, handoverOperations, List.all_eq_true]
     exact ⟨fun b hb => h.labelPreservation hb, ha, fun b hb => by simpa [premiseOk] using hc b hb⟩
   · have hh : "store" ∈ handoverOperations := by decide
-    have h : HandoverDerivable Γ S "store" := hd
+    have h : HandoverDerivable registry snapshot "store" := hd
     have hf := h.baseFacts
     simp only [outputBaseFacts, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
       forall_eq] at hf
@@ -130,20 +133,23 @@ theorem premises_built_ok {Γ : Registry} {S : Snapshot} {rule : String}
 
 /-- `verify` accepts every tree `derive` builds: the tree proves its permit
 against the same registry, snapshot and intent. -/
-theorem derive_verifies {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof}
-    (wf : Γ.WellFormed) (hS : S.WellFormed) (h : derive Γ S I = .decision (.permit P)) :
-    verify Γ S I P = .valid := by
+theorem derive_verifies {registry : Registry} {snapshot : Snapshot} {intent : Intent}
+    {proof : Proof}
+    (wf : registry.WellFormed) (hS : snapshot.WellFormed)
+    (h : derive registry snapshot intent = .decision (.permit proof)) :
+    verify registry snapshot intent proof = .valid := by
   obtain ⟨hr, henv, hout, hd⟩ := derive_decision h
   obtain ⟨hclean, rfl⟩ := decideRule_permit hd
   obtain ⟨env, henv'⟩ := Option.isSome_iff_exists.1 henv
   have hmem := List.contains_iff_mem.1 hr
   have hall := premises_built_ok wf hS hmem henv'
     ((premises_clean_iff wf hS henv' hmem hout).1 hclean)
-  have hreq := requiredSet_built (Γ := Γ) (S := S) hmem
-  have hck : sortStrings (checkedLabel I.operation S) = checkedLabel I.operation S := by
+  have hreq := requiredSet_built (registry := registry) (snapshot := snapshot) hmem
+  have hck : sortStrings (checkedLabel intent.operation snapshot) = checkedLabel intent.operation
+      snapshot := by
     unfold checkedLabel; split <;> simp [hS.labelsSorted, hS.bindingsSorted]
-  have hpre : (outputOperations.contains I.operation && !outputInputOk S) = false := by
-    by_cases ho : I.operation ∈ outputOperations
+  have hpre : (outputOperations.contains intent.operation && !outputInputOk snapshot) = false := by
+    by_cases ho : intent.operation ∈ outputOperations
     · obtain ⟨hdig, hcl⟩ := hout ho
       simp only [Snapshot.fact?] at hdig
       simp [outputInputOk, hdig, hcl]
@@ -154,9 +160,10 @@ theorem derive_verifies {Γ : Registry} {S : Snapshot} {I : Intent} {P : Proof}
 
 /-- The converse of `verify_sound`: if the intent's operation is derivable,
 `verify` accepts the tree `derive` builds for it. -/
-theorem verify_complete {Γ : Registry} {S : Snapshot} {I : Intent}
-    (wf : Γ.WellFormed) (hS : S.WellFormed) (h : Derivable Γ S I.operation) :
-    verify Γ S I (buildProof Γ S I) = .valid :=
+theorem verify_complete {registry : Registry} {snapshot : Snapshot} {intent : Intent}
+    (wf : registry.WellFormed) (hS : snapshot.WellFormed)
+    (h : Derivable registry snapshot intent.operation) :
+    verify registry snapshot intent (buildProof registry snapshot intent) = .valid :=
   derive_verifies wf hS (derive_complete wf hS h)
 
 end KomkiSpec
