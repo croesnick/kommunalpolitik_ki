@@ -73,8 +73,9 @@ theorem lookup_mem {n : String} {v : JVal} :
     · rename_i hk; simp at h hk; subst h hk; exact List.mem_cons_self
     · exact List.mem_cons_of_mem _ (lookup_mem h)
 
-theorem fact_fits {Γ : Registry} {S : Snapshot} (hS : S.validated Γ = true) {n : String}
-    {v : JVal} (h : S.fact? n = some v) : ∃ ty, valueFits ty v = true := by
+theorem fact_fits {registry : Registry} {snapshot : Snapshot}
+    (hS : snapshot.validated registry = true) {n : String}
+    {v : JVal} (h : snapshot.fact? n = some v) : ∃ ty, valueFits ty v = true := by
   simp only [Snapshot.validated, Bool.and_eq_true, List.all_eq_true] at hS
   have := hS.2 _ (lookup_mem h)
   simp only at this
@@ -84,70 +85,82 @@ theorem fact_fits {Γ : Registry} {S : Snapshot} (hS : S.validated Γ = true) {n
     · exact ⟨_, this⟩
     · cases this
 
-theorem callPayload_ok {Γ : Registry} {S : Snapshot} (hS : S.validated Γ = true) (I : Intent) :
-    ∃ t, canonical (callPayload S I) = .ok t := by
+theorem callPayload_ok {registry : Registry} {snapshot : Snapshot}
+    (hS : snapshot.validated registry = true) (intent : Intent) :
+    ∃ t, canonical (callPayload snapshot intent) = .ok t := by
   have hm : (0 : Nat) < maxDepth := by decide
   have h1 : (1 : Nat) < maxDepth := by decide
-  obtain ⟨sd, hd⟩ : ∃ sd, encode 1 ((S.fact? "output_content_digest").getD .null) = .ok sd := by
-    cases hf : S.fact? "output_content_digest" with
+  obtain ⟨sd, hd⟩ : ∃ sd,
+      encode 1 ((snapshot.fact? "output_content_digest").getD .null) = .ok sd := by
+    cases hf : snapshot.fact? "output_content_digest" with
     | none => exact ⟨"null", by rw [Option.getD_none, encode]; simp [Nat.not_lt.mpr (Nat.le_of_lt h1)]⟩
     | some v =>
       obtain ⟨ty, hty⟩ := fact_fits hS hf
       rw [Option.getD_some]
       exact encode_fits hty h1
   have he := encodeEntries_cons_ok (k := "content_digest") hd
-    (encodeEntries_cons_ok (k := "object") (encode_str_ok 1 S.objectRef (Nat.le_of_lt h1))
-      (encodeEntries_cons_ok (k := "operation") (encode_str_ok 1 I.operation (Nat.le_of_lt h1))
-        (encodeEntries_cons_ok (k := "workspace") (encode_str_ok 1 S.workspaceId (Nat.le_of_lt h1))
+    (encodeEntries_cons_ok (k := "object") (encode_str_ok 1 snapshot.objectRef (Nat.le_of_lt h1))
+      (encodeEntries_cons_ok (k := "operation") (encode_str_ok 1 intent.operation (Nat.le_of_lt h1))
+        (encodeEntries_cons_ok (k :=
+            "workspace") (encode_str_ok 1 snapshot.workspaceId (Nat.le_of_lt h1))
           (kvs := []) (es := []) rfl)))
-  cases hc : canonical (callPayload S I) with
+  cases hc : canonical (callPayload snapshot intent) with
   | ok t => exact ⟨t, rfl⟩
   | error _ =>
     unfold canonical callPayload at hc
     rw [encode.eq_def] at hc
     simp [Nat.not_lt.mpr (Nat.le_of_lt hm), he, bind, Except.bind, Except.map] at hc
 
-theorem callPayload_canon {Γ : Registry} {S : Snapshot} (hS : S.validated Γ = true) (I : Intent) :
-    (callPayload S I).Canon := by
-  have hd : ((S.fact? "output_content_digest").getD .null).Canon := by
-    cases hf : S.fact? "output_content_digest" with
+theorem callPayload_canon {registry : Registry} {snapshot : Snapshot}
+    (hS : snapshot.validated registry = true) (intent : Intent) :
+    (callPayload snapshot intent).Canon := by
+  have hd : ((snapshot.fact? "output_content_digest").getD .null).Canon := by
+    cases hf : snapshot.fact? "output_content_digest" with
     | none => trivial
     | some v => obtain ⟨_, hty⟩ := fact_fits hS hf; exact canon_of_fits hty
   exact ⟨by simp only [List.map_cons, List.map_nil]; decide, hd, trivial, trivial, trivial, trivial⟩
 
 /-- Two calls whose payloads encode to the same canonical text agree on the
 digest, the object, the operation and the workspace (CONTRACT.md § 2.6). -/
-theorem callPayload_injective {Γ Γ' : Registry} {S S' : Snapshot} {I I' : Intent} {t : String}
-    (hS : S.validated Γ = true) (hS' : S'.validated Γ' = true)
-    (h : Json.canonical (callPayload S I) = .ok t) (h' : Json.canonical (callPayload S' I') = .ok t) :
-    S.fact? "output_content_digest" = S'.fact? "output_content_digest" ∧
-      S.objectRef = S'.objectRef ∧ I.operation = I'.operation ∧ S.workspaceId = S'.workspaceId := by
-  have he := Json.canonical_injective (callPayload_canon hS I) (callPayload_canon hS' I') h h'
+theorem callPayload_injective {registry registry' : Registry} {snapshot snapshot' : Snapshot}
+    {intent intent' : Intent} {t : String}
+    (hS : snapshot.validated registry = true) (hS' : snapshot'.validated registry' = true)
+    (h : Json.canonical (callPayload snapshot intent) = .ok t)
+    (h' : Json.canonical (callPayload snapshot' intent') = .ok t) :
+    snapshot.fact? "output_content_digest" = snapshot'.fact? "output_content_digest" ∧
+      snapshot.objectRef = snapshot'.objectRef ∧ intent.operation = intent'.operation ∧
+        snapshot.workspaceId = snapshot'.workspaceId := by
+  have he := Json.canonical_injective (callPayload_canon hS intent)
+      (callPayload_canon hS' intent') h h'
   simp only [callPayload, JVal.obj.injEq, List.cons.injEq, Prod.mk.injEq, JVal.str.injEq,
     true_and, and_true] at he
   obtain ⟨hd, ho, hop, hw⟩ := he
   refine ⟨?_, ho, hop, hw⟩
-  cases hf : S.fact? "output_content_digest" <;> cases hf' : S'.fact? "output_content_digest" <;>
+  cases hf : snapshot.fact? "output_content_digest" <;> cases hf' : snapshot'.fact?
+      "output_content_digest" <;>
     simp [hf, hf'] at hd ⊢
   · obtain ⟨_, hty⟩ := fact_fits hS' hf'; subst hd; simp [valueFits] at hty
   · obtain ⟨_, hty⟩ := fact_fits hS hf; subst hd; simp [valueFits] at hty
   · exact hd
 
-theorem callHashInput_isSome {Γ : Registry} {S : Snapshot} (hS : S.validated Γ = true)
-    (I : Intent) : (callHashInput S I).isSome := by
-  obtain ⟨t, ht⟩ := callPayload_ok hS I
+theorem callHashInput_isSome {registry : Registry} {snapshot : Snapshot}
+    (hS : snapshot.validated registry = true)
+    (intent : Intent) : (callHashInput snapshot intent).isSome := by
+  obtain ⟨t, ht⟩ := callPayload_ok hS intent
   simp [callHashInput, ht]
 
 /-- Two calls whose hashed bytes agree are the same call: same digest, object,
 operation and workspace. Different calls with the same hash would need a
 SHA-256 collision. -/
-theorem callHashInput_injective {Γ Γ' : Registry} {S S' : Snapshot} {I I' : Intent}
-    (hS : S.validated Γ = true) (hS' : S'.validated Γ' = true)
-    (h : callHashInput S I = callHashInput S' I') :
-    S.fact? "output_content_digest" = S'.fact? "output_content_digest" ∧
-      S.objectRef = S'.objectRef ∧ I.operation = I'.operation ∧ S.workspaceId = S'.workspaceId := by
-  obtain ⟨t, ht⟩ := callPayload_ok hS I
-  obtain ⟨t', ht'⟩ := callPayload_ok hS' I'
+theorem callHashInput_injective {registry registry' : Registry} {snapshot snapshot' : Snapshot}
+    {intent intent' : Intent}
+    (hS : snapshot.validated registry = true) (hS' : snapshot'.validated registry' = true)
+    (h : callHashInput snapshot intent = callHashInput snapshot' intent') :
+    snapshot.fact? "output_content_digest" = snapshot'.fact? "output_content_digest" ∧
+      snapshot.objectRef = snapshot'.objectRef ∧ intent.operation = intent'.operation ∧
+        snapshot.workspaceId = snapshot'.workspaceId := by
+  obtain ⟨t, ht⟩ := callPayload_ok hS intent
+  obtain ⟨t', ht'⟩ := callPayload_ok hS' intent'
   simp only [callHashInput, ht, ht', Option.some.injEq] at h
   rw [String.toByteArray_inj.mp h] at ht
   exact callPayload_injective hS hS' ht ht'
