@@ -68,26 +68,27 @@ structure Proof where
   checkedLabel : List String
   premises : List Premise
 
-def Registry.binding? (Γ : Registry) (b : String) : Option Binding := Γ.bindings.lookup b
+def Registry.binding? (registry : Registry)
+    (b : String) : Option Binding := registry.bindings.lookup b
 
-def Registry.environment? (Γ : Registry) (env : String) : Option (List String) :=
-  Γ.environments.lookup env
+def Registry.environment? (registry : Registry) (env : String) : Option (List String) :=
+  registry.environments.lookup env
 
 /-- `bindings[b].operations[rule]`. -/
-def Registry.ruleExpr? (Γ : Registry) (b rule : String) : Option JVal :=
-  (Γ.binding? b).bind fun bd => bd.operations.lookup rule
+def Registry.ruleExpr? (registry : Registry) (b rule : String) : Option JVal :=
+  (registry.binding? b).bind fun bd => bd.operations.lookup rule
 
 /-- R_b; an unregistered binding has no readers. -/
-def Registry.readersOf (Γ : Registry) (b : String) : List String :=
-  match Γ.binding? b with
+def Registry.readersOf (registry : Registry) (b : String) : List String :=
+  match registry.binding? b with
   | some bd => bd.readers
   | none => []
 
 /-- The invariant `Registry.compile/1` enforces: readers ⊆ 𝒪. -/
-def Registry.WellFormed (Γ : Registry) : Prop :=
-  ∀ b o, o ∈ Γ.readersOf b → o ∈ Γ.observers
+def Registry.WellFormed (registry : Registry) : Prop :=
+  ∀ b o, o ∈ registry.readersOf b → o ∈ registry.observers
 
-def Snapshot.fact? (S : Snapshot) : Facts := fun n => S.facts.lookup n
+def Snapshot.fact? (snapshot : Snapshot) : Facts := fun n => snapshot.facts.lookup n
 
 def Premise.get? (p : Premise) (k : String) : Option JVal := p.fields.lookup k
 
