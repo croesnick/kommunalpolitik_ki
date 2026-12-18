@@ -619,6 +619,73 @@ will, bleibt auf einem Stand vor #435.
 
 ---
 
+## Lean 4 und elan
+
+**Zweck:** Lean prüft die Beweise im Lean-Modell von `komki_policy`
+(`apps/komki_policy/lean/`, [#625](https://github.com/croesnick/kommunalpolitik_ki/issues/625))
+und baut daraus den Prüfer `komki-spec`. Der Differenztest vergleicht die
+Urteile des Elixir-Prüfers mit denen von `komki-spec`. elan ist die
+Versionsverwaltung von Lean und installiert die Version, die
+`apps/komki_policy/lean/lean-toolchain` festlegt. Lean 4 steht unter
+Apache-2.0, elan unter Apache-2.0 und MIT. Die Toolchain belegt rund 2,8 GB.
+
+Die Beweise bauen auf Mathlib auf, der Mathematik-Bibliothek von Lean
+(Tag `v4.35.0` passend zur Toolchain, gepinnt in
+`apps/komki_policy/lean/lake-manifest.json`). Mathlib bringt acht weitere
+Lean-Pakete mit. Mathlib und sieben dieser Pakete stehen unter Apache-2.0,
+das Paket `Cli` unter MIT (geprüft am 2026-12-05 an den `LICENSE`-Dateien
+der Pakete). Lake legt Mathlib und die acht Pakete samt vorgebauter Dateien
+unter `apps/komki_policy/lean/.lake/packages` ab, rund 7,2 GB je Checkout,
+davon 6,8 GB Mathlib. Das Programm `komki-spec` importiert Mathlib nicht.
+
+**Install** (macOS mit Apple Silicon; dieselbe elan-Version wie die CI, mit
+Prüfsumme, nach `~/.cache/elan`, ohne Änderung an Shell-Profilen):
+
+```bash
+curl -fsSL -o /tmp/elan.tar.gz \
+  https://github.com/leanprover/elan/releases/download/v4.2.4/elan-aarch64-apple-darwin.tar.gz
+echo "7ad829861392c718dfebde3a83b5c8508df47be02af68894b094b0b3952616e5  /tmp/elan.tar.gz" | shasum -a 256 -c -
+tar -xzf /tmp/elan.tar.gz -C /tmp
+ELAN_HOME=~/.cache/elan /tmp/elan-init -y --default-toolchain none --no-modify-path
+```
+
+Jede neue Shell braucht vor `lake` die Umgebung:
+
+```bash
+export ELAN_HOME=~/.cache/elan PATH=~/.cache/elan/bin:$PATH
+```
+
+Der erste Aufruf von `lake` in `apps/komki_policy/lean` holt die gepinnte
+Lean-Version. Vor dem ersten `lake build` die vorgebauten Mathlib-Dateien
+holen, sonst baut Lake Mathlib aus den Quellen:
+
+```bash
+lake exe cache get   # klont die Pakete und holt rund 450 MB von cache.mathlib.org nach ~/.cache/mathlib
+lake build
+```
+
+Weitere Worktrees können die Pakete eines ersten Checkouts mitbenutzen,
+statt je 7,2 GB anzulegen: `mkdir -p .lake && ln -s <erster
+Checkout>/apps/komki_policy/lean/.lake/packages .lake/packages` in
+`apps/komki_policy/lean`. Das setzt denselben Stand von
+`lake-manifest.json` voraus.
+
+Entfernen: `rm -rf ~/.cache/elan ~/.cache/mathlib` und
+`apps/komki_policy/lean/.lake` in jedem Checkout.
+
+**Benötigt von:**
+
+| Skill / Workflow | Anmerkung |
+|---|---|
+| `mix test --only lean_spec` in `apps/komki_policy` | Differenztest, braucht `lean/.lake/build/bin/komki-spec` |
+| Workflow `Lean` (`.github/workflows/lean.yml`) | Installiert elan als gepinnte Release-Datei (Version und SHA-256 im Workflow), holt die vorgebauten Mathlib-Dateien mit `lake exe cache get` |
+
+**Fallback (wenn Lean nicht verfügbar):** Der normale `mix test` schließt
+den Differenztest aus und prüft nur die Prüfsummen in `lean/SYNC.sha256`.
+Die Beweise und der Differenztest laufen dann im Workflow `Lean` auf GitHub.
+
+---
+
 ## Hinzufügen einer neuen Abhängigkeit
 
 1. Abhängigkeit in diesem Dokument eintragen (Zweck, Install, Konfiguration,
