@@ -387,7 +387,7 @@ theorem contains_sortStrings {xs : List String} {s : String} :
 /-- Main theorem: every registry `Registry.compile/1` accepts decodes into
 the model and lies in the domain the theorems assume. -/
 theorem registryError_compiledOk {j : JVal} (h : registryError j = none) :
-    ∃ Γ, decodeRegistry j = .ok Γ ∧ Γ.compiledOk = true := by
+    ∃ registry, decodeRegistry j = .ok registry ∧ registry.compiledOk = true := by
   unfold registryError at h
   split at h
   · rename_i kvs
