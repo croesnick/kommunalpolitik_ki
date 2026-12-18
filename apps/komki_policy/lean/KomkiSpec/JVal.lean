@@ -7,8 +7,9 @@ key-sorted lists with unique keys, so structural equality is Elixir's map
 equality, with floats kept apart from integers. `JVal.beq` writes it out:
 for this nested type `deriving BEq` would be opaque to proofs and
 `deriving DecidableEq` fails, but proofs about concrete trees need to
-compute `==`. The soundness theorems never unfold it; every check they rely
-on matches on patterns instead of comparing with `==`.
+compute `==`. The soundness theorems for `verify` never unfold it; every
+check they rely on matches on patterns instead of comparing with `==`.
+`derive_verifies` needs that a value equals itself (`JVal.beq_refl`).
 -/
 
 namespace KomkiSpec
@@ -47,6 +48,32 @@ where
     | _, _ => false
 
 instance : BEq JVal := ⟨JVal.beq⟩
+
+mutual
+/-- Every value equals itself. -/
+theorem JVal.beq_refl : (j : JVal) → JVal.beq j j = true
+  | .null => rfl
+  | .bool _ => by simp [JVal.beq]
+  | .int _ => by simp [JVal.beq]
+  | .float _ _ => by simp [JVal.beq]
+  | .str _ => by simp [JVal.beq]
+  | .arr xs => by simp only [JVal.beq]; exact JVal.beq_elems_refl xs
+  | .obj kvs => by simp only [JVal.beq]; exact JVal.beq_entries_refl kvs
+
+theorem JVal.beq_elems_refl : (xs : List JVal) → JVal.beq.elems xs xs = true
+  | [] => by simp [JVal.beq.elems]
+  | x :: xs => by
+    simp only [JVal.beq.elems, JVal.beq_refl x, JVal.beq_elems_refl xs, Bool.and_self]
+
+theorem JVal.beq_entries_refl : (kvs : List (String × JVal)) → JVal.beq.entries kvs kvs = true
+  | [] => by simp [JVal.beq.entries]
+  | (k, v) :: kvs => by
+    simp only [JVal.beq.entries, beq_self_eq_true, JVal.beq_refl v, JVal.beq_entries_refl kvs,
+      Bool.and_self]
+end
+
+/-- `simp` may rewrite `j == j` to `true`. -/
+instance : ReflBEq JVal := ⟨JVal.beq_refl _⟩
 
 /-- `map[key]`: `none` where Elixir's `Map.get` returns `nil`. -/
 def JVal.get? : JVal → String → Option JVal

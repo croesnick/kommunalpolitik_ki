@@ -4,4 +4,8 @@ import KomkiSpec.Calculus
 import KomkiSpec.Model
 import KomkiSpec.Verify
 import KomkiSpec.Soundness
+import KomkiSpec.Derive
+import KomkiSpec.Domain
+import KomkiSpec.DeriveSound
+import KomkiSpec.DeriveVerify
 import KomkiSpec.Examples

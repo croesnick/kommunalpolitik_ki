@@ -1,3 +1,4 @@
+import KomkiSpec.Derive
 import KomkiSpec.Soundness
 
 /-!
@@ -8,7 +9,8 @@ that never says `valid` would satisfy all of them, so this file shows a tree it
 accepts for each operation.
 Against the same world it replays the forged trees of the audit (#477, #479,
 #480), built as in `lean_spec_test.exs`, and manipulated trees for `emit`,
-`store` and `transfer`. `#guard` evaluates while `lake build` runs, and a
+`store` and `transfer`. On the same worlds `derive` permits, and `verify`
+accepts its trees. `#guard` evaluates while `lake build` runs, and a
 failing guard fails the build. The last theorem shows that `verify_sound`
 needs `Registry.WellFormed`.
 -/
@@ -189,6 +191,29 @@ def proofₜ : Proof := { proofₛ with rule := "transfer" }
       { p with fields := [("actual_recipients", strs ["alice", "bob"]),
         ("allowed_recipients", strs ["alice"])] })
   == .invalid
+
+/-! ## `derive` on the same worlds -/
+
+/-- The tree of a `permit`, if `derive` permits. -/
+def derivedTree (registry : Registry) (snapshot : Snapshot) (intent : Intent) : Option Proof :=
+  match derive registry snapshot intent with
+  | .decision (.permit proof) => some proof
+  | _ => none
+
+-- `derive` permits each operation above, and `verify` accepts its tree.
+#guard (derivedTree registry₁ snapshot₁ intent₁).map
+    (verify registry₁ snapshot₁ intent₁) == some .valid
+#guard (derivedTree registry₁ snapshotₑ intentₑ).map
+    (verify registry₁ snapshotₑ intentₑ) == some .valid
+#guard (derivedTree registry₁ snapshotₕ intentₛ).map
+    (verify registry₁ snapshotₕ intentₛ) == some .valid
+#guard (derivedTree registry₁ snapshotₕ intentₜ).map
+    (verify registry₁ snapshotₕ intentₜ) == some .valid
+
+-- Without the right to the operation, `derive` denies (#479, #480).
+#guard match derive registry₁ snapshot₂ intent₁ with
+  | .decision (.deny _) => true
+  | _ => false
 
 /-- Not well-formed: Bob observes the room's environment, and the room's only
 binding names Bob, but 𝒪 = {alice} leaves Bob out. -/

@@ -22,6 +22,14 @@ open KomkiSpec
 #print axioms emitDerivable_iff_mayEmit
 #print axioms handoverDerivable_iff_mayHandover
 #print axioms derivable_iff_mayPerform
+#print axioms derive_sound
+#print axioms derive_complete
+#print axioms derive_verifies
+#print axioms verify_complete
+#print axioms derive_permit_stable
+#print axioms derive_deny_stable
+#print axioms Registry.wellFormed_sound
+#print axioms Snapshot.wellFormed_sound
 #print axioms eval_mono
 #print axioms recipients_antitone
 #print axioms permitted_antitone
