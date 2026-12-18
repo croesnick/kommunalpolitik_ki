@@ -15,10 +15,10 @@ compares every decision and catalog that names it with Elixir.
 namespace KomkiSpec
 
 /-- `output_call_hash/2`: an absent digest enters as `null`. -/
-def callHashOf (S : Snapshot) (I : Intent) : String :=
-  let payload := JVal.obj [("content_digest", (S.fact? "output_content_digest").getD .null),
-    ("object", .str S.objectRef), ("operation", .str I.operation),
-    ("workspace", .str S.workspaceId)]
+def callHashOf (snapshot : Snapshot) (intent : Intent) : String :=
+  let payload := JVal.obj [("content_digest", (snapshot.fact? "output_content_digest").getD .null),
+    ("object", .str snapshot.objectRef), ("operation", .str intent.operation),
+    ("workspace", .str snapshot.workspaceId)]
   -- Fact values are strings, booleans, integers or string sets
   -- (`Snapshot.validated`), so encoding never fails here.
   match Json.canonical payload with
