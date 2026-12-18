@@ -14,12 +14,18 @@ permitted.
 namespace KomkiSpec
 
 /-- What `deriveWithRelease` checked before it decided. -/
-theorem release_decision {Γ : Registry} {S : Snapshot} {I : Intent} {R : Release} {St : Stand}
-    {c : String} {d : ReleaseDecision} (h : deriveWithRelease Γ S I R St c = .decision d) :
-    (Γ.environment? S.environment).isSome = true ∧ outputOperations.contains I.operation = true ∧
-    (R.kind = "aktionsfreigabe" ∨ (R.kind = "offenlegungsfreigabe" ∧ I.operation = "store")) ∧
-    (S.facts.lookup "output_content_digest").isSome = true ∧ S.classification = "classified" ∧
-    (∀ bs, d = .deny bs → bs = releaseBlockers Γ S I.operation R St c) := by
+theorem release_decision {registry : Registry} {snapshot : Snapshot} {intent : Intent}
+    {release : Release} {stand : Stand}
+    {c : String} {d : ReleaseDecision}
+    (h : deriveWithRelease registry snapshot intent release stand c = .decision d) :
+    (registry.environment? snapshot.environment).isSome = true ∧
+      outputOperations.contains intent.operation = true ∧
+    (release.kind = "aktionsfreigabe" ∨
+      (release.kind = "offenlegungsfreigabe" ∧ intent.operation = "store")) ∧
+    (snapshot.facts.lookup "output_content_digest").isSome = true ∧
+      snapshot.classification = "classified" ∧
+    (∀ bs, d = .deny bs →
+      bs = releaseBlockers registry snapshot intent.operation release stand c) := by
   unfold deriveWithRelease at h
   split at h; · cases h
   next h1 =>
@@ -33,7 +39,7 @@ theorem release_decision {Γ : Registry} {S : Snapshot} {I : Intent} {R : Releas
   next h5 =>
   refine ⟨by simpa [Option.isSome_iff_ne_none] using h1, by simpa using h2, ?_, by simpa using h4,
     by simpa using h5, ?_⟩
-  · by_cases hk : R.kind = "aktionsfreigabe"
+  · by_cases hk : release.kind = "aktionsfreigabe"
     · exact Or.inl hk
     · right
       simp_all
@@ -45,8 +51,9 @@ theorem release_decision {Γ : Registry} {S : Snapshot} {I : Intent} {R : Releas
 
 /-- An Aktionsfreigabe offer of a release catalog: the release was one, no
 code of the denial is beyond any GO, and the offer names the call. -/
-theorem release_catalog_aktion_mem {Γ : Registry} {c : CatalogCtx} {codes : List String}
-    {h : String} (hrule : c.rule = "release") (hm : Go.aktion h ∈ (catalogGos Γ c codes).flatten) :
+theorem release_catalog_aktion_mem {registry : Registry} {c : CatalogCtx} {codes : List String}
+    {h : String} (hrule : c.rule = "release")
+    (hm : Go.aktion h ∈ (catalogGos registry c codes).flatten) :
     (∀ code ∈ codes, unbridgeableFor "release" code = false) ∧
     c.releaseKind ≠ some "offenlegungsfreigabe" ∧ h = c.callHash.getD "" := by
   simp only [catalogGos, List.mem_flatten, List.mem_map] at hm
@@ -69,25 +76,29 @@ theorem release_catalog_aktion_mem {Γ : Registry} {c : CatalogCtx} {codes : Lis
   · simp [hrule] at hm
 
 /-- No empty promise after a denied Aktionsfreigabe (§ 2.8): the fresh GO
-the catalog offers is permitted at any stand `St'`, with a nonce fresh
+the catalog offers is permitted at any stand `stand'`, with a nonce fresh
 there and any observer as the granting authority. -/
-theorem release_catalog_aktion_effective {Γ : Registry} {S : Snapshot} {I : Intent}
-    {R : Release} {St St' : Stand} {bs : List Blocker} {c h nonce auth : String}
-    (hd : deriveWithRelease Γ S I R St c = .decision (.deny bs))
+theorem release_catalog_aktion_effective {registry : Registry} {snapshot : Snapshot}
+    {intent : Intent}
+    {release : Release} {stand stand' : Stand} {bs : List Blocker} {c h nonce auth : String}
+    (hd : deriveWithRelease registry snapshot intent release stand c = .decision (.deny bs))
     (hm : Go.aktion h ∈
-      (catalogGos Γ (releaseCatalogCtx Γ S I.operation R c) (codesOf bs)).flatten)
-    (hn : St'.consumed.lookup nonce = none) (ha : auth ∈ Γ.observers) :
-    deriveWithRelease Γ S I (aktionRelease h auth nonce St') St' c =
-      .decision (.permit (proposalOf (aktionRelease h auth nonce St') St' c)) := by
+      (catalogGos registry (releaseCatalogCtx registry snapshot intent.operation release c)
+        (codesOf bs)).flatten)
+    (hn : stand'.consumed.lookup nonce = none) (ha : auth ∈ registry.observers) :
+    deriveWithRelease registry snapshot intent (aktionRelease h auth nonce stand') stand' c =
+      .decision (.permit (proposalOf (aktionRelease h auth nonce stand') stand' c)) := by
   obtain ⟨henv, hop, _, hdig, hcls, hbs⟩ := release_decision hd
   obtain ⟨hany, hkind, hh⟩ := release_catalog_aktion_mem rfl hm
   simp only [releaseCatalogCtx, Option.getD_some, ne_eq, Option.some.injEq] at hkind hh
-  have hbs' : bs = aktionBlockers Γ S I.operation R St c := by
+  have hbs' : bs = aktionBlockers registry snapshot intent.operation release stand c := by
     rw [hbs bs rfl]
     simp only [releaseBlockers, hkind, beq_iff_eq, ite_false]
-  have hcode : ∀ b ∈ aktionBlockers Γ S I.operation R St c, unbridgeableFor "release" b.code = false :=
+  have hcode : ∀ b ∈ aktionBlockers registry snapshot intent.operation release stand c,
+      unbridgeableFor "release" b.code = false :=
     fun b hb => hany b.code (by rw [hbs']; exact List.mem_map_of_mem hb)
-  have hpart : ∀ part : List Blocker, (∀ b ∈ part, b ∈ aktionBlockers Γ S I.operation R St c) →
+  have hpart : ∀ part : List Blocker,
+      (∀ b ∈ part, b ∈ aktionBlockers registry snapshot intent.operation release stand c) →
       (∀ b ∈ part, unbridgeableFor "release" b.code = true) → part = [] := by
     intro part hsub hbad
     cases part with
@@ -96,12 +107,15 @@ theorem release_catalog_aktion_effective {Γ : Registry} {S : Snapshot} {I : Int
       have := hcode b (hsub b List.mem_cons_self)
       rw [hbad b List.mem_cons_self] at this
       cases this
-  have hin : ∀ b, b ∈ (workspaceFindings S).blockers ∨ b ∈ envObserverBlockers S I.operation ∨
-      b ∈ (if handoverOperations.contains I.operation then
-        (labelPreservationFindings S (checkedLabel I.operation S)).blockers else []) ∨
-      b ∈ (if unbridgeableOps.contains I.operation then
-        (recipientFindings Γ (actualRecipients Γ S) (checkedLabel I.operation S)).blockers
-        else []) → b ∈ aktionBlockers Γ S I.operation R St c := by
+  have hin : ∀ b, b ∈ (workspaceFindings snapshot).blockers ∨
+      b ∈ envObserverBlockers snapshot intent.operation ∨
+      b ∈ (if handoverOperations.contains intent.operation then
+        (labelPreservationFindings snapshot
+            (checkedLabel intent.operation snapshot)).blockers else []) ∨
+      b ∈ (if unbridgeableOps.contains intent.operation then
+        (recipientFindings registry (actualRecipients registry snapshot)
+            (checkedLabel intent.operation snapshot)).blockers
+        else []) → b ∈ aktionBlockers registry snapshot intent.operation release stand c := by
     intro b hb
     unfold aktionBlockers
     dsimp only
@@ -111,7 +125,7 @@ theorem release_catalog_aktion_effective {Γ : Registry} {S : Snapshot} {I : Int
     · exact Or.inl (Or.inl (Or.inl (Or.inr hb)))
     · exact Or.inl (Or.inl (Or.inr hb))
     · exact Or.inl (Or.inr hb)
-  have hw : (workspaceFindings S).blockers = [] := by
+  have hw : (workspaceFindings snapshot).blockers = [] := by
     apply hpart
     · intro b hb; exact hin b (Or.inl hb)
     · intro b hb
@@ -121,7 +135,7 @@ theorem release_catalog_aktion_effective {Γ : Registry} {S : Snapshot} {I : Int
       · simp only [blocking, List.mem_singleton] at hb
         subst hb
         simp [unbridgeableFor, unbridgeableCodes]
-  have hobs : envObserverBlockers S I.operation = [] := by
+  have hobs : envObserverBlockers snapshot intent.operation = [] := by
     apply hpart
     · intro b hb; exact hin b (Or.inr (Or.inl hb))
     · intro b hb
@@ -131,8 +145,9 @@ theorem release_catalog_aktion_effective {Γ : Registry} {S : Snapshot} {I : Int
         subst hb
         simp [unbridgeableFor]
       · cases hb
-  have hpres : (if handoverOperations.contains I.operation then
-      (labelPreservationFindings S (checkedLabel I.operation S)).blockers else []) = [] := by
+  have hpres : (if handoverOperations.contains intent.operation then
+      (labelPreservationFindings snapshot (checkedLabel intent.operation snapshot)).blockers
+          else []) = [] := by
     apply hpart
     · intro b hb; exact hin b (Or.inr (Or.inr (Or.inl hb)))
     · intro b hb
@@ -144,8 +159,9 @@ theorem release_catalog_aktion_effective {Γ : Registry} {S : Snapshot} {I : Int
           subst hb
           simp [unbridgeableFor, unbridgeableCodes]
       · cases hb
-  have hrec : (if unbridgeableOps.contains I.operation then
-      (recipientFindings Γ (actualRecipients Γ S) (checkedLabel I.operation S)).blockers
+  have hrec : (if unbridgeableOps.contains intent.operation then
+      (recipientFindings registry (actualRecipients registry snapshot)
+          (checkedLabel intent.operation snapshot)).blockers
       else []) = [] := by
     apply hpart
     · intro b hb; exact hin b (Or.inr (Or.inr (Or.inr hb)))
@@ -159,17 +175,18 @@ theorem release_catalog_aktion_effective {Γ : Registry} {S : Snapshot} {I : Int
           subst hb
           simp [unbridgeableFor]
       · cases hb
-  have hchecks : releaseChecks Γ (aktionRelease h auth nonce St') St' c = [] :=
+  have hchecks : releaseChecks registry (aktionRelease h auth nonce stand') stand' c = [] :=
     releaseChecks_nil.2 ⟨hh, Int.le_refl _, Int.le_refl _, hn, rfl, ha⟩
-  have hblock : releaseBlockers Γ S I.operation (aktionRelease h auth nonce St') St' c = [] := by
+  have hblock : releaseBlockers registry snapshot intent.operation
+      (aktionRelease h auth nonce stand') stand' c = [] := by
     simp only [releaseBlockers, aktionRelease, aktionBlockers]
     simp only [aktionRelease] at hchecks
     simp only [(by decide : ("aktionsfreigabe" == "offenlegungsfreigabe") = false),
       Bool.false_eq_true, ite_false, hw, hobs, hpres, hrec, hchecks, List.nil_append]
-  have henv' : Γ.environment? S.environment ≠ none := by
+  have henv' : registry.environment? snapshot.environment ≠ none := by
     simpa [Option.isSome_iff_ne_none] using henv
-  have hmem : I.operation ∈ outputOperations := List.contains_iff_mem.1 hop
-  have hdig' : (S.facts.lookup "output_content_digest").isNone = false := by simpa using hdig
+  have hmem : intent.operation ∈ outputOperations := List.contains_iff_mem.1 hop
+  have hdig' : (snapshot.facts.lookup "output_content_digest").isNone = false := by simpa using hdig
   unfold deriveWithRelease
   rw [hblock]
   simp [henv', hmem, hdig', hcls, aktionRelease]
@@ -182,9 +199,9 @@ def offenlegungBeyond (code : String) : Bool :=
 /-- An Offenlegungsfreigabe offer of a release catalog: the release was one,
 no code of the denial is beyond it, and the offer repeats call, Ausgabeart
 and Ziellabel. -/
-theorem release_catalog_offenlegung_mem {Γ : Registry} {c : CatalogCtx} {codes : List String}
+theorem release_catalog_offenlegung_mem {registry : Registry} {c : CatalogCtx} {codes : List String}
     {h art : String} {zl : List String} (hrule : c.rule = "release")
-    (hm : Go.offenlegung h art zl ∈ (catalogGos Γ c codes).flatten) :
+    (hm : Go.offenlegung h art zl ∈ (catalogGos registry c codes).flatten) :
     c.releaseKind = some "offenlegungsfreigabe" ∧ (∀ code ∈ codes, offenlegungBeyond code = false) ∧
     h = c.callHash.getD "" ∧ art = c.ausgabeart.getD "" ∧ zl = c.ziellabel := by
   simp only [catalogGos, List.mem_flatten, List.mem_map] at hm
@@ -214,33 +231,40 @@ theorem release_catalog_offenlegung_mem {Γ : Registry} {c : CatalogCtx} {codes 
   · simp [hrule] at hm
 
 /-- No empty promise after a denied Offenlegungsfreigabe (§ 2.8, § 4.9):
-the fresh GO the catalog offers is permitted at any stand `St'`, with a nonce
+the fresh GO the catalog offers is permitted at any stand `stand'`, with a nonce
 fresh there and an observer holding every needed Befugnis. With nothing to
 relax, any observer will do. -/
-theorem release_catalog_offenlegung_effective {Γ : Registry} {S : Snapshot} {I : Intent}
-    {R : Release} {St St' : Stand} {bs : List Blocker} {c h art nonce auth : String}
+theorem release_catalog_offenlegung_effective {registry : Registry} {snapshot : Snapshot}
+    {intent : Intent}
+    {release : Release} {stand stand' : Stand} {bs : List Blocker} {c h art nonce auth : String}
     {zl : List String}
-    (hd : deriveWithRelease Γ S I R St c = .decision (.deny bs))
+    (hd : deriveWithRelease registry snapshot intent release stand c = .decision (.deny bs))
     (hm : Go.offenlegung h art zl ∈
-      (catalogGos Γ (releaseCatalogCtx Γ S I.operation R c) (codesOf bs)).flatten)
-    (hn : St'.consumed.lookup nonce = none) (ha : auth ∈ Γ.observers)
-    (hb : ∀ b ∈ lockerungsbeduerftig Γ (checkedLabel "store" S) (actualRecipients Γ S),
-      befugnis Γ b auth art = true) :
-    deriveWithRelease Γ S I (offenlegungRelease h art zl auth nonce St') St' c =
-      .decision (.permit (proposalOf (offenlegungRelease h art zl auth nonce St') St' c)) := by
+      (catalogGos registry (releaseCatalogCtx registry snapshot intent.operation release c)
+        (codesOf bs)).flatten)
+    (hn : stand'.consumed.lookup nonce = none) (ha : auth ∈ registry.observers)
+    (hb : ∀ b ∈ lockerungsbeduerftig registry (checkedLabel "store" snapshot)
+      (actualRecipients registry snapshot),
+      befugnis registry b auth art = true) :
+    deriveWithRelease registry snapshot intent
+      (offenlegungRelease h art zl auth nonce stand') stand' c =
+      .decision
+        (.permit (proposalOf (offenlegungRelease h art zl auth nonce stand') stand' c)) := by
   obtain ⟨henv, _, hkop, hdig, hcls, hbs⟩ := release_decision hd
   obtain ⟨hkind, hany, hh, hart, hzl⟩ := release_catalog_offenlegung_mem rfl hm
   simp only [releaseCatalogCtx, Option.getD_some, Option.some.injEq] at hkind hh hart hzl
-  have hstore : I.operation = "store" := by
+  have hstore : intent.operation = "store" := by
     rcases hkop with hk | ⟨_, hs⟩
     · exact absurd (hkind.symm.trans hk) (by decide)
     · exact hs
-  have hbs' : bs = offenlegungBlockers Γ S R St c := by
+  have hbs' : bs = offenlegungBlockers registry snapshot release stand c := by
     rw [hbs bs rfl]
     simp [releaseBlockers, hkind]
-  have hcode : ∀ b ∈ offenlegungBlockers Γ S R St c, offenlegungBeyond b.code = false :=
+  have hcode : ∀ b ∈ offenlegungBlockers registry snapshot release stand c,
+      offenlegungBeyond b.code = false :=
     fun b hb => hany b.code (by rw [hbs']; exact List.mem_map_of_mem hb)
-  have hpart : ∀ part : List Blocker, (∀ b ∈ part, b ∈ offenlegungBlockers Γ S R St c) →
+  have hpart : ∀ part : List Blocker,
+      (∀ b ∈ part, b ∈ offenlegungBlockers registry snapshot release stand c) →
       (∀ b ∈ part, offenlegungBeyond b.code = true) → part = [] := by
     intro part hsub hbad
     cases part with
@@ -249,10 +273,11 @@ theorem release_catalog_offenlegung_effective {Γ : Registry} {S : Snapshot} {I 
       have := hcode b (hsub b List.mem_cons_self)
       rw [hbad b List.mem_cons_self] at this
       cases this
-  have hin : ∀ b, b ∈ (workspaceFindings S).blockers ∨
-      b ∈ (labelPreservationFindings S (checkedLabel "store" S)).blockers ∨
-      b ∈ envObserverBlockers S "store" ∨ b ∈ ziellabelBlockers Γ S R ∨
-      b ∈ ziellabelRecipientBlockers Γ S R → b ∈ offenlegungBlockers Γ S R St c := by
+  have hin : ∀ b, b ∈ (workspaceFindings snapshot).blockers ∨
+      b ∈ (labelPreservationFindings snapshot (checkedLabel "store" snapshot)).blockers ∨
+      b ∈ envObserverBlockers snapshot "store" ∨ b ∈ ziellabelBlockers registry snapshot release ∨
+      b ∈ ziellabelRecipientBlockers registry snapshot release →
+          b ∈ offenlegungBlockers registry snapshot release stand c := by
     intro b hb
     unfold offenlegungBlockers
     simp only [List.mem_append]
@@ -262,7 +287,7 @@ theorem release_catalog_offenlegung_effective {Γ : Registry} {S : Snapshot} {I 
     · exact Or.inl (Or.inl (Or.inl (Or.inr hb)))
     · exact Or.inl (Or.inl (Or.inr hb))
     · exact Or.inr hb
-  have hw : (workspaceFindings S).blockers = [] := by
+  have hw : (workspaceFindings snapshot).blockers = [] := by
     apply hpart
     · intro b hb; exact hin b (Or.inl hb)
     · intro b hb
@@ -272,7 +297,8 @@ theorem release_catalog_offenlegung_effective {Γ : Registry} {S : Snapshot} {I 
       · simp only [blocking, List.mem_singleton] at hb
         subst hb
         simp [offenlegungBeyond, unbridgeableCodes]
-  have hpres : (labelPreservationFindings S (checkedLabel "store" S)).blockers = [] := by
+  have hpres : (labelPreservationFindings snapshot
+      (checkedLabel "store" snapshot)).blockers = [] := by
     apply hpart
     · intro b hb; exact hin b (Or.inr (Or.inl hb))
     · intro b hb
@@ -282,7 +308,7 @@ theorem release_catalog_offenlegung_effective {Γ : Registry} {S : Snapshot} {I 
       · simp only [blocking, List.mem_singleton] at hb
         subst hb
         simp [offenlegungBeyond, unbridgeableCodes]
-  have hobs : envObserverBlockers S "store" = [] := by
+  have hobs : envObserverBlockers snapshot "store" = [] := by
     apply hpart
     · intro b hb; exact hin b (Or.inr (Or.inr (Or.inl hb)))
     · intro b hb
@@ -292,7 +318,7 @@ theorem release_catalog_offenlegung_effective {Γ : Registry} {S : Snapshot} {I 
         subst hb
         simp [offenlegungBeyond, offenlegungUnbridgeableCodes]
       · cases hb
-  have hzb : ziellabelBlockers Γ S R = [] := by
+  have hzb : ziellabelBlockers registry snapshot release = [] := by
     apply hpart
     · intro b hb; exact hin b (Or.inr (Or.inr (Or.inr (Or.inl hb))))
     · intro b hb
@@ -307,7 +333,7 @@ theorem release_catalog_offenlegung_effective {Γ : Registry} {S : Snapshot} {I 
           · simp only [List.mem_singleton] at hb; subst hb
             simp [offenlegungBeyond, offenlegungUnbridgeableCodes]
           · cases hb
-  have hzr : ziellabelRecipientBlockers Γ S R = [] := by
+  have hzr : ziellabelRecipientBlockers registry snapshot release = [] := by
     apply hpart
     · intro b hb; exact hin b (Or.inr (Or.inr (Or.inr (Or.inr hb))))
     · intro b hb
@@ -322,8 +348,8 @@ theorem release_catalog_offenlegung_effective {Γ : Registry} {S : Snapshot} {I 
           simp [offenlegungBeyond]
       · cases hb
   -- The offer repeats the presented release's Ausgabeart and Ziellabel.
-  have hausg : R.ausgabeart = some art := by
-    cases ha : R.ausgabeart with
+  have hausg : release.ausgabeart = some art := by
+    cases ha : release.ausgabeart with
     | none =>
       simp only [ziellabelBlockers, ha, Option.bind_none] at hzb
       split at hzb
@@ -332,40 +358,47 @@ theorem release_catalog_offenlegung_effective {Γ : Registry} {S : Snapshot} {I 
         · cases hzb
         · simp at hzb
     | some a => simp [ha] at hart; rw [hart]
-  have hfresh : ∀ (f : Release → List Blocker), (∀ R₁ R₂ : Release, R₁.ausgabeart = R₂.ausgabeart →
-      R₁.ziellabel = R₂.ziellabel → f R₁ = f R₂) →
-      f (offenlegungRelease h art zl auth nonce St') = f R :=
+  have hfresh : ∀ (f : Release → List Blocker),
+      (∀ release₁ release₂ : Release, release₁.ausgabeart = release₂.ausgabeart →
+      release₁.ziellabel = release₂.ziellabel → f release₁ = f release₂) →
+      f (offenlegungRelease h art zl auth nonce stand') = f release :=
     fun f hf => hf _ _ (by simp [offenlegungRelease, hausg]) (by simp [offenlegungRelease, hzl])
-  have hzb' : ziellabelBlockers Γ S (offenlegungRelease h art zl auth nonce St') = [] := by
-    rw [hfresh (ziellabelBlockers Γ S) (fun R₁ R₂ ha hz => by simp [ziellabelBlockers, ha, hz]),
+  have hzb' : ziellabelBlockers registry snapshot
+      (offenlegungRelease h art zl auth nonce stand') = [] := by
+    rw [hfresh (ziellabelBlockers registry snapshot)
+        (fun release₁ release₂ ha hz => by simp [ziellabelBlockers, ha, hz]),
       hzb]
-  have hzr' : ziellabelRecipientBlockers Γ S (offenlegungRelease h art zl auth nonce St') = [] := by
-    rw [hfresh (ziellabelRecipientBlockers Γ S)
-      (fun R₁ R₂ _ hz => by simp [ziellabelRecipientBlockers, hz]), hzr]
-  have hchecks : releaseChecks Γ (offenlegungRelease h art zl auth nonce St') St' c = [] :=
+  have hzr' : ziellabelRecipientBlockers registry snapshot
+      (offenlegungRelease h art zl auth nonce stand') = [] := by
+    rw [hfresh (ziellabelRecipientBlockers registry snapshot)
+      (fun release₁ release₂ _ hz => by simp [ziellabelRecipientBlockers, hz]), hzr]
+  have hchecks : releaseChecks registry (offenlegungRelease h art zl auth nonce stand')
+      stand' c = [] :=
     releaseChecks_nil.2 ⟨hh, Int.le_refl _, Int.le_refl _, hn, rfl, ha⟩
-  have hbef : befugnisBlockers Γ S (offenlegungRelease h art zl auth nonce St') = [] := by
+  have hbef : befugnisBlockers registry snapshot
+      (offenlegungRelease h art zl auth nonce stand') = [] := by
     unfold befugnisBlockers
     rw [List.filterMap_eq_nil_iff]
     intro b hx
     simp [offenlegungRelease, hb b hx]
-  have hblock : releaseBlockers Γ S I.operation (offenlegungRelease h art zl auth nonce St') St' c =
+  have hblock : releaseBlockers registry snapshot intent.operation
+      (offenlegungRelease h art zl auth nonce stand') stand' c =
       [] := by
     simp only [releaseBlockers, offenlegungRelease, beq_self_eq_true, ite_true,
       offenlegungBlockers]
     simp only [offenlegungRelease] at hchecks hzb' hbef hzr'
     simp [hw, hpres, hchecks, hobs, hzb', hbef, hzr']
-  have henv' : Γ.environment? S.environment ≠ none := by
+  have henv' : registry.environment? snapshot.environment ≠ none := by
     simpa [Option.isSome_iff_ne_none] using henv
-  have hdig' : (S.facts.lookup "output_content_digest").isNone = false := by simpa using hdig
+  have hdig' : (snapshot.facts.lookup "output_content_digest").isNone = false := by simpa using hdig
   unfold deriveWithRelease
   rw [hblock]
   simp [henv', hdig', hcls, offenlegungRelease, hstore, (by decide : "store" ∈ outputOperations)]
 
 /-- A Befugnis names an observer, once `Registry.compile/1` has checked the
 authorities. -/
-theorem befugnis_known {Γ : Registry} (hak : Γ.AuthoritiesKnown) {b a art : String}
-    (h : befugnis Γ b a art = true) : a ∈ Γ.observers := by
+theorem befugnis_known {registry : Registry} (hak : registry.AuthoritiesKnown) {b a art : String}
+    (h : befugnis registry b a art = true) : a ∈ registry.observers := by
   unfold befugnis at h
   split at h
   · cases h
@@ -378,26 +411,31 @@ theorem befugnis_known {Γ : Registry} (hak : Γ.AuthoritiesKnown) {b a art : St
 /-- Someone can take the offer up. The catalog offers an Offenlegungsfreigabe
 only if the denied release lacked no Befugnis (`lockerungsbefugnis_fehlt` is
 beyond it), so its authority serves; with nothing to relax, any observer. -/
-theorem release_catalog_offenlegung_grantable {Γ : Registry} {S : Snapshot} {I : Intent}
-    {R : Release} {St St' : Stand} {bs : List Blocker} {c h art nonce : String}
+theorem release_catalog_offenlegung_grantable {registry : Registry} {snapshot : Snapshot}
+    {intent : Intent}
+    {release : Release} {stand stand' : Stand} {bs : List Blocker} {c h art nonce : String}
     {zl : List String}
-    (hd : deriveWithRelease Γ S I R St c = .decision (.deny bs))
+    (hd : deriveWithRelease registry snapshot intent release stand c = .decision (.deny bs))
     (hm : Go.offenlegung h art zl ∈
-      (catalogGos Γ (releaseCatalogCtx Γ S I.operation R c) (codesOf bs)).flatten)
-    (hn : St'.consumed.lookup nonce = none) (hak : Γ.AuthoritiesKnown)
-    (hobs : Γ.observers ≠ []) :
-    ∃ auth, deriveWithRelease Γ S I (offenlegungRelease h art zl auth nonce St') St' c =
-      .decision (.permit (proposalOf (offenlegungRelease h art zl auth nonce St') St' c)) := by
+      (catalogGos registry (releaseCatalogCtx registry snapshot intent.operation release c)
+        (codesOf bs)).flatten)
+    (hn : stand'.consumed.lookup nonce = none) (hak : registry.AuthoritiesKnown)
+    (hobs : registry.observers ≠ []) :
+    ∃ auth, deriveWithRelease registry snapshot intent
+      (offenlegungRelease h art zl auth nonce stand') stand' c =
+      .decision
+        (.permit (proposalOf (offenlegungRelease h art zl auth nonce stand') stand' c)) := by
   obtain ⟨_, _, _, _, _, hbs⟩ := release_decision hd
   obtain ⟨hkind, hany, _, hart, _⟩ := release_catalog_offenlegung_mem rfl hm
   simp only [releaseCatalogCtx, Option.some.injEq] at hkind hart
-  have hbs' : bs = offenlegungBlockers Γ S R St c := by
+  have hbs' : bs = offenlegungBlockers registry snapshot release stand c := by
     rw [hbs bs rfl]
     simp [releaseBlockers, hkind]
-  have hbef : ∀ b ∈ lockerungsbeduerftig Γ (checkedLabel "store" S) (actualRecipients Γ S),
-      befugnis Γ b R.authority art = true := by
+  have hbef : ∀ b ∈ lockerungsbeduerftig registry (checkedLabel "store" snapshot)
+      (actualRecipients registry snapshot),
+      befugnis registry b release.authority art = true := by
     intro b hb
-    cases hf : befugnis Γ b R.authority art
+    cases hf : befugnis registry b release.authority art
     · have hmem : ({ code := "lockerungsbefugnis_fehlt", binding := some b } : Blocker) ∈ bs := by
         rw [hbs']
         simp only [offenlegungBlockers, List.mem_append]
@@ -407,37 +445,45 @@ theorem release_catalog_offenlegung_grantable {Γ : Registry} {S : Snapshot} {I 
       have := hany _ (List.mem_map_of_mem hmem)
       simp [offenlegungBeyond, offenlegungUnbridgeableCodes] at this
     · rfl
-  cases hl : lockerungsbeduerftig Γ (checkedLabel "store" S) (actualRecipients Γ S) with
+  cases hl : lockerungsbeduerftig registry (checkedLabel "store" snapshot)
+      (actualRecipients registry snapshot) with
   | nil =>
     obtain ⟨o, ho⟩ := List.exists_mem_of_ne_nil _ hobs
     exact ⟨o, release_catalog_offenlegung_effective hd hm hn ho (by simp [hl])⟩
   | cons b _ =>
     have hb := hbef b (by simp [hl])
-    exact ⟨R.authority, release_catalog_offenlegung_effective hd hm hn (befugnis_known hak hb) hbef⟩
+    exact ⟨release.authority,
+           release_catalog_offenlegung_effective hd hm hn (befugnis_known hak hb) hbef⟩
 
 /-- `release_catalog_aktion_effective` for the whole catalog of a denied release. -/
-theorem release_remedies_aktion_effective {Γ : Registry} {S : Snapshot} {I : Intent}
-    {R : Release} {St St' : Stand} {bs : List Blocker} {c h nonce auth : String}
-    (hd : deriveWithRelease Γ S I R St c = .decision (.deny bs))
+theorem release_remedies_aktion_effective {registry : Registry} {snapshot : Snapshot}
+    {intent : Intent}
+    {release : Release} {stand stand' : Stand} {bs : List Blocker} {c h nonce auth : String}
+    (hd : deriveWithRelease registry snapshot intent release stand c = .decision (.deny bs))
     (hm : Transition.go (.aktion h) ∈
-      (catalog Γ (releaseCatalogCtx Γ S I.operation R c) (bs.map Blocker.finding)).flatten)
-    (hn : St'.consumed.lookup nonce = none) (ha : auth ∈ Γ.observers) :
-    deriveWithRelease Γ S I (aktionRelease h auth nonce St') St' c =
-      .decision (.permit (proposalOf (aktionRelease h auth nonce St') St' c)) :=
+      (catalog registry (releaseCatalogCtx registry snapshot intent.operation release c)
+        (bs.map Blocker.finding)).flatten)
+    (hn : stand'.consumed.lookup nonce = none) (ha : auth ∈ registry.observers) :
+    deriveWithRelease registry snapshot intent (aktionRelease h auth nonce stand') stand' c =
+      .decision (.permit (proposalOf (aktionRelease h auth nonce stand') stand' c)) :=
   release_catalog_aktion_effective hd (deny_go_mem hm) hn ha
 
 /-- `release_catalog_offenlegung_effective` for the whole catalog of a denied release. -/
-theorem release_remedies_offenlegung_effective {Γ : Registry} {S : Snapshot} {I : Intent}
-    {R : Release} {St St' : Stand} {bs : List Blocker} {c h art nonce auth : String}
+theorem release_remedies_offenlegung_effective {registry : Registry} {snapshot : Snapshot}
+    {intent : Intent}
+    {release : Release} {stand stand' : Stand} {bs : List Blocker} {c h art nonce auth : String}
     {zl : List String}
-    (hd : deriveWithRelease Γ S I R St c = .decision (.deny bs))
+    (hd : deriveWithRelease registry snapshot intent release stand c = .decision (.deny bs))
     (hm : Transition.go (.offenlegung h art zl) ∈
-      (catalog Γ (releaseCatalogCtx Γ S I.operation R c) (bs.map Blocker.finding)).flatten)
-    (hn : St'.consumed.lookup nonce = none) (ha : auth ∈ Γ.observers)
-    (hb : ∀ b ∈ lockerungsbeduerftig Γ (checkedLabel "store" S) (actualRecipients Γ S),
-      befugnis Γ b auth art = true) :
-    deriveWithRelease Γ S I (offenlegungRelease h art zl auth nonce St') St' c =
-      .decision (.permit (proposalOf (offenlegungRelease h art zl auth nonce St') St' c)) :=
+      (catalog registry (releaseCatalogCtx registry snapshot intent.operation release c)
+        (bs.map Blocker.finding)).flatten)
+    (hn : stand'.consumed.lookup nonce = none) (ha : auth ∈ registry.observers)
+    (hb : ∀ b ∈ lockerungsbeduerftig registry (checkedLabel "store" snapshot)
+      (actualRecipients registry snapshot),
+      befugnis registry b auth art = true) :
+    deriveWithRelease registry snapshot intent
+      (offenlegungRelease h art zl auth nonce stand') stand' c =
+      .decision (.permit (proposalOf (offenlegungRelease h art zl auth nonce stand') stand' c)) :=
   release_catalog_offenlegung_effective hd (deny_go_mem hm) hn ha hb
 
 end KomkiSpec

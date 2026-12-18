@@ -62,8 +62,8 @@ theorem planned_ascending {ts : List Transition} (h : Ascending ts) (p : Transit
     exact rank_le_four a
 
 /-- § 2.8: the normative order holds in every entry of the catalog. -/
-theorem catalog_ascending (Γ : Registry) (c : CatalogCtx) (fs : List Finding) :
-    ∀ e ∈ catalog Γ c fs, Ascending e := by
+theorem catalog_ascending (registry : Registry) (c : CatalogCtx) (fs : List Finding) :
+    ∀ e ∈ catalog registry c fs, Ascending e := by
   intro e he
   unfold catalog at he
   dsimp only at he
@@ -90,45 +90,50 @@ def derivedBlockerCodes : List String :=
 /-- The evidence codes it can report. -/
 def derivedEvidenceCodes : List String := ["missing_fact", "recipients_unproven"]
 
-theorem premise_codes {Γ : Registry} {S : Snapshot} {rule : String} :
-    ∀ f ∈ premiseFindings Γ S rule,
+theorem premise_codes {registry : Registry} {snapshot : Snapshot} {rule : String} :
+    ∀ f ∈ premiseFindings registry snapshot rule,
       (∀ b ∈ f.blockers, b.code ∈ derivedBlockerCodes) ∧
       (∀ e ∈ f.evidence, e.code ∈ derivedEvidenceCodes) := by
   intro f hf
   unfold premiseFindings at hf
   dsimp only at hf
-  have cond : ∀ x, (∀ b ∈ (conditionFindings Γ S rule x).blockers, b.code ∈ derivedBlockerCodes) ∧
-      (∀ e ∈ (conditionFindings Γ S rule x).evidence, e.code ∈ derivedEvidenceCodes) := by
+  have cond : ∀ x,
+      (∀ b ∈ (conditionFindings registry snapshot rule x).blockers, b.code ∈ derivedBlockerCodes) ∧
+      (∀ e ∈ (conditionFindings registry snapshot rule x).evidence,
+       e.code ∈ derivedEvidenceCodes) := by
     intro x
     unfold conditionFindings
     split
     · simp [blocking, derivedBlockerCodes]
     · split <;> simp [blocking, lacking, holds, derivedBlockerCodes, derivedEvidenceCodes]
-  have basis : ∀ n, (∀ b ∈ (basisFindings S n).blockers, b.code ∈ derivedBlockerCodes) ∧
-      (∀ e ∈ (basisFindings S n).evidence, e.code ∈ derivedEvidenceCodes) := by
+  have basis : ∀ n, (∀ b ∈ (basisFindings snapshot n).blockers, b.code ∈ derivedBlockerCodes) ∧
+      (∀ e ∈ (basisFindings snapshot n).evidence, e.code ∈ derivedEvidenceCodes) := by
     intro n
     unfold basisFindings
     split
     · simp [holds]
     · split <;> simp [blocking, derivedBlockerCodes]
     · simp [lacking, derivedEvidenceCodes]
-  have env : (∀ b ∈ (envFindings S).blockers, b.code ∈ derivedBlockerCodes) ∧
-      (∀ e ∈ (envFindings S).evidence, e.code ∈ derivedEvidenceCodes) := by
+  have env : (∀ b ∈ (envFindings snapshot).blockers, b.code ∈ derivedBlockerCodes) ∧
+      (∀ e ∈ (envFindings snapshot).evidence, e.code ∈ derivedEvidenceCodes) := by
     unfold envFindings; split <;> simp [holds, lacking, derivedEvidenceCodes]
-  have quar : (∀ b ∈ (quarantineFindings S).blockers, b.code ∈ derivedBlockerCodes) ∧
-      (∀ e ∈ (quarantineFindings S).evidence, e.code ∈ derivedEvidenceCodes) := by
+  have quar : (∀ b ∈ (quarantineFindings snapshot).blockers, b.code ∈ derivedBlockerCodes) ∧
+      (∀ e ∈ (quarantineFindings snapshot).evidence, e.code ∈ derivedEvidenceCodes) := by
     unfold quarantineFindings; split <;> simp [holds, blocking, derivedBlockerCodes]
-  have ws : (∀ b ∈ (workspaceFindings S).blockers, b.code ∈ derivedBlockerCodes) ∧
-      (∀ e ∈ (workspaceFindings S).evidence, e.code ∈ derivedEvidenceCodes) := by
+  have ws : (∀ b ∈ (workspaceFindings snapshot).blockers, b.code ∈ derivedBlockerCodes) ∧
+      (∀ e ∈ (workspaceFindings snapshot).evidence, e.code ∈ derivedEvidenceCodes) := by
     unfold workspaceFindings; split <;> simp [holds, blocking, derivedBlockerCodes]
-  have incl : ∀ L, (∀ b ∈ (labelInclusionFindings S L).blockers, b.code ∈ derivedBlockerCodes) ∧
-      (∀ e ∈ (labelInclusionFindings S L).evidence, e.code ∈ derivedEvidenceCodes) := by
+  have incl : ∀ L,
+      (∀ b ∈ (labelInclusionFindings snapshot L).blockers, b.code ∈ derivedBlockerCodes) ∧
+      (∀ e ∈ (labelInclusionFindings snapshot L).evidence, e.code ∈ derivedEvidenceCodes) := by
     intro L; unfold labelInclusionFindings; split <;> simp [holds, blocking, derivedBlockerCodes]
-  have pres : ∀ L, (∀ b ∈ (labelPreservationFindings S L).blockers, b.code ∈ derivedBlockerCodes) ∧
-      (∀ e ∈ (labelPreservationFindings S L).evidence, e.code ∈ derivedEvidenceCodes) := by
+  have pres : ∀ L,
+      (∀ b ∈ (labelPreservationFindings snapshot L).blockers, b.code ∈ derivedBlockerCodes) ∧
+      (∀ e ∈ (labelPreservationFindings snapshot L).evidence, e.code ∈ derivedEvidenceCodes) := by
     intro L; unfold labelPreservationFindings; split <;> simp [holds, blocking, derivedBlockerCodes]
-  have recp : ∀ rho L, (∀ b ∈ (recipientFindings Γ rho L).blockers, b.code ∈ derivedBlockerCodes) ∧
-      (∀ e ∈ (recipientFindings Γ rho L).evidence, e.code ∈ derivedEvidenceCodes) := by
+  have recp : ∀ rho L,
+      (∀ b ∈ (recipientFindings registry rho L).blockers, b.code ∈ derivedBlockerCodes) ∧
+      (∀ e ∈ (recipientFindings registry rho L).evidence, e.code ∈ derivedEvidenceCodes) := by
     intro rho L; unfold recipientFindings; dsimp only; split <;> simp [holds, blocking, derivedBlockerCodes]
   by_cases ha : (rule == "admit") = true
   · simp only [ha, ite_true, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
@@ -181,10 +186,10 @@ theorem mem_ordered {t : Transition} {ts : List Transition} (ht : t ∈ ts) (hr 
 
 /-- Every code `derive` reports has a continuation `ordered` keeps:
 `neuer_raum`, or for a quarantined object the Erstklassifikation. -/
-theorem regular_keeps {Γ : Registry} {c : CatalogCtx} {f : Finding}
+theorem regular_keeps {registry : Registry} {c : CatalogCtx} {f : Finding}
     (h : (f.evidence = false ∧ f.code ∈ derivedBlockerCodes) ∨
       (f.evidence = true ∧ f.code ∈ derivedEvidenceCodes)) :
-    ∃ t ∈ regularTransitions Γ c f, t.rank ≠ 0 := by
+    ∃ t ∈ regularTransitions registry c f, t.rank ≠ 0 := by
   have hnr : (neuerRaum c).rank ≠ 0 := by simp [neuerRaum, Transition.rank]
   rcases h with ⟨hev, hc⟩ | ⟨hev, hc⟩
   · simp only [derivedBlockerCodes, List.mem_cons, List.not_mem_nil, or_false] at hc
@@ -202,11 +207,11 @@ theorem fill_nonempty {l : List Transition} {n : Transition} :
   · next h => intro hl; rw [hl] at h; exact h rfl
 
 /-- No entry of the catalog is empty when its findings come from `derive`. -/
-theorem catalog_nonempty {Γ : Registry} {c : CatalogCtx} {fs : List Finding}
+theorem catalog_nonempty {registry : Registry} {c : CatalogCtx} {fs : List Finding}
     (hrel : c.rule ≠ "release")
     (hfs : ∀ f ∈ fs, (f.evidence = false ∧ f.code ∈ derivedBlockerCodes) ∨
       (f.evidence = true ∧ f.code ∈ derivedEvidenceCodes)) :
-    ∀ e ∈ catalog Γ c fs, e ≠ [] := by
+    ∀ e ∈ catalog registry c fs, e ≠ [] := by
   intro e he
   have hr : (c.rule == "release") = false := by simpa using hrel
   unfold catalog at he
@@ -216,15 +221,15 @@ theorem catalog_nonempty {Γ : Registry} {c : CatalogCtx} {fs : List Finding}
     obtain ⟨f', hf', rfl⟩ := List.mem_map.1 hm
     dsimp only
     simp only [hr, Bool.false_eq_true, ite_false]
-    obtain ⟨t, ht, hrank⟩ := regular_keeps (Γ := Γ) (c := c) (hfs f' hf')
+    obtain ⟨t, ht, hrank⟩ := regular_keeps (registry := registry) (c := c) (hfs f' hf')
     exact List.ne_nil_of_mem (mem_ordered ht hrank)
   · obtain ⟨p, hm, rfl⟩ := List.mem_map.1 he
     obtain ⟨f', _, rfl⟩ := List.mem_map.1 hm
     exact fill_nonempty
 
-theorem decideRule_indeterminate {Γ : Registry} {S : Snapshot} {I : Intent}
-    {es : List Evidence} (h : decideRule Γ S I = .indeterminate es) :
-    es = evidenceOf (premiseFindings Γ S I.operation) := by
+theorem decideRule_indeterminate {registry : Registry} {snapshot : Snapshot} {intent : Intent}
+    {es : List Evidence} (h : decideRule registry snapshot intent = .indeterminate es) :
+    es = evidenceOf (premiseFindings registry snapshot intent.operation) := by
   unfold decideRule at h
   dsimp only at h
   split at h
@@ -237,9 +242,11 @@ theorem rule_not_release {r : String} (h : proofRules.contains r = true) : r ≠
   rcases proofRules_cases (List.contains_iff_mem.1 h) with rfl | rfl | rfl | rfl <;> decide
 
 /-- No bare `deny` (§ 2.8, APPA theorem 5): every blocker gets a continuation. -/
-theorem derive_deny_remedied {Γ : Registry} {S : Snapshot} {I : Intent} {bs : List Blocker}
-    {c : String} (hd : derive Γ S I = .decision (.deny bs)) :
-    ∀ e ∈ catalog Γ (normalCatalogCtx Γ S I.operation c) (bs.map Blocker.finding), e ≠ [] := by
+theorem derive_deny_remedied {registry : Registry} {snapshot : Snapshot} {intent : Intent}
+    {bs : List Blocker}
+    {c : String} (hd : derive registry snapshot intent = .decision (.deny bs)) :
+    ∀ e ∈ catalog registry (normalCatalogCtx registry snapshot intent.operation c)
+    (bs.map Blocker.finding), e ≠ [] := by
   obtain ⟨hr, _, _, hdr⟩ := derive_decision hd
   have hbs := decideRule_deny hdr
   apply catalog_nonempty (by simpa [normalCatalogCtx] using rule_not_release hr)
@@ -251,9 +258,11 @@ theorem derive_deny_remedied {Γ : Registry} {S : Snapshot} {I : Intent} {bs : L
   exact Or.inl ⟨rfl, (premise_codes g hg).1 b hb⟩
 
 /-- No bare `indeterminate`: every missing piece of evidence gets a continuation. -/
-theorem derive_indeterminate_remedied {Γ : Registry} {S : Snapshot} {I : Intent}
-    {es : List Evidence} {c : String} (hd : derive Γ S I = .decision (.indeterminate es)) :
-    ∀ e ∈ catalog Γ (normalCatalogCtx Γ S I.operation c) (es.map Evidence.finding), e ≠ [] := by
+theorem derive_indeterminate_remedied {registry : Registry} {snapshot : Snapshot} {intent : Intent}
+    {es : List Evidence} {c : String}
+    (hd : derive registry snapshot intent = .decision (.indeterminate es)) :
+    ∀ e ∈ catalog registry (normalCatalogCtx registry snapshot intent.operation c)
+    (es.map Evidence.finding), e ≠ [] := by
   obtain ⟨hr, _, _, hdr⟩ := derive_decision hd
   have hes := decideRule_indeterminate hdr
   apply catalog_nonempty (by simpa [normalCatalogCtx] using rule_not_release hr)
@@ -266,8 +275,8 @@ theorem derive_indeterminate_remedied {Γ : Registry} {S : Snapshot} {I : Intent
 
 /-- No bare `deny` after a release either (§ 2.8): every blocker of a release
 branch gets a continuation, a fresh GO or `neuer_raum`. -/
-theorem release_remedied {Γ : Registry} {c : CatalogCtx} (hrel : c.rule = "release")
-    (fs : List Finding) : ∀ e ∈ catalog Γ c fs, e ≠ [] := by
+theorem release_remedied {registry : Registry} {c : CatalogCtx} (hrel : c.rule = "release")
+    (fs : List Finding) : ∀ e ∈ catalog registry c fs, e ≠ [] := by
   intro e he
   have hr : (c.rule == "release") = true := by simpa using hrel
   unfold catalog at he
