@@ -18,7 +18,8 @@ for theorem in verify_sound verify_admitDerivable verify_emitDerivable verify_ha
   derive_deny_stable Registry.wellFormed_sound Snapshot.wellFormed_sound \
   Registry.wellFormed_authorities Registry.compiledOk_sound Snapshot.validated_sound \
   snapshotError_validated registryError_compiledOk Json.canonical_injective callHashInput_isSome \
-  callHashInput_injective aktion_permit offenlegung_permit release_single_use advance_cas \
+  callHashInput_injective enginePath_preservation enginePath_handover enginePath_no_forbidden \
+  emit_assignment aktion_permit offenlegung_permit release_single_use advance_cas \
   catalog_aktion_effective catalog_offenlegung_effective catalog_gos \
   release_catalog_aktion_effective release_catalog_offenlegung_effective \
   release_catalog_offenlegung_grantable release_remedies_aktion_effective \
