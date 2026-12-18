@@ -51,8 +51,8 @@ def requiredPremises (rule : String) : List String := fixedPremises rule ++ ["bi
 /-- `Derive.checked_label/3`: B_W for `admit` and `emit`, λ(y) for `store`
 and `transfer` (§ 2.4). `Context` has checked that λ(y) is sorted and
 unique, so `Enum.sort(Enum.uniq(_))` keeps it as it is. -/
-def checkedLabel (rule : String) (S : Snapshot) : List String :=
-  if handoverOperations.contains rule then S.objectLabels else S.workspaceBindings
+def checkedLabel (rule : String) (snapshot : Snapshot) : List String :=
+  if handoverOperations.contains rule then snapshot.objectLabels else snapshot.workspaceBindings
 
 /-- `@premise_kinds_by_name` in `verify.ex` (§ 2.5). -/
 def kindTable : List (String × String) :=
@@ -71,9 +71,11 @@ def kindTable : List (String × String) :=
 /-! ## Steps 1–3: structure -/
 
 /-- Step 1: references and rule. -/
-def referencesOk (Γ : Registry) (S : Snapshot) (I : Intent) (P : Proof) : Bool :=
-  P.snapshotRef == S.snapshotId && P.registryRef == Γ.registryId &&
-  P.intentRef == I.intentId && proofRules.contains P.rule && P.rule == I.operation
+def referencesOk (registry : Registry) (snapshot : Snapshot) (intent : Intent)
+    (proof : Proof) : Bool :=
+  proof.snapshotRef == snapshot.snapshotId && proof.registryRef == registry.registryId &&
+  proof.intentRef == intent.intentId && proofRules.contains proof.rule &&
+      proof.rule == intent.operation
 
 /-- A `binding_condition` slot exists only for a binding of the checked label. -/
 def boundTo (bindings : List String) (p : Premise) : Bool :=
@@ -105,25 +107,26 @@ def requiredSetOk (rule : String) (bindings : List String) (ps : List Premise) :
 /-! ## Steps 4–8: premises, recomputed from registry and snapshot -/
 
 /-- Step 4: the claim mirrors the snapshot, and the snapshot value is `true` (#480). -/
-def factPremiseOk (S : Snapshot) (p : Premise) : Bool :=
+def factPremiseOk (snapshot : Snapshot) (p : Premise) : Bool :=
   match p.strField? "fact" with
   | some f =>
-    if f == "workspace_contract_valid" then p.value == S.workspaceValid && S.workspaceValid
+    if f == "workspace_contract_valid" then p.value == snapshot.workspaceValid &&
+        snapshot.workspaceValid
     else
-      match S.fact? f with
+      match snapshot.fact? f with
       | some (.bool b) => p.value == b && b
       | _ => false
   | none => false
 
 /-- Step 5. -/
-def quarantineOk (S : Snapshot) (p : Premise) : Bool :=
-  S.classification == "classified" && p.value
+def quarantineOk (snapshot : Snapshot) (p : Premise) : Bool :=
+  snapshot.classification == "classified" && p.value
 
 /-- Step 6 for `admit`: λ(x) ⊆ B_W, claims as computed. -/
-def labelInclusionOk (S : Snapshot) (p : Premise) : Bool :=
-  S.objectLabels.all S.workspaceBindings.contains && p.value &&
-  p.get? "object_labels" == some (strs (sortStrings S.objectLabels)) &&
-  p.get? "checked_label" == some (strs S.workspaceBindings)
+def labelInclusionOk (snapshot : Snapshot) (p : Premise) : Bool :=
+  snapshot.objectLabels.all snapshot.workspaceBindings.contains && p.value &&
+  p.get? "object_labels" == some (strs (sortStrings snapshot.objectLabels)) &&
+  p.get? "checked_label" == some (strs snapshot.workspaceBindings)
 
 /-- The strings of a JSON array; `none` if one element is no string. -/
 def strings? (xs : List JVal) : Option (List String) :=
@@ -133,50 +136,52 @@ def strings? (xs : List JVal) : Option (List String) :=
 
 /-- Step 6 for `emit`: `assigned_label` is B_W as a set, the other claims
 exactly (`label_assignment_ok?/2`). -/
-def labelAssignmentOk (S : Snapshot) (p : Premise) : Bool :=
+def labelAssignmentOk (snapshot : Snapshot) (p : Premise) : Bool :=
   (match p.get? "assigned_label" with
    | some (.arr xs) =>
      match strings? xs with
-     | some ls => sortDedup ls == S.workspaceBindings
+     | some ls => sortDedup ls == snapshot.workspaceBindings
      | none => false
    | _ => false) &&
-  p.get? "checked_label" == some (strs S.workspaceBindings) && p.value
+  p.get? "checked_label" == some (strs snapshot.workspaceBindings) && p.value
 
 /-- Step 6 for `store` and `transfer`: B_W ⊆ λ(y), claims as computed. Never
 holds in a tree of another rule. -/
-def labelPreservationOk (S : Snapshot) (rule : String) (p : Premise) : Bool :=
+def labelPreservationOk (snapshot : Snapshot) (rule : String) (p : Premise) : Bool :=
   handoverOperations.contains rule &&
-  S.workspaceBindings.all (checkedLabel rule S).contains && p.value &&
-  p.get? "workspace_bindings" == some (strs S.workspaceBindings) &&
-  p.get? "checked_label" == some (strs (checkedLabel rule S))
+  snapshot.workspaceBindings.all (checkedLabel rule snapshot).contains && p.value &&
+  p.get? "workspace_bindings" == some (strs snapshot.workspaceBindings) &&
+  p.get? "checked_label" == some (strs (checkedLabel rule snapshot))
 
 /-- `Calculus.allowed_recipients/2`: R_Γ(∅) = 𝒪, otherwise the sorted
 intersection of all readers. Readers are unique (`Registry.compile/1`), so
 the filtered list equals Elixir's sorted `MapSet` without deduplication. -/
-def allowedRecipients (Γ : Registry) : List String → List String
-  | [] => Γ.observers
+def allowedRecipients (registry : Registry) : List String → List String
+  | [] => registry.observers
   | b :: bs =>
-    sortStrings ((Γ.readersOf b).filter fun o => bs.all fun b' => (Γ.readersOf b').contains o)
+    sortStrings ((registry.readersOf b).filter fun o => bs.all fun b' =>
+      (registry.readersOf b').contains o)
 
 /-- Step 7: ρ_Γ(c) ⊆ R_Γ(checked label), claims as computed. -/
-def recipientInclusionOk (Γ : Registry) (S : Snapshot) (checked : List String) (p : Premise) :
+def recipientInclusionOk (registry : Registry) (snapshot : Snapshot) (checked : List String)
+    (p : Premise) :
     Bool :=
-  match Γ.environment? S.environment with
+  match registry.environment? snapshot.environment with
   | none => false
   | some env =>
     let rho := sortStrings env
-    let allowed := allowedRecipients Γ checked
+    let allowed := allowedRecipients registry checked
     rho.all allowed.contains && p.value &&
     p.get? "actual_recipients" == some (strs rho) &&
     p.get? "allowed_recipients" == some (strs allowed)
 
 /-- Step 8: the registry's expression for the tree's rule, exactly as
 claimed, evaluates to `true` (#477). -/
-def conditionOk (Γ : Registry) (S : Snapshot) (rule : String) (p : Premise) : Bool :=
+def conditionOk (registry : Registry) (snapshot : Snapshot) (rule : String) (p : Premise) : Bool :=
   match p.strField? "binding" with
   | none => false
   | some b =>
-    match Γ.ruleExpr? b rule with
+    match registry.ruleExpr? b rule with
     | none => false
     | some j =>
       match Expr.ofJVal j with
@@ -184,28 +189,29 @@ def conditionOk (Γ : Registry) (S : Snapshot) (rule : String) (p : Premise) : B
       | some e =>
         p.get? "expression" == some j &&
         p.get? "fact_refs" == some (strs (sortDedup e.fields)) &&
-        eval S.fact? e == .true && p.value
+        eval snapshot.fact? e == .true && p.value
 
 /-- Steps 4–8 for one premise of a tree for `rule`, dispatched by kind and
 name as in `predicate_reasons/3`. As there, `label_assignment` is checked
 only in `emit` trees and passes in others, and `label_preservation` holds
 only in `store` and `transfer` trees; step 3 rejects a premise the rule has
 no slot for before. -/
-def premiseOk (Γ : Registry) (S : Snapshot) (rule : String) (p : Premise) : Bool :=
-  if p.kind == "fact" then factPremiseOk S p
-  else if p.kind == "object_check" then quarantineOk S p
-  else if p.kind == "condition" then conditionOk Γ S rule p
+def premiseOk (registry : Registry) (snapshot : Snapshot) (rule : String) (p : Premise) : Bool :=
+  if p.kind == "fact" then factPremiseOk snapshot p
+  else if p.kind == "object_check" then quarantineOk snapshot p
+  else if p.kind == "condition" then conditionOk registry snapshot rule p
   else if p.kind == "computed" then
-    if p.name == "label_inclusion" then labelInclusionOk S p
-    else if p.name == "label_assignment" then rule != "emit" || labelAssignmentOk S p
-    else if p.name == "label_preservation" then labelPreservationOk S rule p
-    else if p.name == "recipient_inclusion" then recipientInclusionOk Γ S (checkedLabel rule S) p
+    if p.name == "label_inclusion" then labelInclusionOk snapshot p
+    else if p.name == "label_assignment" then rule != "emit" || labelAssignmentOk snapshot p
+    else if p.name == "label_preservation" then labelPreservationOk snapshot rule p
+    else if p.name == "recipient_inclusion"
+        then recipientInclusionOk registry snapshot (checkedLabel rule snapshot) p
     else true
   else true
 
 /-- `Context.ensure_output_input/1`: the digest fact and a classified object (§ 4.5, #628). -/
-def outputInputOk (S : Snapshot) : Bool :=
-  (S.facts.lookup "output_content_digest").isSome && S.classification == "classified"
+def outputInputOk (snapshot : Snapshot) : Bool :=
+  (snapshot.facts.lookup "output_content_digest").isSome && snapshot.classification == "classified"
 
 inductive Outcome where
   | valid
@@ -218,12 +224,14 @@ inductive Outcome where
 operation lacks its prerequisites (#628), otherwise `valid` iff steps 1–9
 pass. Step 2 is the `checkedLabel` test (B_W for `admit` and `emit`, λ(y) for
 `store` and `transfer`), step 9 the final `conclusion` test. -/
-def verify (Γ : Registry) (S : Snapshot) (I : Intent) (P : Proof) : Outcome :=
-  if outputOperations.contains I.operation && !outputInputOk S then .inputError
-  else if !referencesOk Γ S I P then .invalid
-  else if sortStrings P.checkedLabel != checkedLabel P.rule S then .invalid
-  else if !requiredSetOk P.rule (checkedLabel P.rule S) P.premises then .invalid
-  else if P.premises.all (premiseOk Γ S P.rule) && P.conclusion == "permit" then .valid
+def verify (registry : Registry) (snapshot : Snapshot) (intent : Intent)
+    (proof : Proof) : Outcome :=
+  if outputOperations.contains intent.operation && !outputInputOk snapshot then .inputError
+  else if !referencesOk registry snapshot intent proof then .invalid
+  else if sortStrings proof.checkedLabel != checkedLabel proof.rule snapshot then .invalid
+  else if !requiredSetOk proof.rule (checkedLabel proof.rule snapshot) proof.premises then .invalid
+  else if proof.premises.all (premiseOk registry snapshot proof.rule) &&
+      proof.conclusion == "permit" then .valid
   else .invalid
 
 end KomkiSpec

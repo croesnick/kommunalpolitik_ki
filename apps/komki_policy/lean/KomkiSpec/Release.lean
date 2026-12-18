@@ -51,7 +51,7 @@ structure Proposal where
   ausgabeart : Option String := none
   ziellabel : List String := []
 
-def Stand.ref (St : Stand) : String := St.standId ++ "@" ++ toString St.version
+def Stand.ref (stand : Stand) : String := stand.standId ++ "@" ++ toString stand.version
 
 /-! ## The closed assignments of § 4.9 -/
 
@@ -69,72 +69,85 @@ def unbridgeableOps : List String := ["store"]
 
 /-! ## The release checks (§ 4.6 step 3) -/
 
-def releaseChecks (Γ : Registry) (R : Release) (St : Stand) (callHash : String) : List Blocker :=
-  (if R.callHash == callHash then [] else [{ code := "release_call_mismatch" }]) ++
-  (if St.asOf < R.validFrom then [{ code := "release_not_yet_valid" }]
-   else if St.asOf > R.validUntil then [{ code := "release_expired" }] else []) ++
-  (if (St.consumed.lookup R.nonce).isSome then [{ code := "release_nonce_consumed" }] else []) ++
-  (if R.scope == St.scope then [] else [{ code := "release_scope_mismatch" }]) ++
-  (if Γ.observers.contains R.authority then [] else [{ code := "release_authority_unknown" }])
+def releaseChecks (registry : Registry) (release : Release) (stand : Stand)
+    (callHash : String) : List Blocker :=
+  (if release.callHash == callHash then [] else [{ code := "release_call_mismatch" }]) ++
+  (if stand.asOf < release.validFrom then [{ code := "release_not_yet_valid" }]
+   else if stand.asOf > release.validUntil then [{ code := "release_expired" }] else []) ++
+  (if (stand.consumed.lookup release.nonce).isSome
+      then [{ code := "release_nonce_consumed" }] else []) ++
+  (if release.scope == stand.scope then [] else [{ code := "release_scope_mismatch" }]) ++
+  (if registry.observers.contains release.authority then []
+      else [{ code := "release_authority_unknown" }])
 
 /-- `release_env_observers/2`: for `store`, an unproven observer list blocks. -/
-def envObserverBlockers (S : Snapshot) (op : String) : List Blocker :=
-  if unbridgeableOps.contains op && factState S "environment_observers_complete" != .true then
+def envObserverBlockers (snapshot : Snapshot) (op : String) : List Blocker :=
+  if unbridgeableOps.contains op &&
+      factState snapshot "environment_observers_complete" != .true then
     [{ code := "recipients_unproven" }]
   else []
 
 /-! ## Aktionsfreigabe (§ 4.6) -/
 
-def aktionBlockers (Γ : Registry) (S : Snapshot) (op : String) (R : Release) (St : Stand)
+def aktionBlockers (registry : Registry) (snapshot : Snapshot) (op : String) (release : Release)
+    (stand : Stand)
     (callHash : String) : List Blocker :=
-  let checked := checkedLabel op S
-  (workspaceFindings S).blockers ++ envObserverBlockers S op ++
-  (if handoverOperations.contains op then (labelPreservationFindings S checked).blockers else []) ++
+  let checked := checkedLabel op snapshot
+  (workspaceFindings snapshot).blockers ++ envObserverBlockers snapshot op ++
+  (if handoverOperations.contains op
+      then (labelPreservationFindings snapshot checked).blockers else []) ++
   (if unbridgeableOps.contains op then
-     (recipientFindings Γ (actualRecipients Γ S) checked).blockers else []) ++
-  releaseChecks Γ R St callHash
+     (recipientFindings registry (actualRecipients registry snapshot) checked).blockers else []) ++
+  releaseChecks registry release stand callHash
 
 /-! ## Offenlegungsfreigabe (§ 4.9) -/
 
 /-- `Calculus.lockerungsbeduerftige_bindungen/3`: bindings whose readers miss part of ρ. -/
-def lockerungsbeduerftig (Γ : Registry) (checked rho : List String) : List String :=
+def lockerungsbeduerftig (registry : Registry) (checked rho : List String) : List String :=
   checked.filter fun b =>
-    match Γ.binding? b with
+    match registry.binding? b with
     | none => true
     | some bd => !(rho.filter fun o => !bd.readers.contains o).isEmpty
 
 /-- `befugnis?/3`: the binding carries {authority, readers, Ausgabeart}. -/
-def befugnis (Γ : Registry) (b authority art : String) : Bool :=
-  match Γ.binding? b with
+def befugnis (registry : Registry) (b authority art : String) : Bool :=
+  match registry.binding? b with
   | none => false
   | some bd => bd.befugnisse.any fun (a, r, o) => a == authority && r == "readers" && o == art
 
-def ziellabelBlockers (Γ : Registry) (S : Snapshot) (R : Release) : List Blocker :=
-  if zielAusgabeart S.environment != R.ausgabeart then [{ code := "ausgabeart_unpassend" }]
-  else if R.ziellabel.any fun b => (Γ.binding? b).isNone then [{ code := "ziellabel_unknown" }]
-  else if (R.ausgabeart.bind ausgabeartZiellabel) != some R.ziellabel then
+def ziellabelBlockers (registry : Registry) (snapshot : Snapshot)
+    (release : Release) : List Blocker :=
+  if zielAusgabeart snapshot.environment != release.ausgabeart
+      then [{ code := "ausgabeart_unpassend" }]
+  else if release.ziellabel.any fun b =>
+      (registry.binding? b).isNone then [{ code := "ziellabel_unknown" }]
+  else if (release.ausgabeart.bind ausgabeartZiellabel) != some release.ziellabel then
     [{ code := "ziellabel_unpassend" }]
   else []
 
-def befugnisBlockers (Γ : Registry) (S : Snapshot) (R : Release) : List Blocker :=
-  let checked := checkedLabel "store" S
-  (lockerungsbeduerftig Γ checked (actualRecipients Γ S)).filterMap fun b =>
-    if befugnis Γ b R.authority (R.ausgabeart.getD "") then none
+def befugnisBlockers (registry : Registry) (snapshot : Snapshot)
+    (release : Release) : List Blocker :=
+  let checked := checkedLabel "store" snapshot
+  (lockerungsbeduerftig registry checked (actualRecipients registry snapshot)).filterMap fun b =>
+    if befugnis registry b release.authority (release.ausgabeart.getD "") then none
     else some { code := "lockerungsbefugnis_fehlt", binding := some b }
 
 /-- The recipient test under the Ziellabel; skipped for an unregistered one,
 which `ziellabel_unknown` already denies (#632). -/
-def ziellabelRecipientBlockers (Γ : Registry) (S : Snapshot) (R : Release) : List Blocker :=
-  if R.ziellabel.all fun b => (Γ.binding? b).isSome then
-    (recipientFindings Γ (actualRecipients Γ S) R.ziellabel).blockers
+def ziellabelRecipientBlockers (registry : Registry) (snapshot : Snapshot)
+    (release : Release) : List Blocker :=
+  if release.ziellabel.all fun b => (registry.binding? b).isSome then
+    (recipientFindings registry (actualRecipients registry snapshot) release.ziellabel).blockers
   else []
 
-def offenlegungBlockers (Γ : Registry) (S : Snapshot) (R : Release) (St : Stand)
+def offenlegungBlockers (registry : Registry) (snapshot : Snapshot) (release : Release)
+    (stand : Stand)
     (callHash : String) : List Blocker :=
-  (workspaceFindings S).blockers ++
-  (labelPreservationFindings S (checkedLabel "store" S)).blockers ++
-  releaseChecks Γ R St callHash ++ envObserverBlockers S "store" ++
-  ziellabelBlockers Γ S R ++ befugnisBlockers Γ S R ++ ziellabelRecipientBlockers Γ S R
+  (workspaceFindings snapshot).blockers ++
+  (labelPreservationFindings snapshot (checkedLabel "store" snapshot)).blockers ++
+  releaseChecks registry release stand callHash ++ envObserverBlockers snapshot "store" ++
+  ziellabelBlockers registry snapshot release ++ befugnisBlockers registry snapshot release ++
+      ziellabelRecipientBlockers registry snapshot release
 
 /-! ## The release decision -/
 
@@ -147,43 +160,48 @@ inductive ReleaseDerived where
   | inputError (code : String)
   | unsupported
 
-def proposalOf (R : Release) (St : Stand) (callHash : String) : Proposal :=
-  { releaseId := R.releaseId, nonce := R.nonce, standRef := St.ref,
-    standVersionAfter := St.version + 1, callHash,
-    ausgabeart := if R.kind == "offenlegungsfreigabe" then R.ausgabeart else none,
-    ziellabel := if R.kind == "offenlegungsfreigabe" then R.ziellabel else [] }
+def proposalOf (release : Release) (stand : Stand) (callHash : String) : Proposal :=
+  { releaseId := release.releaseId, nonce := release.nonce, standRef := stand.ref,
+    standVersionAfter := stand.version + 1, callHash,
+    ausgabeart := if release.kind == "offenlegungsfreigabe" then release.ausgabeart else none,
+    ziellabel := if release.kind == "offenlegungsfreigabe" then release.ziellabel else [] }
 
-def releaseBlockers (Γ : Registry) (S : Snapshot) (op : String) (R : Release) (St : Stand)
+def releaseBlockers (registry : Registry) (snapshot : Snapshot) (op : String) (release : Release)
+    (stand : Stand)
     (callHash : String) : List Blocker :=
-  if R.kind == "offenlegungsfreigabe" then offenlegungBlockers Γ S R St callHash
-  else aktionBlockers Γ S op R St callHash
+  if release.kind == "offenlegungsfreigabe"
+      then offenlegungBlockers registry snapshot release stand callHash
+  else aktionBlockers registry snapshot op release stand callHash
 
 /-- `decide_with_release/5`: snapshot first (`unknown_environment`), then
 whether the branch exists (`unsupported`), then the output prerequisites. -/
-def deriveWithRelease (Γ : Registry) (S : Snapshot) (I : Intent) (R : Release) (St : Stand)
+def deriveWithRelease (registry : Registry) (snapshot : Snapshot) (intent : Intent)
+    (release : Release) (stand : Stand)
     (callHash : String) : ReleaseDerived :=
-  if (Γ.environment? S.environment).isNone then .inputError "unknown_environment"
-  else if !outputOperations.contains I.operation then .unsupported
-  else if !(R.kind == "aktionsfreigabe" ||
-      (R.kind == "offenlegungsfreigabe" && I.operation == "store")) then .unsupported
-  else if (S.facts.lookup "output_content_digest").isNone then .inputError "emit_digest_missing"
-  else if S.classification != "classified" then .inputError "emit_object_not_classified"
+  if (registry.environment? snapshot.environment).isNone then .inputError "unknown_environment"
+  else if !outputOperations.contains intent.operation then .unsupported
+  else if !(release.kind == "aktionsfreigabe" ||
+      (release.kind == "offenlegungsfreigabe" && intent.operation == "store")) then .unsupported
+  else if (snapshot.facts.lookup "output_content_digest").isNone
+      then .inputError "emit_digest_missing"
+  else if snapshot.classification != "classified" then .inputError "emit_object_not_classified"
   else
-    match releaseBlockers Γ S I.operation R St callHash with
-    | [] => .decision (.permit (proposalOf R St callHash))
+    match releaseBlockers registry snapshot intent.operation release stand callHash with
+    | [] => .decision (.permit (proposalOf release stand callHash))
     | bs => .decision (.deny bs)
 
 /-! ## `advance` (§ 2.7) -/
 
 inductive Advanced where
-  | ok (St : Stand)
+  | ok (stand : Stand)
   | refused (code : String)
 
 /-- Compare-and-swap on the version, then the nonce. -/
-def advance (St : Stand) (P : Proposal) : Advanced :=
-  if P.standRef == St.ref && P.standVersionAfter == St.version + 1 then
-    if (St.consumed.lookup P.nonce).isSome then .refused "nonce_already_consumed"
-    else .ok { St with version := St.version + 1, consumed := (P.nonce, P.releaseId) :: St.consumed }
+def advance (stand : Stand) (proposal : Proposal) : Advanced :=
+  if proposal.standRef == stand.ref && proposal.standVersionAfter == stand.version + 1 then
+    if (stand.consumed.lookup proposal.nonce).isSome then .refused "nonce_already_consumed"
+    else .ok { stand with version := stand.version + 1,
+                          consumed := (proposal.nonce, proposal.releaseId) :: stand.consumed }
   else .refused "stand_version_conflict"
 
 /-! ## The catalog's GO offers (§ 2.8) -/
@@ -210,23 +228,25 @@ def callGoCodes : List String :=
 
 /-- What `Registry.compile/1` enforces for relaxation authorities: each one
 is an observer of 𝒪 (§ 2.1). -/
-def Registry.AuthoritiesKnown (Γ : Registry) : Prop :=
-  ∀ b bd, Γ.binding? b = some bd → ∀ x ∈ bd.befugnisse, x.1 ∈ Γ.observers
+def Registry.AuthoritiesKnown (registry : Registry) : Prop :=
+  ∀ b bd, registry.binding? b = some bd → ∀ x ∈ bd.befugnisse, x.1 ∈ registry.observers
 
 /-- The authorities with a Befugnis {readers, `art`} on binding `b`. -/
-def befugteFor (Γ : Registry) (art b : String) : List String :=
-  match Γ.binding? b with
+def befugteFor (registry : Registry) (art b : String) : List String :=
+  match registry.binding? b with
   | none => []
   | some bd => bd.befugnisse.filterMap fun (a, r, o) =>
       if r == "readers" && o == art then some a else none
 
 /-- `Calculus.lockerungsbefugte/4`: authorities with a Befugnis on every
 lockerungsbedürftige binding; none if no binding needs one. -/
-def lockerungsbefugte (Γ : Registry) (checked rho : List String) (art : String) : List String :=
-  match lockerungsbeduerftig Γ checked rho with
+def lockerungsbefugte (registry : Registry) (checked rho : List String)
+    (art : String) : List String :=
+  match lockerungsbeduerftig registry checked rho with
   | [] => []
   | b :: bs =>
-    sortDedup ((befugteFor Γ art b).filter fun a => bs.all fun b' => (befugteFor Γ art b').contains a)
+    sortDedup ((befugteFor registry art b).filter fun a => bs.all fun b' =>
+        (befugteFor registry art b').contains a)
 
 /-- The decision a catalog belongs to, as `remedies_context/2` hands it over. -/
 structure CatalogCtx where
@@ -245,13 +265,15 @@ structure CatalogCtx where
   objectLabels : List String := []
 
 /-- `remedies_context/2` of the normal branch. -/
-def normalCatalogCtx (Γ : Registry) (S : Snapshot) (rule callHash : String) : CatalogCtx :=
-  let art := zielAusgabeart S.environment
+def normalCatalogCtx (registry : Registry) (snapshot : Snapshot)
+    (rule callHash : String) : CatalogCtx :=
+  let art := zielAusgabeart snapshot.environment
   { rule, callHash := if outputOperations.contains rule then some callHash else none,
-    objectRef := S.objectRef, checked := checkedLabel rule S, rho := actualRecipients Γ S,
-    observersProven := factState S "environment_observers_complete" == .true,
+    objectRef := snapshot.objectRef, checked := checkedLabel rule snapshot, rho :=
+        actualRecipients registry snapshot,
+    observersProven := factState snapshot "environment_observers_complete" == .true,
     ausgabeart := art, ziellabel := (art.bind ausgabeartZiellabel).getD [],
-    objectLabels := if rule == "admit" then S.objectLabels else [] }
+    objectLabels := if rule == "admit" then snapshot.objectLabels else [] }
 
 /-- `regular_transitions/4` and `release_transitions/2`, GO entries only. -/
 def regularGos (c : CatalogCtx) (code : String) : List Go :=
@@ -281,22 +303,22 @@ def unbridgeableFor (rule code : String) : Bool :=
 def observersUnproven (c : CatalogCtx) : Bool := c.rule == "store" && !c.observersProven
 
 /-- `offenlegung_offerable?/2`, with the Ziellabel condition of #631. -/
-def offenlegungOfferable (Γ : Registry) (c : CatalogCtx) : Bool :=
+def offenlegungOfferable (registry : Registry) (c : CatalogCtx) : Bool :=
   match c.ausgabeart, c.callHash with
   | some art, some _ =>
-    !c.ziellabel.isEmpty && c.ziellabel.all (fun b => (Γ.binding? b).isSome) &&
-    (c.rho.filter fun o => !(allowedRecipients Γ c.ziellabel).contains o).isEmpty &&
-    !(lockerungsbefugte Γ c.checked c.rho art).isEmpty
+    !c.ziellabel.isEmpty && c.ziellabel.all (fun b => (registry.binding? b).isSome) &&
+    (c.rho.filter fun o => !(allowedRecipients registry c.ziellabel).contains o).isEmpty &&
+    !(lockerungsbefugte registry c.checked c.rho art).isEmpty
   | _, _ => false
 
 /-- `catalog/3`, GO entries per finding, after `withhold_call_go/3`. -/
-def catalogGos (Γ : Registry) (c : CatalogCtx) (codes : List String) : List (List Go) :=
+def catalogGos (registry : Registry) (c : CatalogCtx) (codes : List String) : List (List Go) :=
   let stripAktion0 := codes.any (unbridgeableFor c.rule) || observersUnproven c
   let stripOff := codes.any (fun k => unbridgeableCodes.contains k ||
       offenlegungUnbridgeableCodes.contains k) ||
     (c.rule == "release" && codes.contains "recipient_not_allowed") || observersUnproven c
   let instead := c.rule == "store" && codes.contains "recipient_not_allowed" &&
-    c.rule != "release" && offenlegungOfferable Γ c && !stripOff
+    c.rule != "release" && offenlegungOfferable registry c && !stripOff
   let stripAktion := stripAktion0 || instead
   codes.map fun code =>
     let gos := (regularGos c code).filter fun
