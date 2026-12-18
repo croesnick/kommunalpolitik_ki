@@ -93,7 +93,9 @@ Zwei Wege, einen Satz ohne Beweis durchzubringen, schließen wir aus. Das Schlü
 
 `KomkiSpec/Derive.lean` bildet `Derive.decide/3` im normalen Zweig nach: die Prämissen jedes Zweigs in ihrer festen Reihenfolge, je Prämisse einen Blocker, wenn sie bekannt falsch ist, oder einen fehlenden Beleg, wenn ein Fakt fehlt, die Entscheidung nach CONTRACT.md § 4.4 und bei `permit` den Beweisbaum aus § 2.5. Vor den Prämissen prüft es wie `derive.ex`, ob die Operation unterstützt ist, ob die Umgebung bekannt ist und, für die Ausgaben, die Voraussetzung aus #628.
 
-`KomkiSpec/Release.lean` bildet die Freigabe-Zweige aus `Derive.decide_with_release/5` nach (CONTRACT.md § 4.6, § 4.9): die Prüfungen in fester Reihenfolge, je verletzter Prüfung einen Blocker und bei `permit` den geplanten Verbrauch der Freigabe. Dazu kommen `Stand.advance/2` (§ 2.7) und aus `Remedies.catalog/3` die GO-Angebote je Befund (§ 2.8), über die die Sätze zum Katalog sprechen. `KomkiSpec/Remedies.lean` bildet den übrigen Katalog nach: `fakt_nachreichen` mit dem Fakt, `registrierte_transformation` und `neuer_raum` mit den nötigen Bindungen und Empfängern, in der Ordnung aus § 2.8, mit der GO-Planung über die ganze Entscheidung und einem `neuer_raum` überall dort, wo sonst nichts bleibt. Den Call-Hash, eine SHA-256-Prüfsumme über den Aufruf (§ 2.6), rechnet das Modell nicht aus, es nimmt ihn als Eingabe.
+`KomkiSpec/Release.lean` bildet die Freigabe-Zweige aus `Derive.decide_with_release/5` nach (CONTRACT.md § 4.6, § 4.9): die Prüfungen in fester Reihenfolge, je verletzter Prüfung einen Blocker und bei `permit` den geplanten Verbrauch der Freigabe. Dazu kommen `Stand.advance/2` (§ 2.7) und aus `Remedies.catalog/3` die GO-Angebote je Befund (§ 2.8), über die die Sätze zum Katalog sprechen. `KomkiSpec/Remedies.lean` bildet den übrigen Katalog nach: `fakt_nachreichen` mit dem Fakt, `registrierte_transformation` und `neuer_raum` mit den nötigen Bindungen und Empfängern, in der Ordnung aus § 2.8, mit der GO-Planung über die ganze Entscheidung und einem `neuer_raum` überall dort, wo sonst nichts bleibt. Den Call-Hash, eine SHA-256-Prüfsumme über den Aufruf (§ 2.6), nehmen die Sätze als Eingabe.
+
+Ausführbar, aber ohne Sätze, bilden drei weitere Dateien die JSON-Schicht nach: `KomkiSpec/Json.lean` den strengen Parser und den kanonischen Encoder aus `json.ex` (CONTRACT.md § 6), `KomkiSpec/Sha256.lean` SHA-256 nach FIPS 180-4 und `KomkiSpec/CallHash.lean` den Call-Hash aus `Release.call_hash/4` (`callHashOf`). Mit `callHashOf` rechnet die Brücke den Call-Hash selbst.
 
 Die Dateien und was sie enthalten:
 
@@ -117,6 +119,7 @@ Die Dateien und was sie enthalten:
 | `KomkiSpec/CatalogAgree.lean` | der Beweis, dass der ganze Katalog dieselben GO-Angebote macht wie `catalogGos` |
 | `KomkiSpec/RemediesPayload.lean` | der Beweis, dass die Fortsetzungen des Katalogs nach dem Richtigen fragen (§ 2.8) |
 | `KomkiSpec/Input.lean` | die Eingabeprüfung als Prüfung (`Registry.compiledOk`, `Snapshot.validated`), die `komki-spec domain-batch` ausführt |
+| `KomkiSpec/Json.lean`, `KomkiSpec/Sha256.lean`, `KomkiSpec/CallHash.lean` | JSON-Parser und kanonischer Encoder, SHA-256 und der Call-Hash, ausführbar und unbewiesen |
 | `KomkiSpec/Examples.lean` | je Regelzweig ein Baum, den `verify` annimmt, manipulierte Bäume, die es verwirft, darunter die aus dem Audit, dieselben Szenarien für `derive`, Freigaben, die der Freigabe-Zweig erlaubt oder ablehnt, und ein Beispiel, warum `verify_sound` `Registry.WellFormed` braucht |
 | `KomkiSpec/Bridge.lean` | liest die JSON-Eingaben ins Modell ein und schreibt die Entscheidung von `derive` als JSON (unbewiesen) |
 | `Main.lean` | das Programm `komki-spec`, das die Differenztests aufrufen |
@@ -249,7 +252,8 @@ Was das Modell nicht abdeckt:
 - **Lockerung nach dem Vertrag.** `BerechtigtZurLockerung` folgt CONTRACT.md § 4.9 Schritt 6: Eine Befugnis braucht nur eine Bindung, deren Empfängerkreis die Beobachter des Speichers nicht abdeckt. R.5.7 verlangt sie für jede entfernte Bindung (∀ b ∈ L∖L′). Die Abweichung liegt im Vertrag, nicht im Code. Entscheiden soll das #638.
 - **Vom Remedy-Katalog nur, was § 2.8 zusagt.** Bewiesen sind Wirksamkeit, Ordnung, Vollständigkeit und die Zusagen zu den Payloads: das Feld von `fakt_nachreichen`, die Liste der Transformationen und die notwendigen Bindungen und Empfänger von `neuer_raum`. Dass die Registry ihre Transformationen nach Kennung sortiert hält, besorgt die unbewiesene Brücke, wie `Remedies.matching_transformations/2` in Elixir.
 - **Katalogsätze nur für den normalen Zweig.** `catalog_aktion_effective` und `catalog_offenlegung_effective` gelten für die Angebote einer Ablehnung im normalen Zweig. Dass ein Angebot nach einer Ablehnung im Freigabe-Zweig wirkt, prüft nur ein Test in Elixir (siehe [Differenztest](#differenztest)).
-- **Call-Hash als Eingabe.** SHA-256 über den Aufruf (§ 2.6) rechnet das Modell nicht. Es nimmt den Hash des entschiedenen Aufrufs als Parameter, die Sätze gelten für jeden Wert, und der Differenztest reicht den Hash durch, den Elixir berechnet. Die Schemaprüfung von Freigabe und Stand bilden wir nicht nach.
+- **Call-Hash als Parameter der Sätze.** Die Sätze nehmen den Hash des entschiedenen Aufrufs als Parameter und gelten für jeden Wert, also auch für `callHashOf`, den die Brücke rechnet (SHA-256 über die kanonische Form, § 2.6). Dass verschiedene Aufrufe verschiedene Hashes haben, setzt die Kollisionsresistenz von SHA-256 voraus. Beweisen lässt sie sich nicht. Die Schemaprüfung von Freigabe und Stand bilden wir nicht nach.
+- **JSON-Schicht ausführbar, nicht bewiesen.** `Json.lean` und `Sha256.lean` sind ausführbare Spezifikationen, die der Differenztest am Elixir-Code hält. Sätze über sie gibt es nicht. Gleitkommazahlen druckt der Encoder nicht.
 - **Ohne Zielarbeitsraum.** Übergibt ein Raum eine Ausgabe an einen anderen Arbeitsraum, verlangt R.5.6 zusätzlich dessen Aufnahmeregel. CONTRACT.md § 4.8 klammert das aus (#270), das Modell auch.
 - **Nur einzelne Entscheidungen.** Dass der Vermittler einer Ausgabe das Label gibt, das der `emit`-Baum nennt, und dass ein späteres `store` oder `transfer` genau dieses Label im Snapshot sieht, beweisen wir nicht. Beim Speichern und Übergeben prüft `label_preservation` aber erneut, dass λ(y) alle Bindungen des Raums enthält.
 - **Die Umkehrung nur für den Baum von `derive`.** `verify_complete` sagt, dass `verify` den Baum annimmt, den `derive` baut. Über andere korrekte Bäume sagt der Satz nichts.
@@ -257,7 +261,7 @@ Was das Modell nicht abdeckt:
 - **Nur geprüfte Eingaben.** Das Modell setzt voraus, was die Eingabeprüfung in Elixir durchsetzt, `Registry.compile/1` für die Registry, das Modul `Context` für Snapshot und Intent und `validate_proof/1` in `verify.ex` für den Baum: sortierte, eindeutige Mengen, Fakten vom richtigen Typ, zulässige Empfänger ⊆ 𝒪. Dass Elixir diese Voraussetzungen durchsetzt, prüft der Differenztest der Eingabeprüfung, für jede Prüfung, auf der die Sätze ruhen, mit einer Verderbung, und nur in dieser Richtung. Lehnt Elixir mehr ab, als das Modell verlangt (Schema, Format der Kennungen, geschlossene Felder, Quellenangabe der Fakten, Sortierung von Lesern und Transformationslabels, Vokabular der Befugnisse, Namen der Operationen, `identity`, `registry_ref`), bleibt das ungeprüft, ebenso die Fehlercodes. Als Urteil bildet das Modell von den Eingabefehlern nur die Prüfung aus #628 nach, für `derive` außerdem `unknown_environment`. Die Beweise über `verify` brauchen davon nur die letzte Voraussetzung, `Registry.WellFormed`, die über `derive` zusätzlich `Snapshot.WellFormed`. Die übrigen braucht das Modell, damit es urteilt wie der Elixir-Code, und das prüfen die Differenztests. Wo Elixir außerhalb des Wertebereichs mit einer Ausnahme abbräche, etwa bei einem Ausdruck außerhalb von B.4, meldet das Modell `missing_operation_rule`.
 - **Intent und Snapshot gehören zusammen.** Dass Objekt, Version und Raum des Intents zum Snapshot passen, prüft `Verify.check/4` mit `Context.ensure_coherence/2`, bevor die nachgebildeten Schritte beginnen. Das Modell kennt Objekt und Raum des Intents nicht. Seine Sätze sprechen über Objekt und Raum des Snapshots.
 - **Keine Nichtinterferenz.** Der Satz aus A.5 besagt: Ohne Lockerung kann geschützte Information nicht verändern, was ein unberechtigter Beobachter sieht. Davon beweisen wir nur einen Baustein: V_o ist nach unten abgeschlossen.
-- **Das Einlesen ist unbewiesen.** `KomkiSpec/Bridge.lean` liest JSON ins Modell ein und gehört nicht zu den Beweisen. Gleitkommazahlen hält es von Ganzzahlen getrennt (`3.0` ist nicht `3`). Eine Zahl mit Exponent wie `1e2` macht Leans JSON-Parser aber zur Ganzzahl, wo Elixir eine Gleitkommazahl liest. Die Differenztests erzeugen solche Zahlen nicht (#706).
+- **Das Einlesen ist unbewiesen.** `KomkiSpec/Bridge.lean` liest die Fälle mit Leans eigenem JSON-Parser ins Modell ein, nicht mit `Json.lean`, und gehört nicht zu den Beweisen. Gleitkommazahlen hält es von Ganzzahlen getrennt (`3.0` ist nicht `3`). Eine Zahl mit Exponent wie `1e2` macht Leans JSON-Parser aber zur Ganzzahl, wo Elixir eine Gleitkommazahl liest. Die Differenztests erzeugen solche Zahlen nicht (#706).
 
 ## Wie Modell und Elixir-Code zusammenhängen
 
@@ -268,7 +272,7 @@ flowchart LR
   Vertrag["RFC 0003 und CONTRACT.md<br/>(Prosa)"]
   Modell["Lean-Modell<br/>KomkiSpec/"]
   Saetze["bewiesene Sätze<br/>verify_sound, derive_sound …"]
-  Elixir["verify.ex, derive.ex,<br/>remedies.ex, stand.ex"]
+  Elixir["verify.ex, derive.ex,<br/>remedies.ex, stand.ex,<br/>json.ex, release.ex"]
   Vertrag ---|"① Review"| Modell
   Modell -->|"② Lean-Kernel"| Saetze
   Modell ---|"③ Differenztests"| Elixir
@@ -277,7 +281,7 @@ flowchart LR
 
 1. Ob das Modell RFC 0003 und CONTRACT.md richtig wiedergibt, lässt sich nicht beweisen. Das prüft das Review.
 2. Die Beweise prüft der Lean-Kernel. Was die CI dazu verlangt, steht unter [CI](#ci).
-3. Den Vergleich mit `verify.ex`, `derive.ex`, `remedies.ex` und `stand.ex` leisten die [Differenztests](#differenztest).
+3. Den Vergleich mit `verify.ex`, `derive.ex`, `remedies.ex`, `stand.ex`, `json.ex` und `release.ex` leisten die [Differenztests](#differenztest).
 4. Änderungen am Elixir-Code meldet `SYNC.sha256` (siehe [Wenn sich der Elixir-Code ändert](#wenn-sich-der-elixir-code-ändert)).
 
 ### Differenztest
@@ -312,7 +316,9 @@ Der Differenztest von `derive` vergleicht die Entscheidungen von `derive.ex` und
 
 Für die Freigabe-Zweige vergleicht ein weiterer Differenztest dasselbe samt geplantem Verbrauch der Freigabe. Die Fälle sind die Beispieldaten mit Freigabe und je erzeugter Welt drei Freigaben, gültig oder mit einem oder zwei falschen Feldern: falscher Call-Hash, fremder Geltungsbereich, Zeitfenster davor oder danach, verbrauchte Nonce, unbekannte Autorität, bei Offenlegungsfreigaben passende oder falsche Ausgabeart und Ziellabel. Mit dem festen Seed sind das rund 36 000 Entscheidungen, davon rund 3 200 `permit`. Der Test verlangt je Ausgabe mindestens 100 `permit` und 100 `deny` und mindestens 20 erlaubte Offenlegungsfreigaben. Für `advance` vergleicht ein eigener Test den nächsten Stand oder den Grund der Ablehnung, auch für die Wiederholung nach einem Commit, mit dem festen Seed rund 10 000 Fälle. Den Auswerter für Bedingungen vergleicht ein weiterer Test direkt, Urteil gegen Urteil: die Grenzfälle aus `priv/fixtures/expressions/evaluate_expectations.json` und 8 000 erzeugte Ausdrücke über erzeugten Fakten.
 
-Die Eingabeprüfung vergleicht ein eigener Test mit verdorbenen Eingaben. Je Welt verdirbt er die Registry an einer Stelle: ein fremder Leser, eine fremde Autorität, ein fremder Beobachter einer Umgebung, leere oder doppelte Leser, ein unbekanntes Ein- oder Ausgabelabel einer Transformation, leere Eingabelabels, ein in `fact_fields` umdeklarierter Basisfakt, ein Ausdruck mit unbekanntem Feld, falschem Literaltyp, Gleitkommazahl, negativer Schranke, falschem Operator für den Feldtyp oder falscher Form. Ebenso verdirbt er den Snapshot: unsortierte oder doppelte Bindungen und Labels, eine unbekannte Bindung oder Umgebung, ein Fakt mit falschem Typ, auch ein Basisfakt als String, ein `string_set` mit einem Element, das kein String ist, ein nicht deklarierter Fakt, eine fremde Klassifikation. Dazu kommen dieselben Welten unverdorben. Was `Registry.compile/1` und `Context.validate_snapshot/2` annehmen, muss `Registry.compiledOk` beziehungsweise `Snapshot.validated` bestehen: die Voraussetzungen der Sätze und Ausdrücke und Fakten vom richtigen Typ nach § 3. Damit erreicht der Auswerter seine Zweige für falsch typisierte Werte nicht. Mit dem festen Seed nimmt Elixir 4 224 Registries und 2 448 Snapshots an und lehnt 3 776 ab.
+Die Eingabeprüfung vergleicht ein eigener Test mit verdorbenen Eingaben. Je Welt verdirbt er die Registry an einer Stelle: ein fremder Leser, eine fremde Autorität, ein fremder Beobachter einer Umgebung, leere oder doppelte Leser, ein unbekanntes Ein- oder Ausgabelabel einer Transformation, leere Eingabelabels, ein in `fact_fields` umdeklarierter Basisfakt, ein Ausdruck mit unbekanntem Feld, falschem Literaltyp, Gleitkommazahl, negativer Schranke, falschem Operator für den Feldtyp oder falscher Form. Ebenso verdirbt er den Snapshot: unsortierte oder doppelte Bindungen und Labels, eine unbekannte Bindung oder Umgebung, ein Fakt mit falschem Typ, auch ein Basisfakt als String, ein `string_set` mit einem Element, das kein String ist, ein nicht deklarierter Fakt, eine fremde Klassifikation. Dazu kommen dieselben Welten unverdorben. Was `Registry.compile/1` und `Context.validate_snapshot/2` annehmen, muss `Registry.compiledOk` beziehungsweise `Snapshot.validated` bestehen: die Voraussetzungen der Sätze und Ausdrücke und Fakten vom richtigen Typ nach § 3. Damit erreicht der Auswerter seine Zweige für falsch typisierte Werte nicht.
+
+Die JSON-Schicht vergleicht ein weiterer Test Byte für Byte. Die Fälle sind die Beispieldaten, Randfälle der Grammatik und von UTF-8, Verschachtelung um die Tiefengrenze des Encoders (#473) und 8 000 erzeugte Dokumente mit wechselndem Leerraum und wechselnden Escapes, von denen vier von fünf um ein Byte verändert oder abgeschnitten sind. Dazu kommen die Überlaufgrenze der Gleitkommazahlen und je Klasse von UTF-8-Leitbytes eine gültige und eine kaputte Folge. Verglichen werden der Fehlercode von `JSON.parse/1` oder die kanonische Form samt SHA-256. Gleitkommazahlen liest das Modell, vergleicht sie aber nur als Marker, weil es `Float.to_string/1` nicht nachbildet. Den Call-Hash rechnet die Brücke selbst (`callHashOf`). So vergleicht jede Entscheidung und jeder Katalog, die ihn nennen, ihn mit `Release.call_hash/4`. Mit dem festen Seed nimmt Elixir 4 224 Registries und 2 448 Snapshots an und lehnt 3 776 ab.
 
 Ein letzter Test prüft in Elixir, was `catalog_aktion_effective` und `catalog_offenlegung_effective` für das Modell beweisen: Aus jedem GO-Angebot für den exakten Aufruf entsteht eine Freigabe mit frischer Nonce, und der Freigabe-Zweig muss sie erlauben. Er nimmt dabei auch die Angebote nach einer Ablehnung im Freigabe-Zweig. Mit dem festen Seed sind das rund 17 400 Angebote einer Aktionsfreigabe und rund 95 einer Offenlegungsfreigabe.
 
@@ -346,7 +352,7 @@ Lokal laufen dieselben Prüfungen wie in der CI. Einmalig elan installieren, die
    .lake/build/bin/komki-spec verify-batch <datei>
    ```
 
-   Das Programm gibt je Fall eine Zeile aus: `<id> valid`, `<id> invalid` oder, bei der Prüfung aus #628, `<id> input_error`. Bei einer Eingabe, die das Modell nicht einlesen kann oder die außerhalb des Wertebereichs liegt, lautet sie `<id> error <grund>`. Abweichungen von `derive` spielt `komki-spec derive-batch <datei>` nach, die der Freigabe-Zweige `release-batch`, die von `advance` `advance-batch`, die des Auswerters `eval-batch` und die der Eingabeprüfung `domain-batch`. Sie geben je Fall das Ergebnis des Modells als JSON aus, `derive-batch` in der Form von `Derive.decide/3` samt Remedies (Felder `gos` und `remedies`). Eine Zeile, die kein JSON ist, erscheint als `? error <grund>`. `<id>` ist die Fallnummer aus der Fehlermeldung. Die Datei enthält alle abweichenden Fälle, aber nur ihre Eingaben. Das Urteil von `verify.ex` zu einem Fall liefert das Escript `komki-policy verify` (siehe [README von komki_policy](../README.md)). Es erwartet die Felder `registry`, `snapshot`, `intent` und `proof` der Zeile als einzelne Dateien. Für Fall 7 geht das im Verzeichnis `apps/komki_policy` etwa so. Die Zeile lesen wir mit Elixir, damit Gleitkommazahlen wie `3.0` erhalten bleiben (#626):
+   Das Programm gibt je Fall eine Zeile aus: `<id> valid`, `<id> invalid` oder, bei der Prüfung aus #628, `<id> input_error`. Bei einer Eingabe, die das Modell nicht einlesen kann oder die außerhalb des Wertebereichs liegt, lautet sie `<id> error <grund>`. Abweichungen von `derive` spielt `komki-spec derive-batch <datei>` nach, die der Freigabe-Zweige `release-batch`, die von `advance` `advance-batch`, die des Auswerters `eval-batch`, die der Eingabeprüfung `domain-batch` und die der JSON-Schicht `json-batch`. Sie geben je Fall das Ergebnis des Modells als JSON aus, `derive-batch` in der Form von `Derive.decide/3` samt Remedies (Felder `gos` und `remedies`). Eine Zeile, die kein JSON ist, erscheint als `? error <grund>`. `<id>` ist die Fallnummer aus der Fehlermeldung. Die Datei enthält alle abweichenden Fälle, aber nur ihre Eingaben. Das Urteil von `verify.ex` zu einem Fall liefert das Escript `komki-policy verify` (siehe [README von komki_policy](../README.md)). Es erwartet die Felder `registry`, `snapshot`, `intent` und `proof` der Zeile als einzelne Dateien. Für Fall 7 geht das im Verzeichnis `apps/komki_policy` etwa so. Die Zeile lesen wir mit Elixir, damit Gleitkommazahlen wie `3.0` erhalten bleiben (#626):
 
    ```bash
    mix escript.build                     # erzeugt ./komki-policy
@@ -375,19 +381,21 @@ Die Prüfsummen in `SYNC.sha256` prüft der reguläre `mix test` im Workflow `CI
 
 ## Wenn sich der Elixir-Code ändert
 
-Das Modell bildet acht Elixir-Module nach. `SYNC.sha256` hält ihre Prüfsummen von dem Stand fest, gegen den wir das Modell zuletzt geprüft haben. Ändert sich eines der Module, scheitert `lean_sync_test.exs` im regulären `mix test`. Die Prüfsummen zeigen nur, dass sich etwas geändert hat, nicht, ob das Modell danach noch stimmt.
+Das Modell bildet zehn Elixir-Module nach. `SYNC.sha256` hält ihre Prüfsummen von dem Stand fest, gegen den wir das Modell zuletzt geprüft haben. Ändert sich eines der Module, scheitert `lean_sync_test.exs` im regulären `mix test`. Die Prüfsummen zeigen nur, dass sich etwas geändert hat, nicht, ob das Modell danach noch stimmt.
 
 Die Module und ihre Gegenstücke im Modell:
 
 | Elixir-Modul | Gegenstück im Lean-Modell |
 |---|---|
-| `derive.ex` | `KomkiSpec/Derive.lean` (normaler Zweig), `KomkiSpec/Release.lean` (Freigabe-Zweige) |
+| `derive.ex` | `KomkiSpec/Derive.lean` (normaler Zweig), `KomkiSpec/Release.lean` (Freigabe-Zweige), `callHashOf` in `KomkiSpec/CallHash.lean` (`output_call_hash/2`) |
 | `remedies.ex` | `catalogGos` in `KomkiSpec/Release.lean` (GO-Angebote), `catalog` in `KomkiSpec/Remedies.lean` |
 | `stand.ex` | `advance` in `KomkiSpec/Release.lean` |
 | `verify.ex` | `KomkiSpec/Verify.lean` |
 | `evaluator.ex` | `KomkiSpec/Evaluator.lean` |
 | `calculus.ex` | `allowedRecipients` in `KomkiSpec/Verify.lean`, `lockerungsbeduerftig` und `lockerungsbefugte` in `KomkiSpec/Release.lean` |
 | `registry.ex` | Sortierung in `KomkiSpec/Bridge.lean`, `Registry.WellFormed` in `KomkiSpec/Model.lean`, `Registry.AuthoritiesKnown` in `KomkiSpec/Release.lean`, `Expr.ofJVal` in `KomkiSpec/Evaluator.lean`, `Registry.compiledOk` und `Expr.typed` in `KomkiSpec/Input.lean` |
+| `json.ex` | `KomkiSpec/Json.lean` (Parser, kanonischer Encoder) |
+| `release.ex` | `callHashOf` in `KomkiSpec/CallHash.lean`, SHA-256 in `KomkiSpec/Sha256.lean` |
 | `context.ex` | `KomkiSpec/Model.lean` und `KomkiSpec/Domain.lean` (Wertebereich nach der Eingabeprüfung), `Snapshot.validated` in `KomkiSpec/Input.lean`, `outputInputOk` in `KomkiSpec/Verify.lean` (#628) |
 
 Wer eines dieser Module ändert:
@@ -398,7 +406,7 @@ Wer eines dieser Module ändert:
 4. ebenda die Prüfsummen erneuern:
 
    ```bash
-   shasum -a 256 lib/komki_policy/{calculus,context,derive,evaluator,registry,remedies,stand,verify}.ex > lean/SYNC.sha256
+   shasum -a 256 lib/komki_policy/{calculus,context,derive,evaluator,json,registry,release,remedies,stand,verify}.ex > lean/SYNC.sha256
    ```
 
 Ohne lokales Lean laufen die Schritte 2 und 3 im Workflow `Lean` des PR (siehe [docs/prerequisites.md](../../../docs/prerequisites.md#lean-4-und-elan)). Scheitert dort ein Beweis, nennt das Log Datei und Zeile. Wer ihn nicht selbst anpassen kann, erneuert die Prüfsummen nicht, damit `lean_sync_test.exs` rot bleibt, und hält im Ticket fest, welcher Beweis nach welcher Änderung scheitert.

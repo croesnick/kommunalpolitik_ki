@@ -23,7 +23,7 @@ defmodule KomkiPolicy.LeanSyncTest do
     Das Lean-Modell in lean/KomkiSpec/ gegen die Änderung prüfen und bei Bedarf
     anpassen (lean/README.md), dann in apps/komki_policy die Prüfsummen erneuern:
 
-        shasum -a 256 lib/komki_policy/{calculus,context,derive,evaluator,registry,remedies,stand,verify}.ex > lean/SYNC.sha256
+        shasum -a 256 lib/komki_policy/{calculus,context,derive,evaluator,json,registry,release,remedies,stand,verify}.ex > lean/SYNC.sha256
     """
   end
 
