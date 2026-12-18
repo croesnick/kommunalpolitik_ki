@@ -20,21 +20,21 @@ for theorem in verify_sound verify_admitDerivable verify_emitDerivable verify_ha
   snapshotError_validated registryError_compiledOk Json.canonical_injective callHashInput_isSome \
   callHashInput_injective enginePath_preservation enginePath_handover enginePath_no_forbidden \
   emit_assignment Json.parse_strict Json.parse_canon Json.parse_canonical_injective \
-  deriveCase_decides releaseCase_decides deriveCase_unsupported advanceCase_decides \
-  verifyCase_decides verifyCase_verdict verifyCase_outputError cliCase_verify cliCase_decide \
-  cliCase_decide_release cliCase_advance decodeRegistry_transformations_sorted \
-  matchingTransformations_sorted verifyReasons_grounded aktion_permit offenlegung_permit \
-  release_single_use advance_cas catalog_aktion_effective catalog_offenlegung_effective \
-  catalog_gos release_catalog_aktion_effective release_catalog_offenlegung_effective \
-  release_catalog_offenlegung_grantable release_remedies_aktion_effective \
-  release_remedies_offenlegung_effective remedies_aktion_effective \
-  remedies_offenlegung_effective catalog_ascending derive_blockers_named derive_evidence_named \
-  derive_fakt_deny derive_fakt_indeterminate derive_transformations_listed \
-  remedies_transformation catalog_neuerRaum neuer_raum_necessary neuer_raum_recipients_necessary \
-  derive_deny_remedied derive_indeterminate_remedied release_remedied eval_mono \
-  recipients_antitone permitted_antitone no_forbidden_recipient step_iff_subset verify_step \
-  handover_within_admitted isLowerSet_visible MayAdmit.visible MayEmit.visible \
-  visible_eq_powerset; do
+  Json.parse_canonical Json.parse_canonical_iff deriveCase_decides releaseCase_decides \
+  deriveCase_unsupported advanceCase_decides verifyCase_decides verifyCase_verdict \
+  verifyCase_outputError cliCase_verify cliCase_decide cliCase_decide_release cliCase_advance \
+  decodeRegistry_transformations_sorted matchingTransformations_sorted verifyReasons_grounded \
+  aktion_permit offenlegung_permit release_single_use advance_cas catalog_aktion_effective \
+  catalog_offenlegung_effective catalog_gos release_catalog_aktion_effective \
+  release_catalog_offenlegung_effective release_catalog_offenlegung_grantable \
+  release_remedies_aktion_effective release_remedies_offenlegung_effective \
+  remedies_aktion_effective remedies_offenlegung_effective catalog_ascending \
+  derive_blockers_named derive_evidence_named derive_fakt_deny derive_fakt_indeterminate \
+  derive_transformations_listed remedies_transformation catalog_neuerRaum neuer_raum_necessary \
+  neuer_raum_recipients_necessary derive_deny_remedied derive_indeterminate_remedied \
+  release_remedied eval_mono recipients_antitone permitted_antitone no_forbidden_recipient \
+  step_iff_subset verify_step handover_within_admitted isLowerSet_visible MayAdmit.visible \
+  MayEmit.visible visible_eq_powerset; do
   if ! printf '%s\n' "$out" | grep -q "^'KomkiSpec\.$theorem' "; then
     echo "Axioms.lean gibt den Hauptsatz $theorem nicht aus." >&2
     exit 1
