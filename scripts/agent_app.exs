@@ -6,6 +6,7 @@
 #   elixir scripts/agent_app.exs create [<name>]   # once, in the human's terminal
 #   elixir scripts/agent_app.exs token             # installation token for this repo, valid one hour
 #   elixir scripts/agent_app.exs check             # app, installation and a token that works
+#   elixir scripts/agent_app.exs import <pem-file> # a new key after rotation, into the Keychain
 #
 # `create` runs GitHub's manifest flow: a page on 127.0.0.1 posts the
 # manifest to github.com, the human confirms there, GitHub redirects back
@@ -14,19 +15,22 @@
 # (service "komki-agent-app", the account is the app id), base64-encoded and
 # through the stdin of `security -i`, never as a command-line argument.
 # The logo has no API; `create` says where to upload scripts/agent_app/logo.png.
+# Setup, rotation and removal: docs/prerequisites.md, "GitHub App der Agenten".
 
 defmodule AgentApp do
   @service "komki-agent-app"
+  @security "/usr/bin/security"
   @api "https://api.github.com"
   @default_name "komki-agent"
 
-  # What agents need to open, update and merge PRs, comment on tickets and
-  # read CI. Deliberately missing: `workflows` (the app cannot change files
-  # under .github/workflows) and `administration` (no repo settings).
+  # What agents need to open, update and merge PRs, comment on and label
+  # them, and read CI. Deliberately missing: `issues` (tickets and the board
+  # stay with the human's account, #736 N2; PR comments and labels need
+  # only `pull_requests`), `workflows` (no changes to .github/workflows) and
+  # `administration` (no repo settings).
   @permissions %{
     "contents" => "write",
     "pull_requests" => "write",
-    "issues" => "write",
     "checks" => "read",
     "actions" => "read",
     "statuses" => "read",
@@ -87,7 +91,7 @@ defmodule AgentApp do
             {:error, "state passt nicht zu diesem Lauf"}
 
           # the code becomes part of an API path
-          not Regex.match?(~r/^[A-Za-z0-9_-]+$/, params["code"] || "") ->
+          not Regex.match?(~r/\A[A-Za-z0-9_-]+\z/, params["code"] || "") ->
             {:error, "kein gültiger Code von GitHub"}
 
           true ->
@@ -138,39 +142,54 @@ defmodule AgentApp do
 
     if key_stored?(),
       do:
-        fail(
-          "Im Schlüsselbund liegt schon eine App (Dienst „#{@service}“). Zum Neuanlegen erst die alte App auf GitHub löschen und dann den Eintrag: security delete-generic-password -s #{@service}"
-        )
+        fail("""
+        Im Schlüsselbund liegt schon eine App (Dienst „#{@service}“).
+        Prüfen: elixir scripts/agent_app.exs check (fehlt nur die Installation, nennt es den Link).
+        Neu anlegen erst, wenn die alte App auf GitHub gelöscht ist, dann den Eintrag löschen: security delete-generic-password -s #{@service}\
+        """)
 
     {:ok, listen} =
       :gen_tcp.listen(0, [:binary, packet: :http_bin, active: false, ip: {127, 0, 0, 1}])
 
     {:ok, port} = :inet.port(listen)
     state = Base.url_encode64(:crypto.strong_rand_bytes(18), padding: false)
-    local = "http://127.0.0.1:#{port}"
+    host = "127.0.0.1:#{port}"
 
     page =
-      page(manifest(name, "https://github.com/#{owner}/#{repo}", local <> "/callback"), state)
+      page(
+        manifest(name, "https://github.com/#{owner}/#{repo}", "http://#{host}/callback"),
+        state
+      )
 
-    IO.puts("Öffne #{local}/ im Browser. Dort geht es weiter zu GitHub.")
-    System.cmd("open", [local <> "/"])
-    code = serve(listen, page, state)
+    IO.puts("Öffne http://#{host}/ im Browser. Dort geht es weiter zu GitHub.")
+    System.cmd("open", ["http://#{host}/"])
+    code = serve(listen, page, state, host)
     :gen_tcp.close(listen)
 
     app = api!(:post, "/app-manifests/#{code}/conversions", nil)
-    store_key!(app["id"], app["pem"])
+    settings = "https://github.com/settings/apps/#{app["slug"]}"
+
+    # A private app installs only on its owner's repositories: another
+    # account signed in to the browser would own it.
+    if app["owner"]["login"] != owner,
+      do:
+        fail(
+          "Die App gehört dem Konto „#{app["owner"]["login"]}“, nicht „#{owner}“: Im Browser war ein anderes Konto angemeldet. Mit jenem Konto unter #{settings} löschen („Advanced“) und neu anlegen. Der Schlüssel wurde nicht abgelegt."
+        )
+
+    store_key!(app["id"], app["pem"], settings)
     IO.puts("App „#{app["name"]}“ angelegt (id #{app["id"]}), Schlüssel im Schlüsselbund.")
 
     install = "https://github.com/apps/#{app["slug"]}/installations/new"
     IO.puts("Jetzt installieren, nur für #{owner}/#{repo}: #{install}")
     System.cmd("open", [install])
-    installation = await_installation(app["id"], app["pem"], owner, repo)
+    installation = await_installation(app["id"], app["pem"], owner, repo, install)
     IO.puts("Installiert am Repo (Installation #{installation}).")
 
     IO.puts("""
 
     Noch von Hand, weil GitHub dafür keine API hat:
-    - Logo hochladen: scripts/agent_app/logo.png unter https://github.com/settings/apps/#{app["slug"]} („Display information“, „Upload a logo“), Hintergrund #1f5c9e.
+    - Logo hochladen: scripts/agent_app/logo.png unter #{settings} („Display information“, „Upload a logo“), Hintergrund #1f5c9e.
 
     Prüfen: elixir scripts/agent_app.exs check
     """)
@@ -192,13 +211,45 @@ defmodule AgentApp do
 
     IO.puts("App: #{app["name"]} (#{app["slug"]}[bot], id #{app["id"]})")
     IO.puts("Rechte: #{perms}")
+
+    case api(:get, "/repos/#{owner}/#{repo}/installation", jwt(app_id, pem)) do
+      {:error, 404, _} ->
+        fail(
+          "Nicht an #{owner}/#{repo} installiert: https://github.com/apps/#{app["slug"]}/installations/new"
+        )
+
+      _ ->
+        :ok
+    end
+
     token = token!(app_id, pem, owner, repo)
     seen = api!(:get, "/repos/#{owner}/#{repo}", token["token"])
     IO.puts("Token für #{seen["full_name"]} gilt bis #{token["expires_at"]}.")
   end
 
+  # Rotation: GitHub hands out a new key only as a downloaded file.
+  def main(["import", file]) do
+    {app_id, _old} = read_key!()
+    pem = File.read!(file)
+
+    if not match?([_], :public_key.pem_decode(pem)),
+      do: fail("#{file} ist kein privater Schlüssel im PEM-Format.")
+
+    app = api!(:get, "/app", jwt(app_id, pem))
+    store_key!(app_id, pem, "https://github.com/settings/apps/#{app["slug"]}")
+
+    IO.puts("""
+    Neuer Schlüssel für #{app["slug"]} im Schlüsselbund.
+    Jetzt löschen: die Datei #{file} und den alten Schlüssel unter https://github.com/settings/apps/#{app["slug"]} („Private keys“).\
+    """)
+  end
+
   def main(_) do
-    IO.puts(:stderr, "Aufruf: elixir scripts/agent_app.exs create [<name>] | token | check")
+    IO.puts(
+      :stderr,
+      "Aufruf: elixir scripts/agent_app.exs create [<name>] | token | check | import <pem-datei>"
+    )
+
     System.halt(2)
   end
 
@@ -206,13 +257,17 @@ defmodule AgentApp do
 
   @wait_ms 15 * 60_000
 
-  @doc false
-  def serve(listen, page, state) do
+  @doc """
+  Serves the page and waits for GitHub's redirect; returns the code. Only
+  requests addressed to `host` count, against DNS rebinding (as the server
+  of the PR triage does).
+  """
+  def serve(listen, page, state, host) do
     case :gen_tcp.accept(listen, @wait_ms) do
       {:ok, socket} ->
-        case handle(socket, page, state) do
+        case handle(socket, page, state, host) do
           {:ok, code} -> code
-          :next -> serve(listen, page, state)
+          :next -> serve(listen, page, state, host)
         end
 
       {:error, :timeout} ->
@@ -225,10 +280,10 @@ defmodule AgentApp do
 
   # One request. A browser may open a connection and send nothing; that one
   # times out and the server takes the next.
-  defp handle(socket, page, state) do
-    with {:ok, {:http_request, :GET, {:abs_path, target}, _}} <- :gen_tcp.recv(socket, 0, 10_000) do
-      drain_headers(socket)
-
+  defp handle(socket, page, state, host) do
+    with {:ok, {:http_request, :GET, {:abs_path, target}, _}} <-
+           :gen_tcp.recv(socket, 0, 10_000),
+         ^host <- host_header(socket, nil) do
       case callback(target, state) do
         {:ok, code} ->
           reply(socket, 200, "Fertig. Das Fenster kann zu, es geht im Terminal weiter.")
@@ -247,16 +302,18 @@ defmodule AgentApp do
       end
     else
       _ ->
-        :gen_tcp.close(socket)
+        reply(socket, 403, "")
         :next
     end
   end
 
-  defp drain_headers(socket) do
+  # Reads the headers up to the blank line and returns the Host header.
+  defp host_header(socket, host) do
     case :gen_tcp.recv(socket, 0, 10_000) do
-      {:ok, :http_eoh} -> :ok
-      {:ok, _header} -> drain_headers(socket)
-      _ -> :ok
+      {:ok, :http_eoh} -> host
+      {:ok, {:http_header, _, :Host, _, value}} -> host_header(socket, value)
+      {:ok, _header} -> host_header(socket, host)
+      _ -> nil
     end
   end
 
@@ -274,17 +331,24 @@ defmodule AgentApp do
 
   @poll_ms 3_000
 
-  defp await_installation(app_id, pem, owner, repo, waited \\ 0) do
+  # Only "not installed yet" (404) is worth waiting for; any other answer,
+  # such as a 401 from a wrong clock, ends the wait at once.
+  defp await_installation(app_id, pem, owner, repo, install, waited \\ 0) do
     case api(:get, "/repos/#{owner}/#{repo}/installation", jwt(app_id, pem)) do
       {:ok, %{"id" => id}} ->
         id
 
-      {:error, _} when waited < @wait_ms ->
+      {:error, 404, _} when waited < @wait_ms ->
         Process.sleep(@poll_ms)
-        await_installation(app_id, pem, owner, repo, waited + @poll_ms)
+        await_installation(app_id, pem, owner, repo, install, waited + @poll_ms)
 
-      {:error, reason} ->
-        fail("Die App ist nach 15 Minuten nicht am Repo installiert: #{reason}")
+      {:error, 404, _} ->
+        fail(
+          "Nach 15 Minuten ist die App noch nicht an #{owner}/#{repo} installiert. App und Schlüssel bleiben gültig: installieren unter #{install}, dann elixir scripts/agent_app.exs check"
+        )
+
+      {:error, _status, reason} ->
+        fail("GitHub, Installation abfragen: #{reason}")
     end
   end
 
@@ -301,10 +365,11 @@ defmodule AgentApp do
   defp api!(method, path, bearer, body \\ nil) do
     case api(method, path, bearer, body) do
       {:ok, json} -> json
-      {:error, reason} -> fail("GitHub #{path}: #{reason}")
+      {:error, _status, reason} -> fail("GitHub #{path}: #{reason}")
     end
   end
 
+  # {:ok, json} or {:error, http_status_or_nil, text}.
   defp api(method, path, bearer, body \\ nil) do
     {:ok, _} = Application.ensure_all_started([:inets, :ssl])
     url = String.to_charlist(@api <> path)
@@ -333,10 +398,10 @@ defmodule AgentApp do
         {:ok, JSON.decode!(resp)}
 
       {:ok, {{_, status, _}, _headers, resp}} ->
-        {:error, "HTTP #{status} #{String.slice(resp, 0, 300)}"}
+        {:error, status, "HTTP #{status} #{String.slice(resp, 0, 300)}"}
 
       {:error, reason} ->
-        {:error, inspect(reason)}
+        {:error, nil, inspect(reason)}
     end
   end
 
@@ -346,52 +411,41 @@ defmodule AgentApp do
     do:
       match?(
         {_, 0},
-        System.cmd("security", ["find-generic-password", "-s", @service], stderr_to_stdout: true)
+        System.cmd(@security, ["find-generic-password", "-s", @service], stderr_to_stdout: true)
       )
 
-  # `security -i` reads the command from stdin, so the key is never an argument
-  # that `ps` could show. It knows no "exit" and runs until the end of stdin.
-  # A lookup of the new entry (attributes only, no secret) marks that the
-  # add is done; then closing the port ends stdin. Reading the key back is
-  # the real check.
-  defp store_key!(app_id, pem) do
+  # `security -i` reads the command from stdin, so the key is never an
+  # argument that `ps` could show. `head -n 1` ends stdin after the one line,
+  # so `security -i` ends too (the pattern of KomkiCli.Keychain). Reading the
+  # key back is the real check. The long timeout leaves room for a locked
+  # Keychain that asks for its password.
+  defp store_key!(app_id, pem, settings) do
     port =
-      Port.open({:spawn_executable, System.find_executable("security")}, [
+      Port.open({:spawn_executable, "/bin/sh"}, [
         :binary,
         :exit_status,
-        :stderr_to_stdout,
-        args: ["-i"]
+        args: ["-c", "head -n 1 | exec \"$0\" -i >/dev/null 2>&1", @security]
       ])
 
-    Port.command(port, [
-      "add-generic-password -U -s #{@service} -a #{app_id} -l #{@service} -w #{Base.encode64(pem)}\n",
-      "find-generic-password -s #{@service} -a #{app_id}\n"
-    ])
+    Port.command(
+      port,
+      "add-generic-password -U -s #{@service} -a #{app_id} -l #{@service} -w #{Base.encode64(pem)}\n"
+    )
 
-    await_output(port, ~s("acct"<blob>="#{app_id}"), "")
-    if Port.info(port), do: Port.close(port)
+    receive do
+      {^port, {:exit_status, _}} -> :ok
+    after
+      120_000 -> Port.close(port)
+    end
+
     flush(port)
 
     if key_stored?() and read_key!() == {app_id, pem},
       do: :ok,
       else:
         fail(
-          "Der Schlüssel ließ sich nicht im Schlüsselbund ablegen. Die App (id #{app_id}) gibt es trotzdem: auf GitHub löschen und neu anlegen."
+          "Der Schlüssel ließ sich nicht im Schlüsselbund ablegen. Die App (id #{app_id}) gibt es trotzdem: unter #{settings} löschen („Advanced“), den Eintrag mit security delete-generic-password -s #{@service} entfernen, neu anlegen."
         )
-  end
-
-  defp await_output(port, marker, seen) do
-    receive do
-      {^port, {:data, data}} ->
-        if String.contains?(seen <> data, marker),
-          do: :ok,
-          else: await_output(port, marker, seen <> data)
-
-      {^port, {:exit_status, _}} ->
-        :ok
-    after
-      15_000 -> :ok
-    end
   end
 
   defp flush(port) do
@@ -403,9 +457,9 @@ defmodule AgentApp do
   end
 
   defp read_key! do
-    with {attrs, 0} <- System.cmd("security", ["find-generic-password", "-s", @service]),
+    with {attrs, 0} <- System.cmd(@security, ["find-generic-password", "-s", @service]),
          [_, account] <- Regex.run(~r/"acct"<blob>="(\d+)"/, attrs),
-         {secret, 0} <- System.cmd("security", ["find-generic-password", "-s", @service, "-w"]),
+         {secret, 0} <- System.cmd(@security, ["find-generic-password", "-s", @service, "-w"]),
          {:ok, pem} <- Base.decode64(String.trim(secret)) do
       {String.to_integer(account), pem}
     else
@@ -431,5 +485,5 @@ defmodule AgentApp do
   end
 end
 
-if match?([cmd | _] when cmd in ["create", "token", "check"], System.argv()),
+if match?([cmd | _] when cmd in ["create", "token", "check", "import"], System.argv()),
   do: AgentApp.main(System.argv())

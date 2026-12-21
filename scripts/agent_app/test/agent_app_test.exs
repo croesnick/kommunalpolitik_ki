@@ -13,12 +13,20 @@ defmodule AgentAppTest do
 
   @repo "https://github.com/croesnick/kommunalpolitik_ki"
 
-  test "the manifest asks for no workflow or settings rights, no webhook, and stays private" do
+  test "the manifest asks for exactly the PR and CI rights, no webhook, and stays private" do
     m = AgentApp.manifest("komki-agent", @repo, "http://127.0.0.1:4711/callback")
 
-    refute Map.has_key?(m["default_permissions"], "workflows")
-    refute Map.has_key?(m["default_permissions"], "administration")
-    assert m["default_permissions"]["pull_requests"] == "write"
+    # The whole map: any further right, such as issues, workflows or
+    # administration, turns this red.
+    assert m["default_permissions"] == %{
+             "contents" => "write",
+             "pull_requests" => "write",
+             "checks" => "read",
+             "actions" => "read",
+             "statuses" => "read",
+             "metadata" => "read"
+           }
+
     assert m["public"] == false
     assert m["hook_attributes"]["active"] == false
     assert m["default_events"] == []
@@ -41,6 +49,7 @@ defmodule AgentAppTest do
     assert {:error, _} = AgentApp.callback("/callback?state=S1", "S1")
     # the code becomes part of an API path
     assert {:error, _} = AgentApp.callback("/callback?code=..%2Fapp&state=S1", "S1")
+    assert {:error, _} = AgentApp.callback("/callback?code=abc%0A&state=S1", "S1")
     assert :other = AgentApp.callback("/favicon.ico", "S1")
     assert :other = AgentApp.callback("/", "S1")
   end
@@ -50,11 +59,15 @@ defmodule AgentAppTest do
       :gen_tcp.listen(0, [:binary, packet: :http_bin, active: false, ip: {127, 0, 0, 1}])
 
     {:ok, port} = :inet.port(listen)
-    server = Task.async(fn -> AgentApp.serve(listen, "<html>seite</html>", "S1") end)
+    host = "127.0.0.1:#{port}"
+    server = Task.async(fn -> AgentApp.serve(listen, "<html>seite</html>", "S1", host) end)
 
-    assert {200, "<html>seite</html>"} = get(port, "/")
-    assert {404, ""} = get(port, "/favicon.ico")
-    assert {200, _} = get(port, "/callback?code=c0de&state=S1")
+    assert {200, "<html>seite</html>"} = get(port, "/", host)
+    assert {404, ""} = get(port, "/favicon.ico", host)
+    # another host name for the same address, as after DNS rebinding
+    assert {403, ""} = get(port, "/", "rebind.example:#{port}")
+    assert {403, ""} = get(port, "/callback?code=c0de&state=S1", "rebind.example:#{port}")
+    assert {200, _} = get(port, "/callback?code=c0de&state=S1", host)
     assert Task.await(server) == "c0de"
   end
 
@@ -69,7 +82,7 @@ defmodule AgentAppTest do
     assert decode.(header) == %{"alg" => "RS256", "typ" => "JWT"}
     assert %{"iss" => 12_345, "iat" => iat, "exp" => exp} = decode.(claims)
     assert iat == now - 60
-    assert exp - now <= 600
+    assert exp == now + 540
 
     public = {:RSAPublicKey, elem(key, 2), elem(key, 3)}
 
@@ -93,9 +106,9 @@ defmodule AgentAppTest do
     assert {:error, _} = AgentApp.repo_from_remote("https://gitlab.com/x/y.git")
   end
 
-  defp get(port, path) do
+  defp get(port, path, host) do
     {:ok, socket} = :gen_tcp.connect({127, 0, 0, 1}, port, [:binary, active: false])
-    :ok = :gen_tcp.send(socket, "GET #{path} HTTP/1.1\r\nhost: 127.0.0.1\r\n\r\n")
+    :ok = :gen_tcp.send(socket, "GET #{path} HTTP/1.1\r\nhost: #{host}\r\n\r\n")
     {:ok, response} = recv_all(socket, "")
     [head, body] = String.split(response, "\r\n\r\n", parts: 2)
     [_, status | _] = String.split(head, " ")
