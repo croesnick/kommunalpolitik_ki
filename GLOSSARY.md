@@ -805,14 +805,70 @@ Engine (`komki-policy`).
 
 ---
 
+### Symbole des Sicherheitsmodells
+
+**Definition:** Die Formelzeichen aus RFC 0003, mit denen Regeln, Labels
+und Empfängerkreise geschrieben werden. Der RFC begründet die Wahl der
+Buchstaben nicht. Wie man sie spricht, legt dieses Glossar fest.
+
+| Zeichen | sprich | Bedeutung |
+|---|---|---|
+| Γ | „Regelstand“ | der feste, geprüfte Regelstand der Registry für eine Entscheidung |
+| b, ℬ | „Bindung b“, „alle Bindungen“ | eine registrierte, versionierte Bindung und die Menge aller Bindungen |
+| L | „Label L“ | ein Label, also eine Menge von Bindungen |
+| x, y | „Eingang x“, „Ausgabe y“ | ein Objekt, das in einen Raum kommt, und ein Objekt, das ein Raum erzeugt |
+| λ(x) | „Label von x“ | das Label eines klassifizierten Objekts |
+| W, B_W | „Raum W“, „Bindungen von W“ | ein Arbeitsraum und seine feste Bindungsmenge |
+| 𝒪 | „die Beobachter“ | alle modellierten Beobachter |
+| R_b | „Empfängerkreis von b“ | wer Daten unter der Bindung b erhalten darf, eine Teilmenge von 𝒪 |
+| R_Γ(L) | „Empfängerkreis von L“ | der Schnitt der R_b aller Bindungen in L, beim leeren Label 𝒪 |
+| σ | „Situation σ“ | die Verarbeitungssituation: ein einzelner geplanter Schritt mit allen Umständen, also wer handelt, in welcher Rolle, zu welchem Zweck, mit welcher Operation, an welchen Objektversionen, in welchem Raum, über welchen Weg, mit welcher Gültigkeit und mit welchen Nachweisen |
+| ρ_Γ(σ) | „Beobachter von σ“ | alle, denen die Situation σ Information zugänglich macht, auch mitverarbeitende Stellen |
+| P_b(σ) | „Bedingung von b in σ“ | die Auflagen der Bindung b, ausgewertet in der Situation σ |
+
+Erlaubt ist σ unter einem Label L nur, wenn unter anderem ρ_Γ(σ) ⊆ R_Γ(L)
+gilt (Empfängertest).
+
+**Sprache:** σ ist das griechische s wie Situation, ρ das griechische r
+wie recipients: R sind die zulässigen Empfänger, ρ die tatsächlichen. Bis
+Dezember 2026 schrieben RFC und Modell c für die Situation, ältere Texte
+tun das noch. „Kontext“ ist kein Name für σ, das Wort ist schon belegt: für
+die Beobachterkontexte in 𝒪, den `ContextSnapshot` und das Modul
+`Context`, das die Eingaben prüft. Im Modell beschreiben Snapshot und
+Intent die Situation σ.
+
+**Siehe:** [RFC 0003](docs/rfcs/0003-vertrauliche-ki-arbeitsraeume.md)
+R.5.1 und R.5.2, [Beobachter und Empfängerkreis](#beobachter-und-empfängerkreis).
+
+---
+
 ### Beobachter und Empfängerkreis
 
 **Definition:** Beobachter sind Personen, Dienste oder Systeme, die auf
 ein Ereignis oder seine Auswirkungen zugreifen könnten. Der
 Empfängerkreis umfasst dagegen diejenigen, die die Information erhalten
 dürfen, und ist nicht mit einer technischen Zugriffsliste gleichzusetzen.
+Die Zeichen dazu (𝒪, R_b, R_Γ(L), ρ_Γ(σ)) stehen unter
+[Symbole des Sicherheitsmodells](#symbole-des-sicherheitsmodells).
 
-**Siehe:** [RFC 0003](docs/rfcs/0003-vertrauliche-ki-arbeitsraeume.md).
+**Sprache:** „Empfängerkreis“ allein lässt offen, ob eine Bindung oder ein
+Label gemeint ist. Im Text heißt es deshalb „Empfängerkreis der Bindung“
+(R_b) oder „Empfängerkreis des Labels“ (R_Γ(L)). „Leser“ steht im
+Sicherheitsmodell nur für R_b. Das R in R_b und R_Γ hat nichts mit den
+Abschnittsnummern R.N.M des RFC zu tun (etwa R.5.2).
+
+**Abgrenzung:** Im Datenvertrag heißt R_b `readers`, R_Γ(L)
+`allowed_recipients` und ρ_Γ(σ) `actual_recipients`. 𝒪 ist das oberste
+`observers` der Registry. Die `observers` einer Umgebung bilden ρ_Γ(σ).
+Das Lean-Modell (#627) rechnet R_Γ(L) auf zwei Arten: im Kalkül als
+`recipients`, geschnitten mit 𝒪, im ausführbaren Modell als
+`allowedRecipients`, ohne diesen Schnitt. Der Satz `allowedRecipients_eq`
+zeigt, dass beide übereinstimmen, wenn jeder Leser in 𝒪 liegt
+(`Registry.WellFormed`).
+
+**Siehe:** [RFC 0003](docs/rfcs/0003-vertrauliche-ki-arbeitsraeume.md)
+R.5.1 und R.5.2, [CONTRACT.md](apps/komki_policy/CONTRACT.md) § 2.1,
+§ 2.2, § 2.5 und § 4.3.
 
 ---
 

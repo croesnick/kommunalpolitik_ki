@@ -313,7 +313,7 @@ Modell. Miriam sagt „speicher das als Recherchenotiz zum Projekt“. komki zei
 Miriam bestätigt, die Notiz liegt mit `#ratsprojekt/radweg-bahnhofstrasse` im Vault.
 
 **Im Kalkül.** Jeder Abruf ist zwei Prüfungen (R.4.3). Die Anfrage ist eine Ausgabe:
-ρ(c) = {Miriam, pi-agent, ris-betreiber} ⊆ R_Γ(B_W), denn alle Bindungen in B_W sind öffentlich. Die Antwort ist
+ρ(σ) = {Miriam, pi-agent, ris-betreiber} ⊆ R_Γ(B_W), denn alle Bindungen in B_W sind öffentlich. Die Antwort ist
 ein Eingang: λ(x) = {ris-oeffentlich@1} ⊆ B_W. Das Schreiben in den Vault ist eine Speicherung in einen
 maßgeblichen Bestand und braucht eine Aktionsfreigabe (R.4.2); die Notiz trägt λ(y) = B_W.
 
