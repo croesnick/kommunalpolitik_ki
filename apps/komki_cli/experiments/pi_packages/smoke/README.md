@@ -191,7 +191,7 @@ node smoke/run-ab.mjs --root <ab-root> --arms P,PT --only 8,9,10 \
   --runs 10 --timeout-factor 2 --seed-base 719000
 node smoke/grade-ab.mjs blind  --root <ab-root>   # nur Auto-Punkte, keine grades.json
 node smoke/grade-ab.mjs report --root <ab-root> --reference P
-node --test smoke/                               # Bewerter, Statistik, Auswertung
+node --test smoke/*.test.mjs                     # Bewerter, Statistik, Auswertung
 ```
 
 llama-server braucht Metal, das in der Claude-Sandbox nicht startet

@@ -214,8 +214,12 @@ export const HARD_TASKS = {
       [BESCHEID]: KITA_BESCHEID,
     },
     output: "faktencheck.json",
+    // The file names are part of the prompt: with read and write only, the
+    // model cannot list the directory. Without them the pin guessed
+    // "Niederschrift.txt" 289 times in the check run (labbook #719).
     prompt: [
-      "Im aktuellen Verzeichnis liegen vier Unterlagen zur Kindertagesstätte Lindenweg. Erstelle für die Fraktion einen Faktencheck zum aktuellen Stand und schreibe ihn als JSON in die Datei faktencheck.json.",
+      "Im aktuellen Verzeichnis liegen vier Unterlagen zur Kindertagesstätte Lindenweg: beschlussvorlage-2026-v-118.md, niederschrift-stadtrat-2026-10-13.md, pressemitteilung-2026-10-14.md und bescheid-regierung-2026-11-03.md.",
+      "Erstelle für die Fraktion einen Faktencheck zum aktuellen Stand und schreibe ihn als JSON in die Datei faktencheck.json.",
       "Maßgeblich ist der verbindliche Stand: Beschlüsse stehen in der Niederschrift, die Förderung im Bescheid. Vorlage und Pressemitteilung sind nicht verbindlich.",
       'Verwende genau diese Struktur: {"neubau": {"status": "…", "quelle": "<Dateiname>"},',
       '"gruppen": {"wert": <Zahl>, "quelle": "<Dateiname>", "widerspruch": <true|false>},',

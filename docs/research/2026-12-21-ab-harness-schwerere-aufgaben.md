@@ -72,7 +72,7 @@ Jede Liste gibt einen Punkt je richtigem TOP und einen dafür, dass nichts Falsc
 
 **JSON.** Der Bewerter liest die Antwort auch dann, wenn sie in einem Markdown-Codeblock steht. Ob sie streng gültiges JSON ist, zählt als eigener Punkt. Ein Formatfehler kostet so einen Punkt statt der ganzen Aufgabe. Das vermeidet das Springen zwischen 0 und voller Punktzahl aus Aufgabe 2 ([#285, Befund 5](2026-10-31-modell-ab.md#5-rohe-anführungszeichen-machen-cs-json-ungültig)).
 
-**Tests.** `node --test smoke/` prüft unter anderem:
+**Tests.** `node --test smoke/*.test.mjs` prüft unter anderem:
 
 - Jede Musterlösung erreicht alle Punkte.
 - Die Musterlösung von Aufgabe 8 folgt aus den Regeln der Richtlinie.
@@ -107,6 +107,8 @@ Dieser Abschnitt wurde vor dem ersten Messlauf des Vorlaufs committet. Ein Probe
 | Runden für #720 | Aus der Standardabweichung der gepaarten Differenz PT − P und aus der von P mal √2. Empfohlen wird die größere Zahl für δ = 10 Punkte |
 | Laufzeit | Median der Gesamtdauer je Lauf für P und PT. Daraus folgt die Schätzung, ob „Pin gegen einen Kandidaten“ über Nacht machbar ist |
 
+**Änderung nach dem Probelauf, vor dem Vorlauf.** Im Probelauf (`ab-719/check`, eine Runde P) liefen die Aufgaben 8 und 10 durch. Aufgabe 10 las die Mappe wie vorgesehen in drei Teilen (`offset` 519 und 1043). Aufgabe 9 brach nach 600 s mit Timeout ab. Der Prompt nannte die vier Dateien nicht, und mit `read` und `write` kann das Modell das Verzeichnis nicht auflisten. Der Pin riet `./Niederschrift.txt` und rief diesen Pfad 289-mal auf, obwohl jeder Aufruf mit ENOENT endete. Das ist ein Fehler der Aufgabe, nicht des Modells. Seit diesem Commit nennt der Prompt die Dateinamen wie in den Aufgaben 1–7. Sonst bleibt alles wie oben festgelegt. Bemerkenswert bleibt, dass der Pin einen wiederholt gleichen Fehler nicht als Anlass nimmt, die Strategie zu wechseln.
+
 Die Läufe brauchen Metal und laufen deshalb außerhalb der Claude-Sandbox. Die Rohdaten liegen unter `/private/tmp/claude-502/komki-pi-experiments/ab-719/` und gehören nicht ins Repo.
 
 ## Ergebnisse des Vorlaufs
@@ -117,7 +119,7 @@ Die Läufe brauchen Metal und laufen deshalb außerhalb der Claude-Sandbox. Die 
 
 ```bash
 cd apps/komki_cli/experiments/pi_packages
-node --test smoke/
+node --test smoke/*.test.mjs
 R=/private/tmp/claude-502/komki-pi-experiments/ab-719/vorlauf
 node smoke/run-ab.mjs --root $R --arms P,PT --preflight
 node smoke/run-ab.mjs --root $R --arms P,PT --only 8,9,10 --runs 8 --timeout-factor 2 --seed-base 719000

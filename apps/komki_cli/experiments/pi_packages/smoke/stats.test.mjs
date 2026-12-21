@@ -1,4 +1,4 @@
-// node --test smoke/
+// node --test smoke/*.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

@@ -1,4 +1,4 @@
-// node --test smoke/
+// node --test smoke/*.test.mjs
 // Blind and report on a synthetic study with the hard tasks only: no model,
 // no server, just the files run-ab.mjs and run-smoke.mjs leave behind.
 import assert from "node:assert/strict";
