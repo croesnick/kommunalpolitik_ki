@@ -6,7 +6,7 @@
 #   elixir scripts/agent_app.exs create [<name>]   # once, in the human's terminal
 #   elixir scripts/agent_app.exs token             # installation token for this repo, valid one hour
 #   elixir scripts/agent_app.exs check             # app, installation and a token that works
-#   elixir scripts/agent_app.exs import <pem-file> # a new key after rotation, into the Keychain
+#   elixir scripts/agent_app.exs import <pem-file> [<app-id>]   # a new key after rotation
 #
 # `create` runs GitHub's manifest flow: a page on 127.0.0.1 posts the
 # manifest to github.com, the human confirms there, GitHub redirects back
@@ -205,7 +205,7 @@ defmodule AgentApp do
     store_key!(
       app["id"],
       app["pem"],
-      "Die App (id #{app["id"]}) gibt es trotzdem: unter #{settings} löschen („Advanced“), den Eintrag mit security delete-generic-password -s #{@service} entfernen, neu anlegen."
+      "Die App (id #{app["id"]}) gibt es trotzdem: unter #{settings} löschen („Advanced“), den Eintrag mit security delete-generic-password -s #{@service} entfernen, neu anlegen. Oder dort unter „Private keys“ einen neuen Schlüssel erzeugen und: elixir scripts/agent_app.exs import <datei> #{app["id"]}"
     )
 
     IO.puts("App „#{app["name"]}“ angelegt (id #{app["id"]}), Schlüssel im Schlüsselbund.")
@@ -235,12 +235,7 @@ defmodule AgentApp do
     {owner, repo} = repo!()
     {app_id, pem} = read_key!()
     app = api!(:get, "/app", jwt(app_id, pem))
-
-    perms =
-      app["permissions"] |> Enum.sort() |> Enum.map_join(", ", fn {k, v} -> "#{k}: #{v}" end)
-
     IO.puts("App: #{app["name"]} (#{app["slug"]}[bot], id #{app["id"]})")
-    IO.puts("Rechte: #{perms}")
 
     installation =
       case api(:get, "/repos/#{owner}/#{repo}/installation", jwt(app_id, pem)) do
@@ -256,12 +251,16 @@ defmodule AgentApp do
           fail("GitHub, Installation abfragen: #{reason}")
       end
 
+    # The rights a token gets are the installation's: rights raised on the app
+    # count only once the installation has accepted them.
+    rights = installation["permissions"]
+    IO.puts("Rechte: " <> Enum.map_join(Enum.sort(rights), ", ", fn {k, v} -> "#{k}: #{v}" end))
+
     token = token!(app_id, pem, owner, repo)
     seen = api!(:get, "/repos/#{owner}/#{repo}", token["token"])
     IO.puts("Token für #{seen["full_name"]} gilt bis #{token["expires_at"]}.")
 
-    case permission_drift(app["permissions"]) ++
-           selection_drift(installation, "#{owner}/#{repo}") do
+    case permission_drift(rights) ++ selection_drift(installation, "#{owner}/#{repo}") do
       [] -> IO.puts("Rechte und Installation wie vorgesehen.")
       drift -> fail("Abweichungen:\n" <> Enum.map_join(drift, "\n", &("- " <> &1)))
     end
@@ -269,31 +268,63 @@ defmodule AgentApp do
 
   # Rotation: GitHub hands out a new key only as a downloaded file. The app id
   # comes from the Keychain entry, or from the argument on a fresh machine.
-  def main(["import", file | id]) do
-    app_id =
-      case id do
-        [id] ->
-          String.to_integer(id)
+  def main(["import", file]) do
+    import_key(
+      file,
+      stored_app_id() ||
+        fail("Keine App im Schlüsselbund: App-ID angeben, import <pem-datei> <app-id>")
+    )
+  end
 
-        [] ->
-          stored_app_id() ||
-            fail("Keine App im Schlüsselbund: App-ID angeben, import <pem-datei> <app-id>")
-      end
+  def main(["import", file, id]) do
+    stored = stored_app_id()
 
+    case Integer.parse(id) do
+      {app_id, ""} when stored in [nil, app_id] ->
+        import_key(file, app_id)
+
+      {_, ""} ->
+        # A second entry under the same service would make every later lookup
+        # pick one of the two.
+        fail(
+          "Im Schlüsselbund liegt schon die App #{stored}. Erst ihren Eintrag löschen: security delete-generic-password -s #{@service} -a #{stored}"
+        )
+
+      _ ->
+        fail("App-ID ist keine Zahl: #{id}")
+    end
+  end
+
+  def main(_) do
+    IO.puts(
+      :stderr,
+      "Aufruf: elixir scripts/agent_app.exs create [<name>] | token | check | import <pem-datei> [<app-id>]"
+    )
+
+    System.halt(2)
+  end
+
+  @doc "Whether a PEM text holds exactly one unencrypted private key."
+  def private_key?(pem),
+    do:
+      match?(
+        [{type, _der, :not_encrypted}] when type in [:RSAPrivateKey, :PrivateKeyInfo],
+        :public_key.pem_decode(pem)
+      )
+
+  defp import_key(file, app_id) do
     pem = File.read!(file)
 
-    if not match?(
-         [{type, _der, :not_encrypted}] when type in [:RSAPrivateKey, :PrivateKeyInfo],
-         :public_key.pem_decode(pem)
-       ),
-       do: fail("#{file} ist kein unverschlüsselter privater Schlüssel im PEM-Format.")
+    if not private_key?(pem),
+      do: fail("#{file} ist kein unverschlüsselter privater Schlüssel im PEM-Format.")
 
     app = api!(:get, "/app", jwt(app_id, pem))
+    old = if stored_app_id(), do: "Der bisherige Schlüssel gilt weiter. ", else: ""
 
     store_key!(
       app_id,
       pem,
-      "Der Schlüssel ist nicht im Schlüsselbund, ein alter gilt weiter. Schlüsselbund entsperren und import erneut ausführen; #{file} liegt noch da."
+      "#{old}Schlüsselbund entsperren und import erneut ausführen; #{file} liegt noch da."
     )
 
     File.rm!(file)
@@ -302,15 +333,6 @@ defmodule AgentApp do
     Neuer Schlüssel für #{app["slug"]} im Schlüsselbund, #{file} gelöscht.
     Jetzt den alten Schlüssel unter https://github.com/settings/apps/#{app["slug"]} löschen („Private keys“).\
     """)
-  end
-
-  def main(_) do
-    IO.puts(
-      :stderr,
-      "Aufruf: elixir scripts/agent_app.exs create [<name>] | token | check | import <pem-datei>"
-    )
-
-    System.halt(2)
   end
 
   # -- local callback server ----------------------------------------------
@@ -532,7 +554,12 @@ defmodule AgentApp do
         :ok
     end
 
-    if Port.info(port), do: Port.close(port)
+    # the port may close by itself right after the kill
+    try do
+      Port.close(port)
+    rescue
+      ArgumentError -> :ok
+    end
   end
 
   defp stored_app_id do

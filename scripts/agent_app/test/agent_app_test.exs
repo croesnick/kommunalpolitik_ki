@@ -114,6 +114,22 @@ defmodule AgentAppTest do
            )
   end
 
+  test "import takes only a single unencrypted private key" do
+    key = :public_key.generate_key({:rsa, 2048, 65_537})
+    pkcs1 = :public_key.pem_encode([:public_key.pem_entry_encode(:RSAPrivateKey, key)])
+    public = {:RSAPublicKey, elem(key, 2), elem(key, 3)}
+
+    assert AgentApp.private_key?(pkcs1)
+    refute AgentApp.private_key?(pkcs1 <> pkcs1)
+
+    refute AgentApp.private_key?(
+             :public_key.pem_encode([:public_key.pem_entry_encode(:RSAPublicKey, public)])
+           )
+
+    refute AgentApp.private_key?("")
+    refute AgentApp.private_key?("kein Schlüssel")
+  end
+
   test "owner and name come from SSH and HTTPS remotes" do
     for url <- [
           "git@github.com:croesnick/kommunalpolitik_ki.git",
