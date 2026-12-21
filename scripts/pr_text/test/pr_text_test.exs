@@ -49,6 +49,12 @@ defmodule PrTextTest do
     assert PrText.gaps(body(), @head) == []
   end
 
+  test "a body with CRLF line ends, as a web form may save it, has no gaps" do
+    crlf = String.replace(body(), "\n", "\r\n")
+    assert PrText.gaps(crlf, @head) == []
+    assert length(PrText.acceptance(crlf)) == 3
+  end
+
   test "each missing part is named" do
     gaps = PrText.gaps("Closes #1", @head)
 
@@ -179,6 +185,18 @@ defmodule PrTextTest do
       ])
 
     assert out =~ "vollständig"
+  end
+
+  test "a finding that names the closing tag inline does not end the box early" do
+    inline = """
+    <details><summary>Unabhängiges Review · Gilt für `715d771f` · 1 Befund</summary>
+
+    - ⚪ Die Regex endet am ersten </details> im Text, #{String.duplicate("Wort ", 300)}
+
+    </details>
+    """
+
+    assert PrText.gaps(body(%{review: inline}), @head) == []
   end
 
   test "without a head only the structure is checked" do

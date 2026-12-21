@@ -66,7 +66,13 @@ defmodule DevLoop.Core do
     "AGENTS.md",
     # The PR text rules decide whether an implementation fails (#724).
     "scripts/pr_text.exs",
-    "scripts/pr_text/"
+    "scripts/pr_text/",
+    # The collecting gate runs from the PR's own checkout, and it blocks on
+    # the changeset check (#724): a PR must not weaken either.
+    "scripts/gates.exs",
+    "scripts/gates/",
+    "scripts/changesets.exs",
+    "scripts/changesets/"
   ]
 
   @max_rework_rounds 2
@@ -310,9 +316,15 @@ defmodule DevLoop.Core do
   `{:red, names}` otherwise. The merge wait and the breaker both sit on
   it, so it lives with the other merge decisions — a pending state must
   never read as red, or the breaker would stop the loop right after its
-  own merge.
+  own merge. A workflow may run more than once on a head (a re-run, an
+  edited PR text): only its newest run counts.
   """
   def runs_state(runs) do
+    runs =
+      runs
+      |> Enum.group_by(& &1["workflowName"])
+      |> Enum.map(fn {_name, list} -> Enum.max_by(list, &(&1["databaseId"] || 0)) end)
+
     cond do
       runs == [] or Enum.any?(runs, &(&1["status"] != "completed")) ->
         :pending
@@ -637,9 +649,33 @@ defmodule DevLoop.Core do
   is replaced, otherwise the box goes at the end. The triage and the CI read
   the PR text, not the comments.
   """
-  def with_review_box(body, box) do
-    rest = Regex.replace(~r/\s*<details><summary>Unabhängiges Review.*?<\/details>/su, body, "")
-    String.trim_trailing(rest) <> "\n\n" <> box
+  def with_review_box(body, box), do: without_review_box(body) <> "\n\n" <> box
+
+  @doc """
+  The PR text without its review box. The box ends at a line of its own,
+  so a finding may name the closing tag inline. The review gets the claims
+  without the previous box: a box is a result, not a claim.
+  """
+  def without_review_box(body) do
+    ~r/\s*<details><summary>Unabhängiges Review.*?^<\/details>[ \t]*$/msu
+    |> Regex.replace(body, "")
+    |> String.trim_trailing()
+  end
+
+  @doc """
+  After the loop rebased the reviewed head onto main, the box holds for
+  the new head, with the old one named. A box for another commit is left
+  alone: what it reviewed is not this rebase.
+  """
+  def rebind_review_box(body, old_sha, new_sha) do
+    old = String.slice(old_sha, 0, 7)
+    new = String.slice(new_sha, 0, 7)
+
+    Regex.replace(
+      ~r/(<summary>[^<]*Gilt für\s+)`#{old}[0-9a-f]*`/u,
+      body,
+      "\\1`#{new}` · Rebase von `#{old}`"
+    )
   end
 
   @marks %{"bestanden" => "✅", "nicht bestanden" => "❌", "nicht geprüft" => "⏭"}

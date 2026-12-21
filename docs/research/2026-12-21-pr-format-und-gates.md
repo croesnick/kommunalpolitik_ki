@@ -82,7 +82,7 @@ Eine Studie zur Wirkung von „Zusammenfassung zuerst“ fand sich nicht. Das is
 |---|---|---|---|
 | G1 ein Pflicht-Check „Gates“ | sammelt alle CI-Jobs; übersprungen oder abgebrochen zählt als rot | 1 | GitHub-Doku zu skipped |
 | G2 alles in der CI | Changesets, Links, Python, Harness-Tests | 1 | nur Erzwungenes zählt |
-| G3 Gate-Dateien geschützt | CODEOWNERS für `.github/`, `.claude/hooks/` und die Gate-Skripte | 1 | GitHub-Doku |
+| G3 Gate-Dateien geschützt | CODEOWNERS für `.github/`, `.claude/hooks/` und die Gate-Skripte; umgesetzt über die geschützten Pfade, siehe „Umsetzung“ | 1 | GitHub-Doku |
 | G4 Struktur des PR-Texts | Pflichtabschnitte, `Closes`/`Refs`, keine Platzhalter mehr | 1 | WebKit, React |
 | G5 Abnahme-Tabelle aus der CI | jedes Kriterium aus „Fertig wenn“ hat eine ID und eine Prüfung (Test, Befehl oder „Urteil“); die CI schreibt die Tabelle mit Ergebnis und Link, gebunden an den Head | 2 | Spec Kit, Critique-Chips |
 | G6 Beschreibung gegen Diff | behauptete Teständerungen gegen geänderte Testdateien, genannte Dateien gegen den Diff | 2 | Gong et al. |
@@ -188,5 +188,9 @@ Die nutzende Person hat am 21.12.2026 entschieden:
 4. **Abnahme-Tabelle aus der CI** und Beschreibung gegen Diff (G5, G6)
 5. **Tests prüfen die Änderung** (G7)
 6. **KI-Review mit gemessener Präzision** (G8)
+
+**G3 ohne CODEOWNERS.** Eine Freigabe durch Code Owner setzt Pflicht-Reviews voraus, und „Pull request authors cannot approve their own pull requests.“ ([GitHub-Doku](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews), abgerufen am 21.12.2026). Hier laufen alle PRs unter dem Konto der nutzenden Person, und die Branch Protection gilt auch für Admins. Ein Pflicht-Review durch Code Owner würde also jeden PR blockieren. Den Schutz der Gate-Dateien übernehmen deshalb die geschützten Pfade: `.github/`, `.claude/`, `docs/agents/`, `scripts/pr_text*`, `scripts/gates*` und `scripts/changesets*` gehen im Dev-Loop immer an die nutzende Person, und die PR-Triage markiert sie. Die Skripte gehören dazu, weil „Gates“ und die Changeset-Prüfung am PR aus dessen eigenem Checkout laufen. Ein PR könnte sie sonst selbst aufweichen. Das weicht vom Vorschlag G3 ab und ist als Entscheidung im Ticket festgehalten.
+
+**Sammel-Check „Gates“** (`scripts/gates.exs`, Workflow `gates.yml`). Er ist der eine Pflicht-Check. Er wartet bis zu 90 Minuten, bis jeder Check am Head fertig ist. Rot ist er, wenn einer scheitert, übersprungen oder abgebrochen wird oder ein erwarteter nie läuft. Damit jeder erwartete Check bei jedem PR läuft, haben die Workflows keine Pfadfilter und keine Job-Bedingungen mehr, und sie laufen für alle Basis-Branches. Ausgenommen ist allein der Pages-Deploy, der bei PRs immer übersprungen wird. Den Version-PR startet `versionen.yml` per `workflow_dispatch`; dort erwartet der Check nur die CI-Jobs. Ohne PR-Format kommen PRs von Bots und von Renovate aus. Renovate legt seine PRs mit dem Token der nutzenden Person an, GitHub führt sie also als „User“ (geprüft an #715). „PR-Text“ erkennt sie deshalb am Branch `renovate/` in diesem Repo. Wer einen roten Job erneut startet, startet auch „Gates“ neu, denn „Gates“ endet beim ersten roten Check. Die Tests in `scripts/gates/test/` zeigen für jeden Fehlerfall, dass das Gate rot wird („verify the verifier“).
 
 Die Quellen der Recherche wurden am 21.12.2026 abgerufen. 16 Belege aus beiden Recherchen und alle in diesem Labbook zitierten Stellen wurden zusätzlich an der Quelle gegen den Wortlaut geprüft.

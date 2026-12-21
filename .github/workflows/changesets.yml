@@ -13,8 +13,10 @@
 name: changesets
 
 on:
+  # Alle Basis-Branches (#724): auch gestapelte PRs brauchen jeden Check für
+  # den Sammel-Check „Gates“.
   pull_request:
-    branches: [main]
+    branches: ['**']
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
 permissions:

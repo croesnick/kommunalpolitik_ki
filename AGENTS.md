@@ -142,6 +142,6 @@ Lokal laufende Phoenix-Apps mit Tidewave (wie ratsprojekte) werden über den Tid
 
 ### CI
 
-Maßgeblich sind die Workflows unter [.github/workflows/](.github/workflows/); dort stehen die exakten Befehle samt Begründungen. Kurzfassung: die Elixir- und Python-Blöcke oben, dazu Markdown-Links offline prüfen mit `lychee './**/*.md'` (Config: `lychee.toml`) und `elixir scripts/changesets.exs check origin/main` für Changesets.
+Maßgeblich sind die Workflows unter [.github/workflows/](.github/workflows/); dort stehen die exakten Befehle samt Begründungen. Kurzfassung: die Elixir- und Python-Blöcke oben, dazu Markdown-Links offline prüfen mit `lychee './**/*.md'` (Config: `lychee.toml`) und `elixir scripts/changesets.exs check origin/main` für Changesets. Pflicht für den Merge ist allein der Sammel-Check `Gates` (#724): Er ist erst grün, wenn jeder Check am Head grün ist, auch die Struktur des PR-Texts (`elixir scripts/pr_text.exs check <datei> <sha>`).
 
 Nach einem Push zuerst mit `gh run list --branch <branch> --limit 1` abgleichen, dass der Lauf zur eigenen Head-Short-SHA gehört — `gh pr checks --watch` zeigt unmittelbar nach einem Push sonst die Ergebnisse des vorherigen Heads als „pass“.

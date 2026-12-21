@@ -778,7 +778,7 @@ defmodule DevLoop do
         tier: tier_label(issue),
         sha: sha,
         gates: Enum.map_join(@gates, "\n", &"   - `#{Enum.join(&1, " ")}`"),
-        claims: GitHub.pr_body(ctx, pr.number),
+        claims: Core.without_review_box(GitHub.pr_body(ctx, pr.number)),
         hint: hint,
         issue: Core.issue_text(issue)
       })
@@ -844,7 +844,15 @@ defmodule DevLoop do
     case System.cmd("git", ~w(-C #{wt} rebase origin/main), stderr_to_stdout: true) do
       {_, 0} ->
         head = git!(wt, ~w(rev-parse HEAD))
-        if head != sha, do: push!(ctx, wt, Core.loop_branch(issue.number))
+
+        if head != sha do
+          # The box held for the reviewed head; after the rebase it holds for
+          # the new one, with the old named (#724). Before the push, so the
+          # CI checks the new head against the new text.
+          body = GitHub.pr_body(ctx, pr.number)
+          GitHub.update_pr(ctx, pr.number, Core.rebind_review_box(body, sha, head))
+          push!(ctx, wt, Core.loop_branch(issue.number))
+        end
 
         case wait_ci(ctx, head) do
           :green ->
@@ -904,12 +912,16 @@ defmodule DevLoop do
   defp wait_ci(%{dry_run: true}, _sha, _waited), do: :green
 
   defp wait_ci(ctx, sha, waited) do
+    # The first read waits too: the review box was just written into the
+    # PR text, and until GitHub lists the runs that edit starts, the older
+    # ones of the same head (PR-Text red before the box) would decide.
+    Process.sleep(@ci_poll_ms)
+
     case GitHub.ci_state(ctx, sha) do
       :pending when waited >= @ci_timeout_ms ->
         :timeout
 
       :pending ->
-        Process.sleep(@ci_poll_ms)
         wait_ci(ctx, sha, waited + @ci_poll_ms)
 
       other ->

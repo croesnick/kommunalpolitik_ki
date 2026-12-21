@@ -168,3 +168,5 @@ jobs:
           fi
 
           gh workflow run ci.yml --ref versionen
+          # Sammel-Check (#724): erwartet auf `versionen` nur die CI-Jobs.
+          gh workflow run gates.yml --ref versionen

@@ -63,7 +63,12 @@ defmodule DevLoop.CoreTest do
             "AGENTS.md",
             # #724: the PR text rules decide whether an implementation fails
             "scripts/pr_text.exs",
-            "scripts/pr_text/test/pr_text_test.exs"
+            "scripts/pr_text/test/pr_text_test.exs",
+            # #724: the collecting gate runs from the PR's checkout
+            "scripts/gates.exs",
+            "scripts/gates/test/gates_test.exs",
+            "scripts/changesets.exs",
+            "scripts/changesets/test/changesets_test.exs"
           ] do
         assert Core.protected_hits([p]) == [p]
       end
@@ -442,6 +447,28 @@ defmodule DevLoop.CoreTest do
       refute twice =~ "abc1234"
     end
 
+    test "a box whose finding names the closing tag is replaced whole" do
+      box =
+        "<details><summary>Unabhängiges Review · Gilt für `abc1234` · 1 Befunde</summary>\n\n" <>
+          "- ⚪ `a:1` endet am ersten </details> im Text\n\n</details>"
+
+      body = Core.with_review_box("**Warum:** x. Closes #7", box)
+      assert Core.without_review_box(body) == "**Warum:** x. Closes #7"
+    end
+
+    test "after a rebase the box names the new head and the old one" do
+      box =
+        "<details><summary>Unabhängiges Review · Gilt für `abc1234` · 0 Befunde</summary>\n\nx\n\n</details>"
+
+      body = Core.with_review_box("**Warum:** x. Closes #7", box)
+
+      rebound = Core.rebind_review_box(body, "abc1234ffff", "def5678eeee")
+      assert rebound =~ "Gilt für `def5678` · Rebase von `abc1234`"
+      assert PrText.review_sha(rebound) == "def5678"
+      # a box for another commit is left alone
+      assert Core.rebind_review_box(body, "9999999aaaa", "def5678eeee") == body
+    end
+
     test "rework hints carry the severity" do
       findings = ~s(,"findings":[{"file":"a.ex","line":3,"text":"bricht","severity":"hinweis"}])
       {:ok, review} = Core.parse_review(review_json("rework", [@check], @none <> findings), 1)
@@ -708,9 +735,28 @@ defmodule DevLoop.CoreTest do
 
     test "green when all runs ended well" do
       assert Core.runs_state([
-               %{"status" => "completed", "conclusion" => "success"},
-               %{"status" => "completed", "conclusion" => "skipped"}
+               %{"status" => "completed", "conclusion" => "success", "workflowName" => "CI"},
+               %{"status" => "completed", "conclusion" => "skipped", "workflowName" => "pages"}
              ]) == :green
+    end
+
+    # #724: before the review box PR-Text is red and Gates is cancelled by
+    # the edit; the newer runs on the same head decide.
+    test "only the newest run of a workflow counts" do
+      run =
+        &%{"status" => "completed", "conclusion" => &2, "workflowName" => &1, "databaseId" => &3}
+
+      runs = [
+        run.("PR-Text", "success", 20),
+        run.("Gates", "success", 21),
+        run.("PR-Text", "failure", 10),
+        run.("Gates", "cancelled", 11)
+      ]
+
+      assert Core.runs_state(runs) == :green
+
+      newer_red = [run.("PR-Text", "failure", 30) | runs]
+      assert Core.runs_state(newer_red) == {:red, ["PR-Text"]}
     end
 
     test "red carries the failing workflow names" do

@@ -201,9 +201,14 @@ jobs:
         run: for t in scripts/pr_triage/test/*_test.exs; do elixir "$t" || exit 1; done
 
       # PR-Text (#724): Regeln für die Struktur des PR-Texts, die der PR-Hook
-      # nutzt; die Prüfung des PR-Texts in der CI folgt mit #724.
+      # und der Workflow pr-text.yml nutzen.
       - name: Tests (PR-Text)
         run: for t in scripts/pr_text/test/*_test.exs; do elixir "$t" || exit 1; done
+
+      # Sammel-Check (#724): wann „Gates“ grün, rot oder wartend ist, und dass
+      # seine Liste erwarteter Checks zu den Workflows passt.
+      - name: Tests (Gates)
+        run: for t in scripts/gates/test/*_test.exs; do elixir "$t" || exit 1; done
 
       # Screenshot-Werkzeug (#510): Muster der Aufnahmen und Text des Seatbelt-Profils.
       # Ob macOS das Profil durchsetzt, misst `elixir scripts/screenshot.exs --probe`.
@@ -304,3 +309,32 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
       - name: Node-Tests
         run: node --test apps/komki_cli/test/pi/*.test.ts
+
+  # Experiment-Harness (#719, #724): Bewerter, Statistik und Auswertung des
+  # A/B-Harness unter apps/komki_cli/experiments. Laeuft auch ohne
+  # Testdateien gruen, damit der Sammel-Check „Gates“ den Job immer sieht.
+  harness:
+    name: Harness (Node-Tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Node-Version aus .tool-versions lesen
+        id: node
+        run: |
+          version="$(awk '$1 == "nodejs" { print $2; exit }' .tool-versions)"
+          if [ -z "$version" ]; then
+            >&2 echo "Keine nodejs-Zeile in .tool-versions gefunden."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+      - name: Node-Tests
+        run: |
+          mapfile -t tests < <(git ls-files 'apps/komki_cli/experiments/**/*.test.mjs')
+          if [ "${#tests[@]}" -eq 0 ]; then
+            echo "Keine Testdateien unter apps/komki_cli/experiments."
+            exit 0
+          fi
+          node --test "${tests[@]}"
