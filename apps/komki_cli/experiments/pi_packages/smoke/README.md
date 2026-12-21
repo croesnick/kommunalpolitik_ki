@@ -181,6 +181,9 @@ Der Bericht von `grade-ab.mjs report` hat dazu einen Abschnitt „Statistik“
 Wie eine Studie das vorab festlegt, steht in der
 [Vorlage für die Pre-Registration](preregistration-vorlage.md). Herleitung
 und Vorlauf: [Labbook 2026-12-21](../../../../../docs/research/2026-12-21-ab-harness-schwerere-aufgaben.md).
+Der Vorlauf am Pin empfiehlt 38 Runden, um einen Unterschied von 10 Punkten
+zu finden. Pin gegen einen Kandidaten dauert damit je nach Kandidat 3 bis
+7,5 Stunden.
 
 Die Arme `P` und `PT` lesen GGUF und Drafter direkt aus der komki-Instanz
 (`path` in `ab-arms.mjs`, SHA-256 geprüft), statt eine Kopie zu stagen:
@@ -188,7 +191,7 @@ Die Arme `P` und `PT` lesen GGUF und Drafter direkt aus der komki-Instanz
 
 ```bash
 node smoke/run-ab.mjs --root <ab-root> --arms P,PT --only 8,9,10 \
-  --runs 10 --timeout-factor 2 --seed-base 719000
+  --runs 38 --timeout-factor 2 --seed-base 719000
 node smoke/grade-ab.mjs blind  --root <ab-root>   # nur Auto-Punkte, keine grades.json
 node smoke/grade-ab.mjs report --root <ab-root> --reference P
 node --test smoke/*.test.mjs                     # Bewerter, Statistik, Auswertung

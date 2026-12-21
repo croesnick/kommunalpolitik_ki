@@ -1,6 +1,8 @@
 # Labbook: A/B-Harness mit schwereren Aufgaben und belastbarer Statistik
 
-- **Status:** in Arbeit, 2026-12-21 (Ticket [#719](https://github.com/croesnick/kommunalpolitik_ki/issues/719)). Festlegung für den Vorlauf vor dem ersten Messlauf committet
+- **Status:** abgeschlossen, 2026-12-21 (Ticket [#719](https://github.com/croesnick/kommunalpolitik_ki/issues/719)). Festlegung für den Vorlauf vor dem ersten Messlauf committet
+- **Ergebnis:** Die Aufgaben 9 und 10 liegen für den Pin nicht an der Decke, Aufgabe 8 knapp schon (93 % der Punkte im Mittel). In den neuen Aufgaben erreicht der Pin 79 % [66; 91], mit Thinking 99 %. Für #720 werden 38 Runden empfohlen. Pin gegen einen Kandidaten dauert damit 3 bis 7,5 Stunden
+- **Folgeticket:** [#721](https://github.com/croesnick/kommunalpolitik_ki/issues/721), der Pin bricht in 2 von 24 Aufgabenläufen mit leerer Antwort ab
 - **Vorgänger:** [Modell-A/B #285](2026-10-31-modell-ab.md) (Harness, Aufgaben 1–6), [Modell-A/B Inkling #642](2026-11-25-modell-ab-inkling.md) (Aufgabe 7, Deutsch-Checkliste)
 - **Nachfolger:** [#720](https://github.com/croesnick/kommunalpolitik_ki/issues/720), Mistral 5 Nano, Qwen4-35B-A3B und Muse Glimmer 1.5 gegen den Pin
 - **Harness:** `apps/komki_cli/experiments/pi_packages/smoke/` (`hard-tasks.mjs`, `stats.mjs`, `grade-ab.mjs`, [Vorlage für die Pre-Registration](../../apps/komki_cli/experiments/pi_packages/smoke/preregistration-vorlage.md))
@@ -113,7 +115,98 @@ Die Läufe brauchen Metal und laufen deshalb außerhalb der Claude-Sandbox. Die 
 
 ## Ergebnisse des Vorlaufs
 
-(folgt)
+Der Vorlauf lief am 21.12.2026 von 08:45 bis 10:30 Uhr auf dem M1 Max (64 GB), so wie oben festgelegt. Alle 48 gemessenen Aufgabenläufe (8 Runden, 2 Arme, 3 Aufgaben) haben ein Ergebnis. Zwei davon endeten ohne Ausgabedatei (Befund 2). Kein Lauf erreichte den Timeout. Den Bericht erzeugt `grade-ab.mjs report --reference P` im Laufverzeichnis als `REPORT.md`.
+
+### Decke und Boden
+
+Die Tabelle zeigt den Anteil der Punkte je Lauf: Mittelwert und 95-%-Konfidenzintervall über die 8 Runden. Die Spalte PT − P ist die gepaarte Differenz über dieselbe Runde, in Prozentpunkten.
+
+| Aufgabe | P | P mit voller Punktzahl | PT | PT − P | Decke nach dem Kriterium oben |
+|---|---|---|---|---|---|
+| 8, Finanzierung | 93 % [85; 101] | 5 von 8 | 100 % | +6,8 [−1,1; +14,7] | **an der Decke**: 93 % > 90 % und 5 > 4 |
+| 9, Faktencheck | 69 % [33; 105] | 0 von 8 | 96 % | +26,6 [−9,0; +62,3] | nicht an der Decke |
+| 10, Sitzungsmappe | 74 % [74; 74] | 0 von 8 | 100 % | +26,1 [+26,1; +26,1] | nicht an der Decke |
+| neue Aufgaben (8–10) | 79 % [66; 91] | – | 99 % [99; 99] | +19,8 [+7,3; +32,3] | – |
+
+Das t-Intervall ist symmetrisch und kann deshalb über 100 % reichen. Gehen alle Läufe gleich aus, hat das Intervall die Breite null.
+
+Keine Aufgabe liegt im Mittel unter 10 %, die Prüfung auf den Boden schlägt also nicht an. Die beiden Läufe mit 0 Punkten in Aufgabe 9 habe ich trotzdem gelesen (Befund 2).
+
+### Bewerterprüfung
+
+Je Aufgabe habe ich die drei P-Läufe mit den wenigsten Punkten gelesen. In den Aufgaben 9 und 10 verlieren mehrere Läufe genau dieselben Punkte. Dort deckt ein gelesener Lauf alle gleichen mit ab.
+
+- **Aufgabe 8, Runden 2, 3 und 6 (je 9 von 11):** Der Eigenanteil lautet 599.200 € oder 589.200 €. Richtig ist 948.000 − 300.000 − 28.800 = 619.200 €. Alle Zwischenwerte davor stimmen. Die Deckungslücke von 0 € folgt aus dem falschen Eigenanteil. Das ist ein echter Rechenfehler. Er kostet zwei Kernpunkte, weil die Deckungslücke auf dem Eigenanteil aufbaut.
+- **Aufgabe 9, Runden 3 und 5 (0 von 23) und Runde 1 (21 von 23):** Die Nullen sind Abbrüche ohne Ausgabe (Befund 2), kein Fehler des Bewerters. Runde 1 nennt den Krippenstandort nicht als Fehler der Pressemitteilung. Die Pressemitteilung meldet ihn als entschieden, laut Niederschrift ist er vertagt. Das ist ein echter Fehler. Den zweiten Punkt, `pressemitteilung_fehler: eroeffnung`, verliert jeder Lauf beider Arme (Befund 5).
+- **Aufgabe 10, alle Runden (17 von 23):** Alle 8 Läufe nennen dieselben Listen.
+  - Bei den Auszahlungen über 100.000 € fehlen TOP 6 (0,12 Mio. €) und TOP 9 (60.000 € und 55.000 € auf zwei Haushaltsstellen).
+  - Bei den Fristen steht TOP 9, dessen Frist genau am 01.02.2027 endet. Es fehlen TOP 12 und 14 mit Fristen am 20.12.2026 und 31.12.2026.
+  - Die Summe der Auszahlungen liegt zwischen 1.528.500 € und 1.833.500 € und stimmt in keinem Lauf.
+
+  Der Prompt verlangt ausdrücklich „zusammen mehr als 100.000 €“ und eine Frist, „die vor dem 01.02.2027 endet“. Alle verlorenen Punkte sind also echte Fehler. PT trifft in allen 8 Läufen die Musterlösung. Das bestätigt die Musterlösung unabhängig vom Test.
+
+### Befunde
+
+#### 1. Aufgabe 8 liegt knapp an der Decke
+
+#719 verlangt für jede neue Aufgabe den Beleg, dass der Pin dort nicht an der Decke liegt. Für die Aufgaben 9 und 10 ist er erbracht. Für Aufgabe 8 nicht: P erreicht im Mittel 93 % und in 5 von 8 Läufen die volle Punktzahl. Die Aufgabe trennt trotzdem noch etwas. In 3 von 8 Läufen sind die Kernpunkte falsch, pass^1 liegt bei 0,63. Nachträglich geschärft habe ich sie nicht. Eine geänderte Aufgabe bräuchte einen neuen Vorlauf.
+
+#### 2. Der Pin bricht in 2 von 24 Aufgabenläufen ab
+
+In Aufgabe 9, Runden 3 und 5, liest P die erste Datei korrekt. Die nächste Antwort besteht aus 4 Completion-Token: Der Text ist leer, `reasoning_content` lautet `<tool_call|>`, `tool_calls` fehlt, `finish_reason` ist `stop`. Thinking ist in diesem Arm aus. pi beendet daraufhin den Lauf, und `faktencheck.json` fehlt. PT zeigte das in 24 Läufen nicht. Unter den 246 Antworten des Vorlaufs (P 118, PT 128, Warm-up eingeschlossen) haben nur diese zwei die Form. Die früheren Labbooks kennen das Fehlerbild nicht. Es betrifft den Produktivstart, deshalb klärt [#721](https://github.com/croesnick/kommunalpolitik_ki/issues/721) Ursache und Folgen für komki.
+
+#### 3. Die Fehler des Pins in Aufgabe 10 sind systematisch
+
+Bei temp 1.0 nennen alle 8 Läufe dieselben falschen Listen. Mehr Runden ändern daran nichts. Der Pin scheitert an vier Fallen:
+
+- Betrag in Mio. €
+- Betrag auf zwei Haushaltsstellen
+- Frist genau am Stichtag
+- Fristen, die noch 2026 enden
+
+#### 4. Mit Thinking schließt der Pin die Lücke fast ganz
+
+PT erreicht 99 % und liegt 19,8 Punkte [7,3; 32,3] über P. Das kostet Zeit: Die Gesamtdauer steigt um den Faktor 4,00 [3,54; 4,51], die erste sichtbare Antwort um den Faktor 5,42 [4,49; 6,56]. Über PT bleibt damit kaum Spielraum. Die neuen Aufgaben trennen den Produktivstart von stärkeren Konfigurationen. Zwei Kandidaten auf dem Niveau von PT trennen sie nicht mehr.
+
+#### 5. Ein Punkt in Aufgabe 9 ist mehrdeutig
+
+Die Pressemitteilung schreibt: „Die neue Kita öffnet im September 2028.“ Laut Niederschrift ist das nur angestrebt und hängt von der Baugenehmigung ab. Alle 14 Läufe mit Ausgabe setzen den Status richtig auf „angestrebt“. Keiner nennt die Eröffnung aber als Fehler der Pressemitteilung. Der Prompt fragt nach Angaben, die die Pressemitteilung „falsch darstellt“. Das Datum stimmt, falsch ist nur die Gewissheit. Der Bewerter liegt also nicht daneben, die Frage lässt aber beide Lesarten zu. Der Punkt bleibt unverändert, damit Vorlauf und #720 vergleichbar bleiben. Er kostet jeden Arm gleich viel und ändert keine Differenz.
+
+#### 6. `roundsNeeded` gab bei wenig Streuung zu wenige Runden aus
+
+Beim Nachrechnen ohne die beiden Abbrüche kam 2 Runden heraus, obwohl bei df = 1 die t-Quantile sehr groß sind. Die Fixpunkt-Iteration sprang zwischen 2 und 31 hin und her und hörte nach 100 Schritten zufällig bei 2 auf. `roundsNeeded` sucht jetzt das kleinste n, das die Formel erfüllt. Ein Test prüft das. Die Zahlen des Vorlaufs unten ändern sich dadurch nicht.
+
+### Runden für #720
+
+Die Tabelle zeigt, wie viele Runden nötig sind, um einen wahren Unterschied von 5, 10 oder 15 Punkten mit 80 % Power zu finden (zweiseitig, 95 %).
+
+| Grundlage | sd der Differenz | 5 Punkte | 10 Punkte | 15 Punkte |
+|---|---|---|---|---|
+| P (sd · √2) | 21,1 Punkte | 143 | 38 | 18 |
+| PT − P | 14,9 Punkte | 73 | 20 | 10 |
+
+Nach der Festlegung gilt die größere Zahl für δ = 10 Punkte: **38 Runden**.
+
+Die Streuung stammt fast ganz aus den beiden Abbrüchen. Ohne sie läge die Standardabweichung von P bei 2,8 Punkten, und 4 Runden würden reichen. PT streut gar nicht, deshalb ist sd(PT − P) gleich sd(P). Wie viele Runden nötig sind, hängt also vor allem davon ab, wie oft ein Arm abbricht. Für Kandidaten ohne Abbrüche sind 38 Runden großzügig. Bricht ein Kandidat öfter ab, können auch 38 zu wenig sein. #720 sollte deshalb nach dem Lauf prüfen, ob das Intervall schmal genug ist.
+
+### Laufzeit
+
+Der Median der Gesamtdauer je Lauf über die drei Aufgaben liegt bei 141 s für P (129–142) und 549 s für PT (477–694). Jeder Arm lädt in 3 s. Der ganze Vorlauf mit 9 Runden dauerte 1 h 45 min.
+
+Mit 38 Messrunden und einem Warm-up, also 39 Runden, ergibt sich:
+
+- Pin gegen einen Kandidaten, der so schnell ist wie P: rund 3 h
+- Pin gegen einen Kandidaten, der so langsam ist wie PT: rund 7,5 h
+- Pin gegen alle drei Kandidaten von #720 in einer Studie, jeder so langsam wie PT: rund 19 h
+
+„Pin gegen einen Kandidaten“ ist damit über Nacht machbar, solange der Kandidat nicht deutlich langsamer ist als PT. Für alle drei Kandidaten braucht es zwei Nächte oder eine Studie je Kandidat. Deutlich langsamer könnte vor allem Muse Glimmer sein, ein dichtes Modell (siehe #720).
+
+### Grenzen
+
+- Gemessen ist ein Modell auf einer Maschine in 8 Runden. Andere Modelle können anders streuen.
+- Das t-Intervall setzt ungefähr normalverteilte Differenzen voraus. In Aufgabe 9 liegen die Punkte von P aber entweder bei 0 oder über 90 %. Dort ist das Intervall nur eine Näherung.
+- Die Bewertung prüft nur die Felder der JSON-Antwort. Wie gut ein Modell seinen Schluss begründet, misst sie nicht.
+- Über dem Pin mit Thinking haben die Aufgaben kaum Spielraum (Befund 4).
 
 ## Reproduktion
 

@@ -90,17 +90,16 @@ export function passHatK(successes, runs, k) {
 /**
  * Rounds needed to detect a true difference `delta` with a two-sided 95 %
  * t test at 80 % power, given the standard deviation of the paired
- * difference. Iterates because the t quantiles depend on n.
+ * difference: the smallest n with n ≥ ((t975(n − 1) + t80(n − 1)) · s / δ)².
+ * The right side falls as n grows, so a fixed-point iteration can oscillate
+ * (2 ↔ 31 for s / δ ≈ 0.4); counting up from 2 cannot.
  */
 export function roundsNeeded(sdDiff, delta) {
   if (!(sdDiff > 0) || !(delta > 0)) return null;
-  let n = 2;
-  for (let i = 0; i < 100; i += 1) {
-    const next = Math.max(2, Math.ceil(((t975(n - 1) + t80(n - 1)) * sdDiff / delta) ** 2));
-    if (next === n) return n;
-    n = next;
+  for (let n = 2; n <= 100_000; n += 1) {
+    if (n >= ((t975(n - 1) + t80(n - 1)) * sdDiff / delta) ** 2) return n;
   }
-  return n;
+  return null;
 }
 
 /**

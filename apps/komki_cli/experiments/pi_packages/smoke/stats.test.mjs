@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { intervalVerdict, meanCi, pairedDiff, pairedRatio, passHatK, roundsNeeded, t975 } from "./stats.mjs";
+import { intervalVerdict, meanCi, pairedDiff, pairedRatio, passHatK, roundsNeeded, t80, t975 } from "./stats.mjs";
 
 const close = (actual, expected, eps = 1e-3) => assert.ok(Math.abs(actual - expected) < eps, `${actual} ≉ ${expected}`);
 
@@ -49,6 +49,17 @@ test("roundsNeeded grows with the noise and shrinks with the effect", () => {
   assert.ok(n >= 32 && n <= 36, String(n));
   assert.ok(roundsNeeded(0.1, 0.1) < n);
   assert.ok(roundsNeeded(0.2, 0.2) < n);
+});
+
+test("roundsNeeded returns the smallest n that satisfies the formula, also for little noise", () => {
+  // A fixed-point iteration oscillates here between 2 and 31 (pilot #719 without the two aborts).
+  const satisfies = (n, s, delta) => n >= ((t975(n - 1) + t80(n - 1)) * s / delta) ** 2;
+  for (const [s, delta] of [[0.0395, 0.1], [0.2, 0.1], [0.149, 0.1], [0.211, 0.05]]) {
+    const n = roundsNeeded(s, delta);
+    assert.ok(satisfies(n, s, delta), `${n} for ${s}/${delta}`);
+    assert.ok(n === 2 || !satisfies(n - 1, s, delta), `${n - 1} would do for ${s}/${delta}`);
+  }
+  assert.equal(roundsNeeded(0.0395, 0.1), 4);
 });
 
 test("intervalVerdict reads the interval against the margin", () => {
