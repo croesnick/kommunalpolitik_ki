@@ -35,15 +35,15 @@ defmodule AgentAppTest do
 
   test "check names every right that differs from the manifest, and an installation on all repos" do
     manifest = AgentApp.manifest("x", @repo, "http://127.0.0.1:1/callback")["default_permissions"]
-    assert AgentApp.permission_drift(manifest) == []
+    assert AgentApp.permission_drift(manifest, "App") == []
 
     # the app as first created, with issues; and contents only readable
     drifted = manifest |> Map.put("issues", "write") |> Map.put("contents", "read")
 
-    assert AgentApp.permission_drift(drifted) == [
-             "Recht contents: read ist nicht im Manifest",
-             "Recht issues: write ist nicht im Manifest",
-             "Recht contents: write fehlt"
+    assert AgentApp.permission_drift(drifted, "Installation") == [
+             "Installation: Recht contents: read ist nicht im Manifest",
+             "Installation: Recht issues: write ist nicht im Manifest",
+             "Installation: Recht contents: write fehlt"
            ]
 
     assert AgentApp.selection_drift(%{"repository_selection" => "selected", "id" => 1}, "o/r") ==

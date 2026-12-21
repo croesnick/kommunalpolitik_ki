@@ -59,17 +59,23 @@ defmodule AgentApp do
   end
 
   @doc """
-  How the rights of the app on GitHub differ from the manifest, in German,
-  empty if not at all. The manifest counts only at creation; rights changed
-  later in the settings show up here.
+  How a set of rights differs from the manifest, in German, empty if not at
+  all; `where` names whose rights they are. The manifest counts only at
+  creation. `check` holds both sets against it: the app's, changed later in
+  the settings, and the installation's, which a token gets and which follow
+  raised app rights only once the owner has accepted them.
   """
-  def permission_drift(actual) do
+  def permission_drift(actual, where) do
     extra =
       for {k, v} <- Enum.sort(actual),
           @permissions[k] != v,
-          do: "Recht #{k}: #{v} ist nicht im Manifest"
+          do: "#{where}: Recht #{k}: #{v} ist nicht im Manifest"
 
-    missing = for {k, v} <- Enum.sort(@permissions), actual[k] != v, do: "Recht #{k}: #{v} fehlt"
+    missing =
+      for {k, v} <- Enum.sort(@permissions),
+          actual[k] != v,
+          do: "#{where}: Recht #{k}: #{v} fehlt"
+
     extra ++ missing
   end
 
@@ -149,6 +155,9 @@ defmodule AgentApp do
   end
 
   defp b64(data), do: Base.url_encode64(data, padding: false)
+
+  defp rights_line(rights),
+    do: Enum.map_join(Enum.sort(rights), ", ", fn {k, v} -> "#{k}: #{v}" end)
 
   defp html(text),
     do:
@@ -236,6 +245,7 @@ defmodule AgentApp do
     {app_id, pem} = read_key!()
     app = api!(:get, "/app", jwt(app_id, pem))
     IO.puts("App: #{app["name"]} (#{app["slug"]}[bot], id #{app["id"]})")
+    IO.puts("Rechte der App: " <> rights_line(app["permissions"]))
 
     installation =
       case api(:get, "/repos/#{owner}/#{repo}/installation", jwt(app_id, pem)) do
@@ -251,16 +261,18 @@ defmodule AgentApp do
           fail("GitHub, Installation abfragen: #{reason}")
       end
 
-    # The rights a token gets are the installation's: rights raised on the app
-    # count only once the installation has accepted them.
-    rights = installation["permissions"]
-    IO.puts("Rechte: " <> Enum.map_join(Enum.sort(rights), ", ", fn {k, v} -> "#{k}: #{v}" end))
+    IO.puts("Rechte der Installation: " <> rights_line(installation["permissions"]))
 
     token = token!(app_id, pem, owner, repo)
     seen = api!(:get, "/repos/#{owner}/#{repo}", token["token"])
     IO.puts("Token für #{seen["full_name"]} gilt bis #{token["expires_at"]}.")
 
-    case permission_drift(rights) ++ selection_drift(installation, "#{owner}/#{repo}") do
+    drift =
+      permission_drift(app["permissions"], "App") ++
+        permission_drift(installation["permissions"], "Installation") ++
+        selection_drift(installation, "#{owner}/#{repo}")
+
+    case drift do
       [] -> IO.puts("Rechte und Installation wie vorgesehen.")
       drift -> fail("Abweichungen:\n" <> Enum.map_join(drift, "\n", &("- " <> &1)))
     end
@@ -280,10 +292,10 @@ defmodule AgentApp do
     stored = stored_app_id()
 
     case Integer.parse(id) do
-      {app_id, ""} when stored in [nil, app_id] ->
+      {app_id, ""} when app_id > 0 and stored in [nil, app_id] ->
         import_key(file, app_id)
 
-      {_, ""} ->
+      {app_id, ""} when app_id > 0 ->
         # A second entry under the same service would make every later lookup
         # pick one of the two.
         fail(
@@ -291,7 +303,7 @@ defmodule AgentApp do
         )
 
       _ ->
-        fail("App-ID ist keine Zahl: #{id}")
+        fail("App-ID ist keine positive Zahl: #{id}")
     end
   end
 
