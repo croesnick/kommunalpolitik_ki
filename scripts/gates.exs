@@ -47,7 +47,8 @@ defmodule Gates do
       runs
       |> Enum.reject(&(&1["name"] in [@self]))
       |> Enum.group_by(& &1["name"])
-      |> Map.new(fn {name, list} -> {name, Enum.max_by(list, &(&1["started_at"] || ""))} end)
+      # The id orders the runs: a queued re-run has no start time yet.
+      |> Map.new(fn {name, list} -> {name, Enum.max_by(list, & &1["id"])} end)
 
     bad =
       for {name, run} <- latest,
@@ -104,7 +105,7 @@ defmodule Gates do
   end
 
   defp check_runs(repo, sha) do
-    jq = ".check_runs[] | {name, status, conclusion, started_at, html_url}"
+    jq = ".check_runs[] | {id, name, status, conclusion, html_url}"
 
     case System.cmd("gh", [
            "api",

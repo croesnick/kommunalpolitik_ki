@@ -66,7 +66,13 @@ defmodule DevLoop.Core do
     "AGENTS.md",
     # The PR text rules decide whether an implementation fails (#724).
     "scripts/pr_text.exs",
-    "scripts/pr_text/"
+    "scripts/pr_text/",
+    # The collecting gate runs from the PR's own checkout, and it blocks on
+    # the changeset check (#724): a PR must not weaken either.
+    "scripts/gates.exs",
+    "scripts/gates/",
+    "scripts/changesets.exs",
+    "scripts/changesets/"
   ]
 
   @max_rework_rounds 2
@@ -310,9 +316,15 @@ defmodule DevLoop.Core do
   `{:red, names}` otherwise. The merge wait and the breaker both sit on
   it, so it lives with the other merge decisions — a pending state must
   never read as red, or the breaker would stop the loop right after its
-  own merge.
+  own merge. A workflow may run more than once on a head (a re-run, an
+  edited PR text): only its newest run counts.
   """
   def runs_state(runs) do
+    runs =
+      runs
+      |> Enum.group_by(& &1["workflowName"])
+      |> Enum.map(fn {_name, list} -> Enum.max_by(list, &(&1["databaseId"] || 0)) end)
+
     cond do
       runs == [] or Enum.any?(runs, &(&1["status"] != "completed")) ->
         :pending

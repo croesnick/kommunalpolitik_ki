@@ -37,7 +37,7 @@ defmodule PrText do
   box is asked for, and no head.
   """
   def gaps(body, head, opts \\ []) do
-    body = String.replace(body, ~r/<!--.*?-->/s, " ")
+    body = body |> lf() |> String.replace(~r/<!--.*?-->/s, " ")
     review? = Keyword.get(opts, :review, true)
     required = if review?, do: @required ++ [@review_box], else: @required
     structure = for {pattern, label} <- required, not (body =~ pattern), do: label
@@ -60,7 +60,7 @@ defmodule PrText do
 
   @doc "Rows of the acceptance table: id, criterion, check, result (:passed, :failed, :not_run or nil)."
   def acceptance(body) do
-    case String.split(body, @table_head, parts: 2) do
+    case String.split(lf(body), @table_head, parts: 2) do
       [_, rest] ->
         rest
         |> String.split("\n")
@@ -88,6 +88,7 @@ defmodule PrText do
   @doc "Words a reader sees first: without fenced code, tables, HTML comments and the review box."
   def visible_words(body) do
     body
+    |> lf()
     |> String.replace(~r/```.*?```/s, " ")
     # the box ends at a line of its own, so a finding may name the tag inline
     |> String.replace(~r/<details>.*?^<\/details>[ \t]*$/ms, " ")
@@ -98,6 +99,10 @@ defmodule PrText do
     |> then(&Regex.scan(~r/\S+/u, &1))
     |> Enum.count(fn [token] -> token =~ ~r/[\p{L}\p{N}]/u end)
   end
+
+  # A text saved in a web form may end its lines with CRLF; the rules work
+  # on lines.
+  defp lf(body), do: String.replace(body, "\r\n", "\n")
 
   defp row(line) do
     cells =

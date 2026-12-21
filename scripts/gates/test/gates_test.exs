@@ -12,12 +12,12 @@ defmodule GatesTest do
 
   @workflows Path.expand("../../../.github/workflows", __DIR__)
 
-  defp run(name, conclusion, started \\ "2026-12-21T10:00:00Z"),
+  defp run(name, conclusion),
     do: %{
+      "id" => 100,
       "name" => name,
       "status" => "completed",
       "conclusion" => conclusion,
-      "started_at" => started,
       "html_url" => "https://example.org/#{name}"
     }
 
@@ -61,15 +61,14 @@ defmodule GatesTest do
     assert reason =~ "Neuer Job"
   end
 
-  test "only the latest run of a check counts" do
+  test "only the latest run of a check counts, by id" do
     [first | rest] = all_green()
+    failed = %{first | "conclusion" => "failure", "id" => 1}
+    assert {:green, _} = Gates.verdict([failed, first | rest], Gates.expected("feature"))
 
-    rerun = [
-      %{first | "conclusion" => "failure", "started_at" => "2026-12-21T09:00:00Z"},
-      first | rest
-    ]
-
-    assert {:green, _} = Gates.verdict(rerun, Gates.expected("feature"))
+    # A queued re-run has no start time yet; it still replaces the old run.
+    queued = %{first | "status" => "queued", "conclusion" => nil, "id" => 200}
+    assert {:waiting, [_]} = Gates.verdict([failed, queued | rest], Gates.expected("feature"))
   end
 
   test "the gate itself and the Pages deploy, skipped on every PR, do not count" do

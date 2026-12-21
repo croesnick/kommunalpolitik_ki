@@ -49,6 +49,12 @@ defmodule PrTextTest do
     assert PrText.gaps(body(), @head) == []
   end
 
+  test "a body with CRLF line ends, as a web form may save it, has no gaps" do
+    crlf = String.replace(body(), "\n", "\r\n")
+    assert PrText.gaps(crlf, @head) == []
+    assert length(PrText.acceptance(crlf)) == 3
+  end
+
   test "each missing part is named" do
     gaps = PrText.gaps("Closes #1", @head)
 

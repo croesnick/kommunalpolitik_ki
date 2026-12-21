@@ -134,12 +134,21 @@ defmodule DevLoop.GitHub do
     gh!(ctx, ~w(pr view #{pr} --repo #{@repo} --json body))
     |> JSON.decode!()
     |> Map.fetch!("body")
+    # A text saved in the web form may end its lines with CRLF; the review
+    # box is found line by line.
+    |> String.replace("\r\n", "\n")
   end
 
-  @doc "`:pending`, `:green` or `{:red, names}` for all workflow runs of a commit."
+  # Up to 100 runs: an edited PR text or a label starts workflows again on
+  # the same head, and the newest run of each decides (Core.runs_state/1).
+  defp runs_args(sha),
+    do:
+      ~w(run list --repo #{@repo} --commit #{sha} --limit 100 --json status,conclusion,workflowName,databaseId)
+
+  @doc "`:pending`, `:green` or `{:red, names}` for the workflow runs of a commit."
   def ci_state(ctx, sha),
     do:
-      gh!(ctx, ~w(run list --repo #{@repo} --commit #{sha} --json status,conclusion,workflowName))
+      gh!(ctx, runs_args(sha))
       |> JSON.decode!()
       |> Core.runs_state()
 
@@ -149,10 +158,7 @@ defmodule DevLoop.GitHub do
   cannot end the night — branch protection still guards every merge.
   """
   def main_red?(ctx, sha) do
-    case gh(
-           ctx,
-           ~w(run list --repo #{@repo} --commit #{sha} --json status,conclusion,workflowName)
-         ) do
+    case gh(ctx, runs_args(sha)) do
       {:ok, out} ->
         redden(JSON.decode!(out) |> Core.runs_state())
 

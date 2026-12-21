@@ -63,7 +63,12 @@ defmodule DevLoop.CoreTest do
             "AGENTS.md",
             # #724: the PR text rules decide whether an implementation fails
             "scripts/pr_text.exs",
-            "scripts/pr_text/test/pr_text_test.exs"
+            "scripts/pr_text/test/pr_text_test.exs",
+            # #724: the collecting gate runs from the PR's checkout
+            "scripts/gates.exs",
+            "scripts/gates/test/gates_test.exs",
+            "scripts/changesets.exs",
+            "scripts/changesets/test/changesets_test.exs"
           ] do
         assert Core.protected_hits([p]) == [p]
       end
@@ -730,9 +735,28 @@ defmodule DevLoop.CoreTest do
 
     test "green when all runs ended well" do
       assert Core.runs_state([
-               %{"status" => "completed", "conclusion" => "success"},
-               %{"status" => "completed", "conclusion" => "skipped"}
+               %{"status" => "completed", "conclusion" => "success", "workflowName" => "CI"},
+               %{"status" => "completed", "conclusion" => "skipped", "workflowName" => "pages"}
              ]) == :green
+    end
+
+    # #724: before the review box PR-Text is red and Gates is cancelled by
+    # the edit; the newer runs on the same head decide.
+    test "only the newest run of a workflow counts" do
+      run =
+        &%{"status" => "completed", "conclusion" => &2, "workflowName" => &1, "databaseId" => &3}
+
+      runs = [
+        run.("PR-Text", "success", 20),
+        run.("Gates", "success", 21),
+        run.("PR-Text", "failure", 10),
+        run.("Gates", "cancelled", 11)
+      ]
+
+      assert Core.runs_state(runs) == :green
+
+      newer_red = [run.("PR-Text", "failure", 30) | runs]
+      assert Core.runs_state(newer_red) == {:red, ["PR-Text"]}
     end
 
     test "red carries the failing workflow names" do

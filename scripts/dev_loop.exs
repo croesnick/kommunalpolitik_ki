@@ -912,12 +912,16 @@ defmodule DevLoop do
   defp wait_ci(%{dry_run: true}, _sha, _waited), do: :green
 
   defp wait_ci(ctx, sha, waited) do
+    # The first read waits too: the review box was just written into the
+    # PR text, and until GitHub lists the runs that edit starts, the older
+    # ones of the same head (PR-Text red before the box) would decide.
+    Process.sleep(@ci_poll_ms)
+
     case GitHub.ci_state(ctx, sha) do
       :pending when waited >= @ci_timeout_ms ->
         :timeout
 
       :pending ->
-        Process.sleep(@ci_poll_ms)
         wait_ci(ctx, sha, waited + @ci_poll_ms)
 
       other ->

@@ -1,9 +1,14 @@
 # PR-Text (#724, docs/agents/lane-protocol.md, Abschnitt „PR-Text“): prüft
 # die Struktur des PR-Texts mit scripts/pr_text.exs, dieselben Regeln wie der
 # PR-Hook interaktiver Sessions. Laeuft auch bei `edited`, damit ein
-# korrigierter Text sofort zaehlt. Ohne Job-`if`: Bot-PRs (Renovate) und
-# andere Ereignisse enden gruen im Schritt, damit der Sammel-Check „Gates“
-# den Job immer sieht.
+# korrigierter Text sofort zaehlt. Ohne Job-`if`: Ausnahmen enden gruen im
+# Schritt, damit der Sammel-Check „Gates“ den Job immer sieht.
+#
+# Ausnahmen ohne PR-Format: PRs von Bots (Dependabot, der Version-PR) und
+# Renovate. Renovate legt seine PRs mit dem Token der nutzenden Person an,
+# GitHub fuehrt sie also als „User“, nicht als „Bot“ (etwa #715).
+# Erkannt wird Renovate deshalb am Branch `renovate/` in diesem Repo; ein
+# Fork kann ihn nicht vortaeuschen.
 
 name: PR-Text
 
@@ -39,10 +44,16 @@ jobs:
         env:
           BODY: ${{ github.event.pull_request.body }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
         run: |
           if [ "${AUTHOR_TYPE}" = "Bot" ]; then
             echo "Bot-PR: kein PR-Text im Format des Lane-Protokolls verlangt."
+            exit 0
+          fi
+          if [ "${HEAD_REPO}" = "${GITHUB_REPOSITORY}" ] && [[ "${HEAD_REF}" == renovate/* ]]; then
+            echo "Renovate-PR: kein PR-Text im Format des Lane-Protokolls verlangt."
             exit 0
           fi
           printf '%s' "${BODY}" > "${RUNNER_TEMP}/body.md"
