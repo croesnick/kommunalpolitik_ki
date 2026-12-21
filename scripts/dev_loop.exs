@@ -486,9 +486,10 @@ defmodule DevLoop do
           not File.exists?(Path.join(out, "pr.md")) ->
             {:failed, ".dev-loop/pr.md fehlt."}
 
-          not Core.decisions?(File.read!(Path.join(out, "pr.md"))) ->
+          (gaps = Core.pr_text_gaps(File.read!(Path.join(out, "pr.md")), issue.number)) != [] ->
             {:failed,
-             ".dev-loop/pr.md fehlt der Abschnitt „Entscheidungen, die ich selbst getroffen habe“."}
+             ".dev-loop/pr.md im Format von docs/agents/lane-protocol.md (Abschnitt „PR-Text“), es fehlt: " <>
+               Enum.join(gaps, "; ")}
 
           true ->
             gate(ctx, wt)
@@ -567,13 +568,32 @@ defmodule DevLoop do
         hits = Core.protected_hits(changed_files(wt, sha))
         weakened = Core.weakened_test_hits(changed_diff(wt, sha))
 
-        # The morning comment links the Prüfbericht: this head's review
+        # The morning comment links the review box: this head's review
         # comment, if it carries one.
         pr =
           case GitHub.pr_comment(ctx, pr.number, Core.review_comment(review, sha)) do
             {:ok, url} when review.checks != [] -> Map.put(pr, :report_url, String.trim(url))
             _ -> Map.delete(pr, :report_url)
           end
+
+        # The PR text carries the box too (#724): the triage and the CI read
+        # the text, not the comments. A failed edit leaves the comment.
+        if review.checks != [] do
+          try do
+            body = GitHub.pr_body(ctx, pr.number)
+
+            GitHub.update_pr(
+              ctx,
+              pr.number,
+              Core.with_review_box(body, Core.report_text(review, sha))
+            )
+          rescue
+            error ->
+              ctx.log.(
+                "##{issue.number}: Review-Box nicht in den PR-Text: #{Exception.message(error)}"
+              )
+          end
+        end
 
         ctx.log.(
           "##{issue.number}: Review #{review.verdict}, Runde #{rounds}, geschützte Pfade: " <>
@@ -1203,7 +1223,7 @@ defmodule DevLoop do
   defp ref(issue, nil), do: "[##{issue.number} #{issue.title}](#{GitHub.issue_url(issue.number)})"
 
   defp ref(issue, %{report_url: url} = pr),
-    do: "#{ref(issue, nil)}, PR ##{pr.number}, [Prüfbericht](#{url})"
+    do: "#{ref(issue, nil)}, PR ##{pr.number}, [Review](#{url})"
 
   defp ref(issue, pr), do: "#{ref(issue, nil)}, PR ##{pr.number}"
 

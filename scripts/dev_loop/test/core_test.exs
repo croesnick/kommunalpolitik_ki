@@ -60,7 +60,10 @@ defmodule DevLoop.CoreTest do
             "scripts/screenshot.exs",
             "scripts/screenshot/profile.exs",
             ".github/workflows/ci.yml",
-            "AGENTS.md"
+            "AGENTS.md",
+            # #724: the PR text rules decide whether an implementation fails
+            "scripts/pr_text.exs",
+            "scripts/pr_text/test/pr_text_test.exs"
           ] do
         assert Core.protected_hits([p]) == [p]
       end
@@ -231,7 +234,7 @@ defmodule DevLoop.CoreTest do
     end
   end
 
-  describe "the Prüfbericht" do
+  describe "the review box" do
     @check ~s({"point":"Feld steht in der Doku","result":"bestanden","evidence":"lychee docs/x.md"})
 
     @none ~s(,"decisions":[])
@@ -239,14 +242,36 @@ defmodule DevLoop.CoreTest do
     defp review_json(verdict, checks, rest \\ ""),
       do: ~s({"verdict":"#{verdict}","checks":[#{Enum.join(checks, ",")}]#{rest}})
 
-    test "the builder's PR text needs the section for its own decisions" do
-      assert Core.decisions?(
-               "## Nachweise\n\nx\n\n## Entscheidungen, die ich selbst getroffen habe\n\nKeine."
-             )
+    # #724: the builder writes the PR text of the lane protocol without the
+    # review box; the review adds it.
+    @pr_md """
+    Titel der Änderung
+    **Warum:** Ein Grund. Closes #7
+    **Feedback gewünscht zu:** nichts Besonderes
 
-      refute Core.decisions?(
-               "## Verifiziert\n\nEntscheidungen, die ich selbst getroffen habe: keine"
-             )
+    ## Was sich ändert
+
+    - eine Zeile
+
+    ## Abnahme
+
+    | ID | Kriterium | Prüfung | Ergebnis |
+    |---|---|---|---|
+    | A1 | Feld steht in der Doku | `lychee docs/x.md` | ⏭ prüft das Review |
+
+    ## Lücken und Risiken
+
+    - Door: two-way
+    """
+
+    test "the builder's PR text follows the lane protocol, before the review box" do
+      assert Core.pr_text_gaps(@pr_md, 7) == []
+
+      old = "T\n## Gebaut\n\nx\n\n## Entscheidungen, die ich selbst getroffen habe\n\nKeine."
+      gaps = Core.pr_text_gaps(old, 7)
+      assert Enum.any?(gaps, &String.contains?(&1, "## Abnahme"))
+      # parse_pr adds the closing line, so it is never what is missing
+      refute Enum.any?(gaps, &String.contains?(&1, "Closes"))
     end
 
     test "checkpoints/1 counts the top-level boxes of „Fertig, wenn“" do
@@ -330,34 +355,97 @@ defmodule DevLoop.CoreTest do
       end
     end
 
-    test "the builder's heading may be bold or end in a colon" do
-      assert Core.decisions?("### **Entscheidungen, die ich selbst getroffen habe:**")
-      assert Core.decisions?("## Entscheidungen, die ich selbst getroffen habe:")
-    end
-
     test "render/2 fills in one pass and leaves inserted placeholders alone" do
       assert Core.render("{{a}} {{b}} {{c}}", %{a: "{{b}}", b: 2}) == "{{b}} 2 {{c}}"
     end
 
-    test "the comment carries the table and marks decisions the builder left out" do
+    test "the comment carries the review box: acceptance, findings by severity, deviations" do
       decisions =
         ~s(,"decisions":[{"text":"Blatt immer weiß","declared":false},{"text":"A | B","declared":true}])
 
-      {:ok, review} = Core.parse_review(review_json("rework", [@check], decisions), 1)
-      comment = Core.review_comment(review, "abc")
+      findings =
+        ~s(,"findings":[{"file":"a.ex","line":3,"text":"bricht","severity":"blockiert"},{"file":"b.ex","line":1,"text":"Name"}])
 
-      assert comment =~ "| Feld steht in der Doku | bestanden | lychee docs/x.md |"
+      {:ok, review} = Core.parse_review(review_json("rework", [@check], decisions <> findings), 1)
+      comment = Core.review_comment(review, "abc1234def")
+
+      assert comment =~
+               "<details><summary>Unabhängiges Review · Gilt für `abc1234` · 2 Befunde</summary>"
+
+      assert comment =~ "| A1 | Feld steht in der Doku | lychee docs/x.md | ✅ |"
+      assert comment =~ "- 🔴 `a.ex:3` bricht"
+      assert comment =~ "- 🟡 `b.ex:1` Name"
       assert comment =~ "- Blatt immer weiß **(von der Umsetzung nicht genannt)**"
-      assert String.ends_with?(comment, "- A | B")
+      assert comment =~ "- A | B"
+      assert String.ends_with?(comment, "</details>")
 
       piped = String.replace(@check, "lychee docs/x.md", "a | b\\nc")
-      {:ok, review} = Core.parse_review(review_json("rework", [piped], @none), 1)
-      assert Core.report_text(review) =~ "| bestanden | a \\| b c |"
+      named = String.replace(piped, ~s("point"), ~s("id":"N1","point"))
+      {:ok, review} = Core.parse_review(review_json("rework", [named], @none), 1)
+
+      assert Core.report_text(review, "abc1234") =~
+               "| N1 | Feld steht in der Doku | a \\| b c | ✅ |"
+
+      for bad <- [
+            ~s({"file":"a","line":1,"text":"x","severity":"egal"}),
+            ~s({"file":"a","line":1}),
+            ~s({"file":{"x":1},"line":1,"text":"x"})
+          ] do
+        assert {:error, why} =
+                 Core.parse_review(
+                   review_json("rework", [@check], @none <> ~s(,"findings":[#{bad}])),
+                   1
+                 )
+
+        assert why =~ "findings", bad
+      end
+
+      bad_id = String.replace(@check, ~s("point"), ~s("id":1,"point"))
+      assert {:error, why} = Core.parse_review(review_json("rework", [bad_id], @none), 1)
+      assert why =~ "id"
 
       assert {:error, why} =
                Core.parse_review(review_json("rework", [@check], ~s(,"decisions":["x"])), 1)
 
       assert why =~ "decisions"
+    end
+
+    test "approve with a finding that blocks the merge is refused" do
+      blocking = ~s(,"findings":[{"file":"a","line":1,"text":"x","severity":"blockiert"}])
+
+      assert {:error, why} =
+               Core.parse_review(review_json("approve", [@check], @none <> blocking), 1)
+
+      assert why =~ "blockiert"
+
+      note = String.replace(blocking, "blockiert", "hinweis")
+      assert {:ok, _} = Core.parse_review(review_json("approve", [@check], @none <> note), 1)
+    end
+
+    test "without checks there is no box: red gates are no review" do
+      review = Core.gate_failure_review("Gate rot: mix format --check-formatted")
+      refute Core.review_comment(review, "abc1234") =~ "Unabhängiges Review"
+      assert Core.report_text(review, "abc1234") == ""
+    end
+
+    test "the box goes into the PR text, replacing an older one" do
+      {:ok, review} = Core.parse_review(review_json("approve", [@check], @none), 1)
+      box = Core.report_text(review, "abc1234")
+
+      once = Core.with_review_box("**Warum:** x. Closes #7", box)
+      assert String.ends_with?(once, box)
+      assert Core.with_review_box(once, box) == once
+
+      newer = Core.report_text(review, "def5678")
+      twice = Core.with_review_box(once, newer)
+      assert String.ends_with?(twice, newer)
+      refute twice =~ "abc1234"
+    end
+
+    test "rework hints carry the severity" do
+      findings = ~s(,"findings":[{"file":"a.ex","line":3,"text":"bricht","severity":"hinweis"}])
+      {:ok, review} = Core.parse_review(review_json("rework", [@check], @none <> findings), 1)
+      assert Core.findings_text(review) =~ "- ⚪ `a.ex:3` bricht"
     end
   end
 
