@@ -682,11 +682,13 @@ const PAIRED_DIFFERENCES = [
   // a factor would divide by the near-zero thinking of an arm without thinking
   ["thinkingTokens", "Thinking-Token", (m) => m.reasoningTokens, 0],
   ["draftRate", "draft acceptance je Lauf", (m) => m.draft.rate, 3],
+  ["toolCalls", "Tool-Calls", (m) => m.toolCalls, 1],
   ["toolErrors", "Tool-Fehler (Reparaturen)", (m) => m.toolResultsError, 1],
   ["invalidToolCalls", "invalide Tool-Calls", (m) => m.toolCallsInvalid, 1],
   ["lengthClamped", "längengeklemmte Requests", (m) => m.lengthClamped, 1],
   ["loops", "repetition loops", (m) => m.loops.length, 1],
   ["failures", "Aufgaben mit fail oder Timeout", failedTasks, 1],
+  ["answersEnglish", "Antworten auf Englisch", (m) => m.answersEnglish, 1],
 ];
 
 /**
@@ -741,11 +743,27 @@ function statisticsOf({ arms, reference, perRun, quality, margin, maxCostFactor 
 
   const descriptive = Object.fromEntries(arms.map((arm) => [arm, Object.fromEntries(keys.map((key) => [key, meanCi(Object.values(score[arm][key] ?? {}))]))]));
 
+  const taskIds = [...new Set(perRun.flatMap((r) => Object.keys(r.metrics.tasks)))].sort();
+  const deutschTasks = [...new Set(Object.values(quality).filter((q) => q.deutsch).map((q) => q.task))].sort((x, y) => x - y);
+  const deutschOfRun = (arm, task, field) =>
+    Object.fromEntries(Object.values(quality).filter((q) => q.arm === arm && q.task === task && q.deutsch).map((q) => [q.round, q.deutsch[field]]));
+
   const paired = {};
   for (const arm of arms.filter((a) => a !== reference && score[reference])) {
     const diffs = Object.fromEntries(keys.map((key) => [key, pairedDiff(score[arm][key] ?? {}, score[reference][key] ?? {})]));
     const factors = Object.fromEntries(PAIRED_FACTORS.map(([key, , fn]) => [key, pairedRatio(metric(arm, fn), metric(reference, fn))]));
     const differences = Object.fromEntries(PAIRED_DIFFERENCES.map(([key, , fn]) => [key, pairedDiff(metric(arm, fn), metric(reference, fn))]));
+    // duration of every task, and the German grading of #642 where the study has it
+    const taskWall = Object.fromEntries(taskIds.map((id) => [id, pairedRatio(metric(arm, (m) => m.tasks[id]?.wallMs), metric(reference, (m) => m.tasks[id]?.wallMs))]));
+    const deutsch = Object.fromEntries(
+      deutschTasks.map((task) => [
+        task,
+        {
+          points: pairedDiff(deutschOfRun(arm, task, "points"), deutschOfRun(reference, task, "points")),
+          fehlerPro100: pairedDiff(deutschOfRun(arm, task, "fehlerPro100"), deutschOfRun(reference, task, "fehlerPro100")),
+        },
+      ]),
+    );
     const wall = factors.wall;
     const costVerdict =
       wall.high === null ? "zu wenige Läufe" : wall.high <= maxCostFactor ? "bestanden" : wall.low > maxCostFactor ? "nicht bestanden" : "unklar";
@@ -753,6 +771,8 @@ function statisticsOf({ arms, reference, perRun, quality, margin, maxCostFactor 
       quality: diffs,
       factors,
       differences,
+      taskWall,
+      deutsch,
       verdictHard: diffs.neu ? intervalVerdict(diffs.neu, margin) : null,
       costVerdict,
     };
@@ -851,8 +871,9 @@ function renderMarkdown({ perfOnly, reference, margin, maxCostFactor, arms, byAr
   row("L Läufe mit repetition loop ≤ Pin", (a) => yn(gateOf(a).L_schleifen));
   if (statistics.hard.length > 0) {
     row(`QI neue Aufgaben, 95-%-KI gegen ${reference}, Marge ${fmt(margin * 100)} Punkte`, (a) => gateOf(a).QI_neue_aufgaben ?? "–");
-    row(`KI Gesamtdauer, 95-%-KI des Faktors ≤ ${fmt(maxCostFactor, 1)}`, (a) => gateOf(a).KI_kosten ?? "–");
   }
+  // KI needs only the total duration, so every study with a reference has it
+  row(`KI Gesamtdauer, 95-%-KI des Faktors ≤ ${fmt(maxCostFactor, 1)}`, (a) => gateOf(a).KI_kosten ?? "–");
   lines.push("");
   renderStatistics(lines, { arms, reference, statistics });
   renderRuns(lines, perRun);
@@ -894,6 +915,11 @@ function renderStatistics(lines, { arms, reference, statistics }) {
     for (const key of keys) lines.push(`| ${keyLabel(key)} | ${candidates.map((arm) => fmtDiff(paired[arm].quality[key])).join(" | ")} |`);
     for (const [key, label] of PAIRED_FACTORS) lines.push(`| ${label} | ${candidates.map((arm) => fmtRatio(paired[arm].factors[key])).join(" | ")} |`);
     for (const [key, label, , digits] of PAIRED_DIFFERENCES) lines.push(`| ${label} | ${candidates.map((arm) => fmtCountDiff(paired[arm].differences[key], digits)).join(" | ")} |`);
+    for (const id of Object.keys(paired[candidates[0]].taskWall)) lines.push(`| Dauer ${id} | ${candidates.map((arm) => fmtRatio(paired[arm].taskWall[id])).join(" | ")} |`);
+    for (const task of Object.keys(paired[candidates[0]].deutsch)) {
+      lines.push(`| Deutsch Aufgabe ${task} (Punkte) | ${candidates.map((arm) => fmtCountDiff(paired[arm].deutsch[task].points, 1)).join(" | ")} |`);
+      lines.push(`| Deutsch Aufgabe ${task}: Fehler je 100 Wörter | ${candidates.map((arm) => fmtCountDiff(paired[arm].deutsch[task].fehlerPro100, 1)).join(" | ")} |`);
+    }
     lines.push("");
   }
   lines.push("pass^k je Aufgabe: Wahrscheinlichkeit, dass k Läufe alle gelingen, geschätzt als C(c, k) / C(n, k). Gelungen heißt: Aufgaben 8–10 alle Kernpunkte richtig, sonst Prüfergebnis `pass`.", "");

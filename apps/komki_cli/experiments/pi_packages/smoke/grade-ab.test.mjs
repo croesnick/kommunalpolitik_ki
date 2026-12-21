@@ -145,7 +145,12 @@ test("a study with the old tasks 1–3 and 7 keeps its gates", async () => {
   }
   await writeFile(file, JSON.stringify(grades));
   await report(root, { reference: "R" });
-  const { gates } = JSON.parse(await readFile(path.join(root, "report.json"), "utf8"));
+  const { gates, statistics } = JSON.parse(await readFile(path.join(root, "report.json"), "utf8"));
+  // German grading and per-task durations are paired too: same grades, three times as long
+  assert.equal(statistics.paired.C.deutsch[7].points.mean, 0);
+  assert.ok(Math.abs(statistics.paired.C.taskWall["task-1-top"].ratio - 3) < 1e-9);
+  // KI needs only the total duration and shows in every report
+  assert.match(await readFile(path.join(root, "REPORT.md"), "utf8"), /\| KI Gesamtdauer, 95-%-KI des Faktors ≤ 2,0 \| nicht bestanden \|/);
   const { H1_faktentreue, Q_qualitaet, D_deutsch, K_kosten, R1_ausfaelle, L_schleifen, QI_neue_aufgaben } = gates.C;
   assert.deepEqual(
     { H1_faktentreue, Q_qualitaet, D_deutsch, K_kosten, R1_ausfaelle, L_schleifen, QI_neue_aufgaben },
