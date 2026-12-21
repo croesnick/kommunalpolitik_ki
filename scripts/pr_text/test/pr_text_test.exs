@@ -121,6 +121,38 @@ defmodule PrTextTest do
     assert PrText.gaps(fenced, @head) == []
   end
 
+  test "the repo's template, filled in with its comments kept, has no gaps" do
+    # A person fills the placeholders and leaves the comments as they are;
+    # the top comment itself names the placeholder.
+    filled =
+      Path.expand("../../../.github/pull_request_template.md", __DIR__)
+      |> File.read!()
+      |> String.replace("„(AUSFÜLLEN)“", "KOMMENTAR")
+      |> String.replace("Closes #(AUSFÜLLEN)", "Closes #1")
+      |> String.replace("`(AUSFÜLLEN)`", "`715d771f`")
+      |> String.replace("| (AUSFÜLLEN) | (AUSFÜLLEN) | (AUSFÜLLEN) |", "| x | `mix test` | ✅ |")
+      |> String.replace("(AUSFÜLLEN)", "x")
+      |> String.replace("KOMMENTAR", "„(AUSFÜLLEN)“")
+
+    assert filled =~ "(AUSFÜLLEN)"
+    assert PrText.gaps(filled, @head) == []
+  end
+
+  test "comments count for nothing: neither as placeholder nor as a part" do
+    with_comment = body() <> "\n<!-- (AUSFÜLLEN) Door: Closes #9 -->\n"
+    assert PrText.gaps(with_comment, @head) == []
+
+    no_door = body(%{luecken: "## Lücken und Risiken\n\n- keine\n<!-- Door: two-way -->"})
+    assert Enum.any?(PrText.gaps(no_door, @head), &String.contains?(&1, "Door:"))
+  end
+
+  test "escaped backticks of an inline shell body still name the commit" do
+    assert PrText.review_sha(
+             "<summary>Unabhängiges Review · Gilt für \\`715d771f\\` · 0 Befunde</summary>"
+           ) ==
+             "715d771f"
+  end
+
   test "without a head only the structure is checked" do
     assert PrText.gaps(body(), nil) == []
   end

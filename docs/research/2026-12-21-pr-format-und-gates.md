@@ -49,7 +49,7 @@ Fünf Muster kehren wieder:
 ## Was empirisch belegt ist
 
 - **Beschreibung und Diff müssen übereinstimmen.** Agenten-PRs, deren Beschreibung dem Code widerspricht, wurden in 28,3 % statt 80,0 % der Fälle angenommen und brauchten 3,5-mal so lange. Der häufigste Widerspruch: „descriptions claim unimplemented changes“ (45,4 %). (Gong et al., [arXiv 2601.04886](https://arxiv.org/abs/2601.04886), MSR '26)
-- **Länge hilft nicht.** Agenten schreiben im Median 355 Wörter, Menschen 56 (Watanabe et al., [arXiv 2509.14745](https://arxiv.org/abs/2509.14745), Abschnitt 4.1, angenommen bei TOSEM). Die Länge geht mit längerer Review-Dauer einher. Das ist eine Korrelation, keine Ursache.
+- **Agenten schreiben viel länger.** Agenten schreiben im Median 355 Wörter, Menschen 56 (Watanabe et al., [arXiv 2509.14745](https://arxiv.org/abs/2509.14745), Abschnitt 4.1, angenommen bei TOSEM). Ob die Länge ein Review erleichtert oder erschwert, misst diese Arbeit nicht. Die Autoren halten die Details sogar für möglicherweise hilfreich für Reviewer. Einen geprüften Beleg, dass Länge schadet, haben wir nicht.
 - **Verbindlich ist nur, was die Plattform erzwingt.** Bei GitHub meldet ein übersprungener Job „Success“: „A job that is skipped will report its status as "Success"“ ([Doku](https://docs.github.com/en/pull-requests/reference/status-checks)). Anthropic für fehlende Review-Ergebnisse: „Treat that as no verdict rather than as zero findings.“ ([Doku](https://code.claude.com/docs/en/code-review-pull-requests))
 - **Abnahmekriterien brauchen eine Prüfung.** Anthropic fragt vor jedem unbeaufsichtigten Lauf, ob der Agent weiß, „what done looks like“ ([Best Practices](https://code.claude.com/docs/en/best-practices)). GitHub Spec Kit markiert offene Punkte als „[NEEDS CLARIFICATION]“ ([Vorlage](https://github.com/github/spec-kit/blob/main/templates/spec-template.md)).
 - **Tests der Agenten brauchen selbst eine Prüfung.** OpenAI fand bei 61,1 % der geprüften SWE-bench-Aufgaben Tests, die richtige Lösungen ablehnen können ([SWE-bench Verified](https://openai.com/index/introducing-swe-bench-verified/)).
@@ -121,7 +121,7 @@ Abweichungen vom Bestand
 </details>
 ```
 
-- Sichtbare Prosa höchstens etwa 200 Wörter. Das ist eine Setzung, keine Messung, angelehnt an den Abstand zwischen Agenten (355) und Menschen (56).
+- Sichtbare Prosa höchstens 250 Wörter, Tabellen, Code und Review-Box nicht mitgezählt. Das ist eine Setzung, keine Messung. Sie liegt unter dem Median von Agenten (355) und lässt Raum über dem von Menschen (56). Belegt ist nur der Abstand, nicht der Nutzen der Grenze.
 - Der Prüfbericht entfällt in seiner heutigen Form. An seine Stelle treten die Abnahme-Tabelle aus der CI, der Abschnitt „Lücken und Risiken“ und das Review in der aufklappbaren Box.
 - Das unabhängige Review bleibt. Es prüft vor allem, ob die Prüfungen die Kriterien wirklich treffen, ob Beschreibung und Diff übereinstimmen und ob es Bugs gibt. Es meldet nur, was zählt, nach Schwere.
 - „Entscheidungen“ heißen künftig „Abweichungen vom Bestand“ und stehen im Review. Was du entscheiden musst, steht unter „Lücken und Risiken“.

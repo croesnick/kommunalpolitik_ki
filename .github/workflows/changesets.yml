@@ -1,7 +1,7 @@
 # Changeset-Gate (#538, docs/agents/changesets.md): Aendert ein PR lib/ oder
 # priv/ einer Einheit aus knope.toml, muss ein Changeset des PRs sie nennen.
 # Das Label `ohne-changeset` ueberspringt die Pruefung; die Begruendung steht
-# im Pruefbericht. Danach zeigt knope ohne Schreiben, welche Versionen der
+# im PR-Text unter „Lücken und Risiken“. Danach zeigt knope ohne Schreiben, welche Versionen der
 # naechste Version-PR braeuchte, und prueft damit die Changesets mit knope
 # selbst.
 #
@@ -49,7 +49,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh pr view "${PR}" --repo "${GITHUB_REPOSITORY}" --json labels --jq '.labels[].name' | grep -qx ohne-changeset; then
-            echo "Label ohne-changeset gesetzt: Pruefung uebersprungen, Begruendung steht im Pruefbericht."
+            echo "Label ohne-changeset gesetzt: Pruefung uebersprungen, Begruendung steht im PR-Text unter Luecken und Risiken."
           else
             elixir scripts/changesets.exs check "origin/${BASE}"
           fi

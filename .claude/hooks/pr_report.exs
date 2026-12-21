@@ -27,10 +27,14 @@ defmodule PrReport do
     cwd = input["cwd"] || File.cwd!()
 
     if command =~ @create do
-      case missing(
-             inline_body(command) <> "\n" <> body_file(command, cwd),
-             head(command, cwd, shfmt)
-           ) do
+      # The body may stand in the command (inline, heredoc) and in the file
+      # of `-F`, the same text twice when a heredoc writes that file. The
+      # structure counts from either; the length is the larger of the two.
+      inline = inline_body(command)
+      file = body_file(command, cwd)
+      words = max(PrText.visible_words(inline), PrText.visible_words(file))
+
+      case missing(inline <> "\n" <> file, head(command, cwd, shfmt), words) do
         [] -> ""
         gaps -> deny(gaps)
       end
@@ -42,18 +46,22 @@ defmodule PrReport do
   @doc """
   What the PR body lacks (scripts/pr_text.exs) and whether its review box
   names the head. `head` is a SHA, `{:unknown, branch}` for a `--head` that
-  does not resolve, or nil.
+  does not resolve, or nil. `words` is the length of the body as the hook
+  measured it.
   """
-  def missing(body, head) do
+  def missing(body, head, words \\ nil) do
+    opts = if words, do: [words: words], else: []
+
     case head do
       {:unknown, branch} ->
-        PrText.gaps(body, nil) ++ ["der Branch `#{branch}` (weder lokal noch unter origin/)"]
+        PrText.gaps(body, nil, opts) ++
+          ["der Branch `#{branch}` (weder lokal noch unter origin/)"]
 
       sha when is_binary(sha) ->
-        PrText.gaps(body, sha)
+        PrText.gaps(body, sha, opts)
 
       nil ->
-        PrText.gaps(body, nil) ++ ["der aktuelle Head `?` („Gilt für …“ in der Review-Box)"]
+        PrText.gaps(body, nil, opts) ++ ["der aktuelle Head `?` („Gilt für …“ in der Review-Box)"]
     end
   end
 

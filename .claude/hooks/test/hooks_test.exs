@@ -199,6 +199,16 @@ defmodule RepoHooksTest do
       assert output["permissionDecisionReason"] =~ "aktuellen Head"
     end
 
+    test "a heredoc that writes the body file does not count the text twice", %{dir: dir} do
+      # About 150 words of prose: twice that would break the limit of 250.
+      prose = String.duplicate("Wort ", 150)
+      body = String.replace(report(head(dir)), "- eine Zeile", "- " <> prose)
+      File.write!(Path.join(dir, "pr.md"), body)
+
+      command = "cat > pr.md <<'EOF'\n#{body}EOF\ngh pr create --title T -F pr.md"
+      assert pr(dir, command) == ""
+    end
+
     test "a report for an older commit is denied", %{dir: dir} do
       File.write!(Path.join(dir, "pr.md"), report("0000000deadbeef"))
       decision = dir |> pr("cd x && gh pr create -F pr.md") |> JSON.decode!()

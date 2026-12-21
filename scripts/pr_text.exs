@@ -1,7 +1,7 @@
 # Structure of a PR body (#724, docs/agents/lane-protocol.md, section
 # "PR-Text"): the part a machine can check. The PR hook
-# (.claude/hooks/pr_report.exs) and CI load this file. Whether the evidence
-# holds is the independent review's job.
+# (.claude/hooks/pr_report.exs) loads this file; the CI check of #724 is to
+# load it too. Whether the evidence holds is the independent review's job.
 #
 #   elixir scripts/pr_text.exs check <body-file> [<head-sha>]
 
@@ -27,14 +27,22 @@ defmodule PrText do
   @doc """
   What the body lacks, in German, empty if nothing. `head` is the commit the
   PR is opened for; the review box must name it ("Gilt für `<sha>`"). With
-  nil only the structure is checked.
+  nil only the structure is checked. HTML comments count for nothing: the
+  template's hints name the placeholder and parts of the format.
+
+  `words:` overrides the count of visible words, for a caller that sees the
+  body in more than one place (the hook: command and body file).
   """
-  def gaps(body, head) do
+  def gaps(body, head, opts \\ []) do
+    body = String.replace(body, ~r/<!--.*?-->/s, " ")
     structure = for {pattern, label} <- @required, not (body =~ pattern), do: label
 
     structure ++
       table_gaps(body) ++
-      door_gap(body) ++ placeholder_gap(body) ++ length_gap(body) ++ head_gap(body, head)
+      door_gap(body) ++
+      placeholder_gap(body) ++
+      length_gap(Keyword.get_lazy(opts, :words, fn -> visible_words(body) end)) ++
+      head_gap(body, head)
   end
 
   @doc "Rows of the acceptance table: id, criterion, check, result (:passed, :failed, :not_run or nil)."
@@ -53,9 +61,12 @@ defmodule PrText do
     end
   end
 
-  @doc "The commit the review box holds for, from „Gilt für `<sha>`“ in its summary."
+  @doc """
+  The commit the review box holds for, from „Gilt für `<sha>`“ in its
+  summary. Backticks may be escaped, as in an inline shell body.
+  """
   def review_sha(body) do
-    case Regex.run(~r/<summary>[^<]*gilt für\s+`?([0-9a-f]{7,40})`?/iu, body) do
+    case Regex.run(~r/<summary>[^<]*gilt für\s+\\?`?([0-9a-f]{7,40})/iu, body) do
       [_, sha] -> sha
       _ -> nil
     end
@@ -130,9 +141,7 @@ defmodule PrText do
         else: []
       )
 
-  defp length_gap(body) do
-    words = visible_words(body)
-
+  defp length_gap(words) do
     if words > @max_words,
       do: [
         "kürzerer Text: höchstens #{@max_words} Wörter sichtbare Prosa, hier #{words} (Tabellen, Code und Review-Box zählen nicht)"
