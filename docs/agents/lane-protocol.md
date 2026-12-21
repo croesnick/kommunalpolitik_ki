@@ -1,6 +1,6 @@
 # Lane protocol: work and close a wayfinder ticket
 
-Updated: 2026-11-12. This protocol tells a session how to work a wayfinder ticket from claim to close: read the ticket, build the smallest slice that satisfies it, verify, and record the result. It covers two cases: a dispatched lane in a herdr worktree, and a cold session that takes a ticket from the frontier.
+Updated: 2026-12-21. This protocol tells a session how to work a wayfinder ticket from claim to close: read the ticket, build the smallest slice that satisfies it, verify, and record the result. It covers two cases: a dispatched lane in a herdr worktree, and a cold session that takes a ticket from the frontier.
 
 Acceptance criteria used to live in per-dispatch prompts, and a dispatch prompt dies with its session. The criteria now live in the ticket and in this protocol. If a line would have to appear in a dispatch prompt, put it in the ticket body or here.
 
@@ -25,44 +25,34 @@ If a section is missing, derive the acceptance criteria from the sources the tic
 
 Run the gates from the tooling section in [AGENTS.md](../../AGENTS.md) before you close a ticket: format, compile with warnings as errors, credo strict, dialyzer, and tests. A red gate means the ticket stays open. Record what failed and what remains in a comment on the ticket.
 
-## Prüfbericht: the verification report
+## PR-Text: what changes, acceptance, gaps, review
 
-A ticket ends with a Prüfbericht. The human reads the result and this report instead of the diff (#460). The report is German because the human reads it.
+Updated 2026-12-21 (#724). The human reads the PR text instead of the diff (#460), so it has to make the review easy: short, the reason first, the evidence beside it, and no gap left out. The format follows what the large labs and tech companies do and what is measured about reviews ([labbook](../research/2026-12-21-pr-format-und-gates.md)). It replaces the Prüfbericht. The text is German because the human reads it. The dev loop still writes its own PR text and a Prüfbericht in its review comment ([dev-loop.md](dev-loop.md)) until it moves to this format, which is part of #724.
 
-```markdown
-## Prüfbericht
+The template is [`.github/pull_request_template.md`](../../.github/pull_request_template.md). The title is the summary in one line. The body has five parts:
 
-Gilt für `<commit>`.
-
-| Prüfpunkt | Ergebnis | Nachweis |
+| Part | Holds | Written by |
 |---|---|---|
-| Punkt aus „Fertig, wenn“ | bestanden | `mix test test/pfad_test.exs:42` |
-| noch ein Punkt | nicht bestanden | Befehl und die entscheidende Zeile der Ausgabe |
-| noch ein Punkt | nicht geprüft | warum nicht, und wie es sich prüfen lässt |
+| `**Warum:**` | the reason in one to three sentences, with `Closes #<n>` or `Refs #<n>` | builder |
+| `**Feedback gewünscht zu:**` | the one place the reviewer should look at, or „nichts Besonderes“ | builder |
+| `## Was sich ändert` | three to five points or a diff sketch; only what the diff shows | builder |
+| `## Abnahme` | one row per acceptance point: ID, criterion, check, result | builder, checked by the reviewer |
+| `## Lücken und Risiken` | what is not met, not checked or left open, each with its reason and follow-up ticket; decisions for the human; `Door:`, blast radius, way back | builder |
+| review box | `<details><summary>Unabhängiges Review · Gilt für \`<sha>\` · <n> Befunde</summary>` with the findings by severity and the deviations from existing behaviour | reviewer |
 
-### Entscheidungen, die die Umsetzung selbst getroffen hat
-
-- Was festgelegt wurde, mit Grund und Quelle. Weicht vom Bestand ab: ja oder nein.
-
-### Befunde
-
-- `datei:zeile`: was nicht stimmt, und die erwartete Korrektur. Behoben in `<commit>`, oder als Entscheidung an die nutzende Person.
-```
-
-- **Who grades.** Not the session that built. In the dev loop the review session grades, and the script renders the table into its comment on the PR. In an interactive session, give a fresh subagent that has not seen the conversation the ticket, the base ref, and your claims, and let it write the report. In an interactive session a hook rejects `gh pr create` without a report for the current head (#462, [interaktive-sessions.md](interaktive-sessions.md)). It checks the form only, not who graded.
-- **Rows.** One per point the ticket agrees on (`Fertig, wenn` or `Zu messen / Zu verifizieren`), plus one per checkpoint of every area the diff touches, as listed in [pruefpunkte.md](pruefpunkte.md).
-- **Results.** `bestanden` needs evidence the grader has seen itself: a test name, a command with the line of output that decides, a screenshot, a real run. Measure against the ticket and against how the rest of the product behaves, not against what the builder intended. `nicht geprüft` is a valid result, with the reason. It never counts as `bestanden`.
-- **What the builder supplies.** Per point, the test or command that checks it. And the decisions it took on its own: everything that neither the ticket, the canonical documents, nor the existing code prescribe. A deviation from how the existing product behaves is always a decision, even when a source backs it. Ask before you build one in an interactive session, and escalate in the dev loop if it belongs to the human. The grader looks for decisions in the diff before it reads the builder's list, and marks what the list leaves out.
-- **Where it goes.** In the dev loop, the review comment on the PR. In an interactive session, under `Evidence` in the PR body and as the closing message to the human.
+- **Acceptance rows.** One per point of `Fertig wenn` (IDs `A1`, `A2` … in ticket order) and of `Nicht anfassen` (`N1` …), plus one per checkpoint of every area the diff touches, as listed in [pruefpunkte.md](pruefpunkte.md). The check is a test, a command or a CI job, or „Urteil im Review“ where no machine decides. The result is one of three states: ✅ passed, ❌ failed, ⏭ not run with the reason. A result needs evidence someone has seen: the run, the test, the line of output.
+- **Review box.** A session that did not build writes it: in the dev loop the review session, in an interactive session a fresh subagent that gets the ticket, the base ref, the checkpoints and the builder's claims. It checks whether each check really decides its criterion, whether the text matches the diff, and whether there are bugs or deviations from existing behaviour the text does not name. It reports findings by severity, each with its outcome: 🔴 blocks the merge, 🟡 should be fixed, ⚪ note; „behoben in `<sha>`“ or „verworfen“ with the reason. It reports only what matters. A trivial choice of the builder is no finding.
+- **Deviations.** A deviation from how the existing product behaves is always a decision, even when a source backs it. Ask before you build one in an interactive session, and escalate in the dev loop if it belongs to the human. The reviewer lists the deviations it finds in the diff in the box. A decision that belongs to the human goes under `## Lücken und Risiken`.
+- **Fixes after the review** are not reviewed. The box names the commit it holds for. After a fix, run a short review of the fix diff and update the box, or name the unreviewed commits under `## Lücken und Risiken`.
+- **What machines check.** Shared rules in [`scripts/pr_text.exs`](../../scripts/pr_text.exs): the parts above, a result in every acceptance row, `Door:` under the gaps, no placeholder „(AUSFÜLLEN)“ left, at most 250 words of visible prose (tables, code and the review box do not count), and a review box that holds for the head. In an interactive session a hook rejects `gh pr create` otherwise (#462, [interaktive-sessions.md](interaktive-sessions.md)). It checks the structure, not who reviewed or whether the evidence holds.
 - **What slipped through.** When a review or the human finds something that no checkpoint caught, propose a new checkpoint, ideally as an automatic check ([pruefpunkte.md](pruefpunkte.md#neue-prüfpunkte)). The human decides whether it goes in.
 
 ## Independent review before the PR is done
 
-For `ai:s-tier` and `ai:a-tier` tickets, an interactive session runs an independent review before it reports the PR as done ([ai-tiers.md](ai-tiers.md#prüfung-vor-dem-merge)). The reviewer is a fresh subagent that has not seen the conversation, for example the skill `code-review` against `origin/main`. It may be the same subagent that writes the Prüfbericht. It gets the ticket, the base ref, the checkpoints of the touched areas, and the builder's list of decisions, and it checks the diff against all of them. It looks for decisions in the diff before it reads the list.
+For `ai:s-tier` and `ai:a-tier` tickets, an interactive session runs an independent review before it reports the PR as done ([ai-tiers.md](ai-tiers.md#prüfung-vor-dem-merge)). The reviewer is a fresh subagent that has not seen the conversation, for example the skill `code-review` against `origin/main`. It gets the ticket, the base ref, the checkpoints of the touched areas, and the builder's acceptance rows and claims. It looks for deviations in the diff before it reads the claims.
 
-- The result goes into the Prüfbericht: the reviewed commit in its first line, the findings under `### Befunde`.
-- Fix each finding, or hand it to the human as a decision with your proposal. Never drop a finding silently.
-- A fix after the review is not reviewed. Say so in the report and name the commit, or run the review again.
+- The result is the review box of the PR text.
+- Fix each 🔴 before the merge. Fix each 🟡, or hand it to the human as a decision with your proposal under `## Lücken und Risiken`. Never drop a finding silently.
 
 ## Traps that cost failed attempts
 
@@ -73,8 +63,8 @@ For `ai:s-tier` and `ai:a-tier` tickets, an interactive session runs an independ
 ## Close the ticket
 
 1. Commit on the lane branch. Reference the ticket number in the commit message.
-2. Open the PR with `Closes #<n>` in its body. In an interactive session the body also carries the Prüfbericht under `## Evidence`. The merge closes the ticket, and the board workflow moves it to Done. `(Ticket #<n>)` in the title or in commits does not close anything. If the PR deliberately covers only part of the ticket, write `Refs #<n>` and one sentence on what remains. Do not close the ticket by hand.
-3. Post a resolution comment on the ticket with three parts. `Gebaut` states what you built, where, and in which commit. `Bewusst offen` states what you deliberately left out and where the follow-up lives. `Verifiziert` links the Prüfbericht on the PR, or holds it if there is no PR.
+2. Open the PR with `Closes #<n>` in its body, in the format of the section „PR-Text“ above. The merge closes the ticket, and the board workflow moves it to Done. `(Ticket #<n>)` in the title or in commits does not close anything. If the PR deliberately covers only part of the ticket, write `Refs #<n>` and one sentence on what remains. Do not close the ticket by hand.
+3. Post a resolution comment on the ticket with three parts. `Gebaut` states what you built, where, and in which commit. `Bewusst offen` states what you deliberately left out and where the follow-up lives. `Verifiziert` links the PR with its acceptance table and review box, or holds both if there is no PR.
 4. Leave the map alone. The `wayfinder:map` issue is maintained by the orchestrator session that charted it.
 
 ## Escalate instead of reinterpreting

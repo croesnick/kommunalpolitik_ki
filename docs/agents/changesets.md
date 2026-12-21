@@ -18,7 +18,7 @@ Die Liste der Einheiten steht nur in `knope.toml`. Zu einer Einheit gehören auc
 
 Ein Changeset braucht jede Änderung, die Nutzende einer Einheit merken: Verhalten, Befehle, Optionen, Ausgaben, Einrichtung, bei den Bibliotheken die öffentliche API. Refactoring, Tests, CI und reine Doku brauchen keins. Leere Changesets gibt es nicht.
 
-Der Workflow `changesets` prüft das an jedem PR: Ändert der PR `lib/` oder `priv/` einer Einheit oder einer App, die sie mitbringt, und nennt kein Changeset des PRs diese Einheit, ist der Check rot. Eine Änderung in `apps/komki_mediator/lib/` braucht also ein Changeset für `komki`. Ist die Änderung trotzdem nicht spürbar, bekommt der PR das Label `ohne-changeset`, und der Prüfbericht nennt den Grund. Lokal prüft dasselbe:
+Der Workflow `changesets` prüft das an jedem PR: Ändert der PR `lib/` oder `priv/` einer Einheit oder einer App, die sie mitbringt, und nennt kein Changeset des PRs diese Einheit, ist der Check rot. Eine Änderung in `apps/komki_mediator/lib/` braucht also ein Changeset für `komki`. Ist die Änderung trotzdem nicht spürbar, bekommt der PR das Label `ohne-changeset`, und „Lücken und Risiken“ im PR-Text nennt den Grund. Lokal prüft dasselbe:
 
 ```bash
 elixir scripts/changesets.exs check origin/main

@@ -2,6 +2,7 @@
 
 ExUnit.start()
 Code.require_file("../core.exs", __DIR__)
+Code.require_file("../facts.exs", __DIR__)
 
 defmodule PrTriage.CoreTest do
   use ExUnit.Case, async: true
@@ -190,7 +191,7 @@ defmodule PrTriage.CoreTest do
     test "a clean, green, reported PR is for reading; commits after the report are named" do
       assert %{verdict: :read, reasons: []} = verdict_of([pr(1)], 1)
 
-      assert %{reasons: ["3 Commits nach dem Prüfbericht"]} =
+      assert %{reasons: ["3 Commits nach dem Review"]} =
                verdict_of([pr(1, report: %{sha: "a", commits_after: 3})], 1)
     end
 
@@ -727,5 +728,24 @@ defmodule PrTriage.CoreTest do
   test "run ids come from Actions URLs" do
     assert Core.run_id("https://github.com/o/r/actions/runs/46783301641/job/1") == "46783301641"
     assert Core.run_id("https://example.com/x") == nil
+  end
+
+  # #724: the review box replaces the Prüfbericht; older PRs keep theirs.
+  test "the review a PR body carries, new box or older report" do
+    box =
+      "<details><summary>Unabhängiges Review · Gilt für `8e9f156` · 2 Befunde</summary>\n</details>"
+
+    assert PrTriage.Facts.review_ref(box) == %{sha: "8e9f156"}
+
+    assert PrTriage.Facts.review_ref("### Prüfbericht\n\nGilt für `abc1234`.") == %{
+             sha: "abc1234"
+           }
+
+    assert PrTriage.Facts.review_ref(
+             "<summary>Unabhängiges Review · gilt für \\`abc1234\\`</summary>"
+           ) == %{sha: "abc1234"}
+
+    assert PrTriage.Facts.review_ref("<summary>Unabhängiges Review</summary>") == %{sha: nil}
+    assert PrTriage.Facts.review_ref("Closes #1") == nil
   end
 end

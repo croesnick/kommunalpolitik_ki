@@ -372,7 +372,7 @@ function jobHtml(c) {
 // assessment; everything else is told what an assessment would give.
 function noAssessmentHtml(c) {
   if (["go", "drop"].includes(c.verdict) || c.automation) return "";
-  return `<p class="hint">Eine Bewertung liest Diff und Prüfbericht und nennt die Stellen, die du selbst ansehen solltest. Etwa vier Minuten, meist 1 bis 2 USD.</p>`;
+  return `<p class="hint">Eine Bewertung liest Diff und Review und nennt die Stellen, die du selbst ansehen solltest. Etwa vier Minuten, meist 1 bis 2 USD.</p>`;
 }
 
 function pointsHtml(c, a) {
@@ -436,11 +436,11 @@ function factsHtml(c) {
   if (ci) tiles.push(["CI", ci.label.replace(/^CI /, ""), ci.tone]);
   const conflict = find((ch) => ch.label === "konfliktfrei" || ch.label.includes("Konfliktdatei"));
   if (conflict) tiles.push(["Mit main", conflict.label === "konfliktfrei" ? "konfliktfrei" : conflict.label.replace("Konfliktdatei", "Konflikt").replace("Konfliktdateien", "Konflikte"), conflict.tone]);
-  const report = find((ch) => ch.label.startsWith("Prüfbericht") || ch.label === "kein Prüfbericht");
+  const report = find((ch) => ch.label.startsWith("Review") || ch.label === "kein Review");
   if (report)
     tiles.push([
-      "Prüfbericht",
-      report.label === "kein Prüfbericht" ? "fehlt" : report.label === "Prüfbericht aktuell" ? "aktuell" : report.label.replace(/^Prüfbericht \+(\d+) Commits?/, "$1 danach"),
+      "Review",
+      report.label === "kein Review" ? "fehlt" : report.label === "Review aktuell" ? "aktuell" : report.label.replace(/^Review \+(\d+) Commits?/, "$1 danach"),
       report.tone,
     ]);
   const behind = find((ch) => ch.label.includes("hinter main"));
@@ -502,7 +502,7 @@ function stackHtml(c) {
     })
     .join("");
   return details(`${c.id}-stack`, `Alle ${c.stack.length} PRs des Stapels`,
-    `<div class="table-wrap"><table><thead><tr><th class="num">PR</th><th>Inhalt</th><th>CI</th><th class="num">Prüfbericht</th></tr></thead><tbody>${rows}</tbody></table></div>`);
+    `<div class="table-wrap"><table><thead><tr><th class="num">PR</th><th>Inhalt</th><th>CI</th><th class="num">Review</th></tr></thead><tbody>${rows}</tbody></table></div>`);
 }
 
 // -- comparisons ------------------------------------------------------------------

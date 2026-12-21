@@ -1,18 +1,13 @@
-# PreToolUse hook (#462): `gh pr create` goes through only with a Prüfbericht
-# for the current head in the PR body (docs/agents/lane-protocol.md). The hook
-# checks the form; whether the evidence holds is the reviewer's job (#463).
+# PreToolUse hook (#462, #724): `gh pr create` goes through only with a PR
+# body in the format of docs/agents/lane-protocol.md, its review box bound
+# to the current head. The rules live in scripts/pr_text.exs, shared with
+# CI; whether the evidence holds is the reviewer's job (#463).
 #
 #   elixir .claude/hooks/pr_report.exs run   # reads the hook JSON on stdin
 
-defmodule PrReport do
-  @required [
-    {~r/^\#{2,3} Prüfbericht\s*$/m, "Überschrift „Prüfbericht“"},
-    {~r/\|\s*Prüfpunkt\s*\|\s*Ergebnis\s*\|\s*Nachweis\s*\|/,
-     "Tabelle „Prüfpunkt | Ergebnis | Nachweis“"},
-    {~r/Entscheidungen, die die Umsetzung selbst getroffen hat/,
-     "Abschnitt „Entscheidungen, die die Umsetzung selbst getroffen hat“"}
-  ]
+Code.require_file("../../scripts/pr_text.exs", __DIR__)
 
+defmodule PrReport do
   # `gh pr create` or its alias `gh pr new`, with flags such as `-R <repo>`
   # between the words; `gh pr list --search new` does not count.
   @flags "(?:\\s+-{1,2}[\\w-]+(?:[=\\s]+[^-\\s]\\S*)?)*"
@@ -32,7 +27,14 @@ defmodule PrReport do
     cwd = input["cwd"] || File.cwd!()
 
     if command =~ @create do
-      case missing(command <> "\n" <> body_file(command, cwd), head(command, cwd, shfmt)) do
+      # The body may stand in the command (inline, heredoc) and in the file
+      # of `-F`, the same text twice when a heredoc writes that file. The
+      # structure counts from either; the length is the larger of the two.
+      inline = inline_body(command)
+      file = body_file(command, cwd)
+      words = max(PrText.visible_words(inline), PrText.visible_words(file))
+
+      case missing(inline <> "\n" <> file, head(command, cwd, shfmt), words) do
         [] -> ""
         gaps -> deny(gaps)
       end
@@ -42,31 +44,32 @@ defmodule PrReport do
   end
 
   @doc """
-  What the PR body lacks: the report's parts and the head commit. `head` is
-  a SHA, `{:unknown, branch}` for a `--head` that does not resolve, or nil.
+  What the PR body lacks (scripts/pr_text.exs) and whether its review box
+  names the head. `head` is a SHA, `{:unknown, branch}` for a `--head` that
+  does not resolve, or nil. `words` is the length of the body as the hook
+  measured it.
   """
-  def missing(body, head) do
-    parts = for {pattern, label} <- @required, not (body =~ pattern), do: label
+  def missing(body, head, words \\ nil) do
+    opts = if words, do: [words: words], else: []
 
     case head do
       {:unknown, branch} ->
-        parts ++ ["der Branch `#{branch}` (weder lokal noch unter origin/)"]
+        PrText.gaps(body, nil, opts) ++
+          ["der Branch `#{branch}` (weder lokal noch unter origin/)"]
 
       sha when is_binary(sha) ->
-        if String.contains?(body, String.slice(sha, 0, 7)),
-          do: parts,
-          else: parts ++ ["der aktuelle Head `#{String.slice(sha, 0, 7)}` („Gilt für …“)"]
+        PrText.gaps(body, sha, opts)
 
       nil ->
-        parts ++ ["der aktuelle Head `?` („Gilt für …“)"]
+        PrText.gaps(body, nil, opts) ++ ["der aktuelle Head `?` („Gilt für …“ in der Review-Box)"]
     end
   end
 
   defp deny(gaps) do
     reason =
-      "PR ohne vollständigen Prüfbericht. Es fehlt: #{Enum.join(gaps, "; ")}. " <>
-        "Lass ihn von einem frischen Subagent schreiben (docs/agents/lane-protocol.md, Prüfbericht) " <>
-        "und setz ihn unter „## Evidence“ in den PR-Text."
+      "PR-Text nicht im Format von docs/agents/lane-protocol.md (Abschnitt „PR-Text“). " <>
+        "Es fehlt: #{Enum.join(gaps, "; ")}. Vorlage: .github/pull_request_template.md. " <>
+        "Die Review-Box schreibt eine Session, die nicht gebaut hat."
 
     JSON.encode!(%{
       hookSpecificOutput: %{
@@ -76,6 +79,12 @@ defmodule PrReport do
       }
     })
   end
+
+  # An inline body (`--body "…"`, `-b '…'`) starts on the line of the call;
+  # a line break after the opening quote lets the line rules of PrText see
+  # its first line.
+  defp inline_body(command),
+    do: Regex.replace(~r/(--body|-b)([=\s]+)(["'])/, command, "\\1\\2\\3\n")
 
   defp body_file(command, cwd) do
     with [_, path] <- Regex.run(~r/(?:--body-file|-F)[=\s]+("[^"]+"|'[^']+'|\S+)/, command),

@@ -303,23 +303,39 @@ defmodule PrTriage.Facts do
     |> elem(1)
   end
 
-  # The Prüfbericht of the lane protocol names the commit it holds for:
-  # "Gilt für `<sha>`". Commits after it are unreviewed.
-  defp report(ctx, body, head) do
+  @doc """
+  The review a PR body carries: the review box of the lane protocol (#724)
+  or the older Prüfbericht, each naming the commit it holds for ("Gilt für
+  `<sha>`", backticks possibly escaped). nil without either, `%{sha: nil}`
+  without a commit.
+  """
+  def review_ref(body) do
     cond do
-      not String.contains?(body, "Prüfbericht") ->
+      not (String.contains?(body, "Unabhängiges Review") or String.contains?(body, "Prüfbericht")) ->
         nil
 
-      match = Regex.run(~r/Gilt für\s+`?([0-9a-f]{7,40})/, body) ->
-        sha = Enum.at(match, 1)
+      match = Regex.run(~r/Gilt für\s+\\?`?([0-9a-f]{7,40})/iu, body) ->
+        %{sha: Enum.at(match, 1)}
 
+      true ->
+        %{sha: nil}
+    end
+  end
+
+  # Commits after the reviewed one are unreviewed.
+  defp report(ctx, body, head) do
+    case review_ref(body) do
+      nil ->
+        nil
+
+      %{sha: nil} ->
+        %{sha: nil, commits_after: nil}
+
+      %{sha: sha} ->
         case git(ctx, ["rev-list", "--count", "#{sha}..#{head}"]) do
           {n, 0} -> %{sha: sha, commits_after: n |> String.trim() |> String.to_integer()}
           _ -> %{sha: sha, commits_after: nil}
         end
-
-      true ->
-        %{sha: nil, commits_after: nil}
     end
   end
 

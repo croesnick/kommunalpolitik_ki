@@ -200,6 +200,11 @@ jobs:
       - name: Tests (PR-Triage)
         run: for t in scripts/pr_triage/test/*_test.exs; do elixir "$t" || exit 1; done
 
+      # PR-Text (#724): Regeln für die Struktur des PR-Texts, die der PR-Hook
+      # nutzt; die Prüfung des PR-Texts in der CI folgt mit #724.
+      - name: Tests (PR-Text)
+        run: for t in scripts/pr_text/test/*_test.exs; do elixir "$t" || exit 1; done
+
       # Screenshot-Werkzeug (#510): Muster der Aufnahmen und Text des Seatbelt-Profils.
       # Ob macOS das Profil durchsetzt, misst `elixir scripts/screenshot.exs --probe`.
       - name: Tests (Screenshot-Werkzeug)
@@ -216,7 +221,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/bin/shfmt"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      # Hooks interaktiver Sessions (#462): Stop-Gates und Prüfbericht vor gh pr create.
+      # Hooks interaktiver Sessions (#462, #724): Stop-Gates und PR-Text vor gh pr create.
       - name: Tests (Hooks)
         run: elixir .claude/hooks/test/hooks_test.exs
 

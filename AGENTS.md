@@ -19,8 +19,8 @@ Tickets, Ideen und Meilensteine sind GitHub Issues in `croesnick/kommunalpolitik
 Wie das Repo arbeitet, steht in Prozess-Dokumenten unter `docs/agents/`. Gelesen wird das Dokument, das zum Fall passt:
 
 - **Tickets und Specs** (GitHub Issues via `gh`): [issue-tracker.md](docs/agents/issue-tracker.md)
-- **Ticket umsetzen** (Abnahmekriterien im Ticket statt im Dispatch-Prompt; Verifikation und Prüfbericht durch eine Session, die nicht gebaut hat): [lane-protocol.md](docs/agents/lane-protocol.md); Prüfpunkte je Bereich: [pruefpunkte.md](docs/agents/pruefpunkte.md)
-- **Interaktive Session** (`.claude/settings.json` sperrt Hub, Vault und Schlüssel für Read-Tool und Bash-Sandbox; Stop-Hook endet erst bei grünen Gates; `gh pr create` braucht einen Prüfbericht): [interaktive-sessions.md](docs/agents/interaktive-sessions.md)
+- **Ticket umsetzen** (Abnahmekriterien im Ticket statt im Dispatch-Prompt; PR-Text mit Abnahme-Tabelle und Review durch eine Session, die nicht gebaut hat): [lane-protocol.md](docs/agents/lane-protocol.md); Prüfpunkte je Bereich: [pruefpunkte.md](docs/agents/pruefpunkte.md)
+- **Interaktive Session** (`.claude/settings.json` sperrt Hub, Vault und Schlüssel für Read-Tool und Bash-Sandbox; Stop-Hook endet erst bei grünen Gates; `gh pr create` braucht einen PR-Text im Format des Lane-Protokolls): [interaktive-sessions.md](docs/agents/interaktive-sessions.md)
 - **Changesets** (ein PR, der komki, ratsprojekte, sidecar, seatbelt oder sealed_envelope für Nutzende ändert, bringt ein Changeset unter `.changeset/` mit): [changesets.md](docs/agents/changesets.md)
 - **Triage** (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`): [triage-labels.md](docs/agents/triage-labels.md)
 - **AI-Stufen** (`ai:s-tier`, `ai:a-tier`, `ai:b-tier`: Grenze und Urteil, Feature mit Vertrag, Handwerk; berührt eine A- oder B-Aufgabe einen geschützten Pfad, hält die Session an und eskaliert): [ai-tiers.md](docs/agents/ai-tiers.md)

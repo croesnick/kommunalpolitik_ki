@@ -34,15 +34,18 @@ Ein `ai:a-tier`- oder `ai:b-tier`-Ticket hat ein Zielbild. Es beschreibt das Zie
 ## Zielbild
 **Ziel:** ein bis zwei Sätze, was danach anders ist und für wen.
 **Fertig, wenn:**
-- [ ] prüfbare Punkte (Test, Befehl, echter Lauf, Doku-Seite)
-**Nicht anfassen:** was außerhalb liegt, mindestens die geschützten Pfade
+- [ ] A1: prüfbarer Punkt. Prüfung: Test, Befehl, echter Lauf oder Doku-Seite
+**Nicht anfassen:**
+- N1: was außerhalb liegt, mindestens die geschützten Pfade
 **Kontext:** nur, was man aus dem Repo nicht sieht (Entscheidungen, Richtung)
 ```
+
+Die IDs `A1`, `A2` … und `N1` … greift die Abnahme-Tabelle des PR-Texts auf ([Lane-Protokoll](lane-protocol.md#pr-text-what-changes-acceptance-gaps-review)). Ein Punkt ohne Prüfung bleibt eine Bitte. Wo keine Maschine entscheidet, steht dort „Prüfung: Urteil im Review“.
 
 ## Prüfung vor dem Merge
 
 - `ai:s-tier`: Self-Review, ein unabhängiges Review mit frischem Kontext wie bei `ai:a-tier` und, wo das Ticket es verlangt, ein echter Lauf. Danach reviewt die nutzende Person.
-- `ai:a-tier`: Self-Review, echter Lauf und ein unabhängiges Review mit frischem Kontext, bevor der PR als fertig gilt. Das Review macht eine frische Session, etwa der Skill `code-review` oder die Review-Rolle des Dev-Loops. Es prüft den Diff gegen das Zielbild, die [Prüfpunkte des Bereichs](pruefpunkte.md) und die Entscheidungen, die die Umsetzung angibt. Das Ergebnis steht im Prüfbericht. Jeder Befund wird behoben oder als Entscheidung an die nutzende Person übergeben. Ablauf in interaktiven Sessions: [Lane-Protokoll](lane-protocol.md#independent-review-before-the-pr-is-done).
+- `ai:a-tier`: Self-Review, echter Lauf und ein unabhängiges Review mit frischem Kontext, bevor der PR als fertig gilt. Das Review macht eine frische Session, etwa der Skill `code-review` oder die Review-Rolle des Dev-Loops. Es prüft den Diff gegen das Zielbild, die [Prüfpunkte des Bereichs](pruefpunkte.md) und die Entscheidungen, die die Umsetzung angibt. Das Ergebnis steht in der Review-Box des PR-Texts, die Befunde nach Schwere. Jeder Befund wird behoben oder als Entscheidung an die nutzende Person übergeben. Ablauf in interaktiven Sessions: [Lane-Protokoll](lane-protocol.md#independent-review-before-the-pr-is-done).
 - `ai:b-tier`: Ein Modell der Stufe S oder A oder die nutzende Person liest den Diff, bevor er gemergt wird. Günstige Modelle übersehen eher Nebenwirkungen als offensichtliche Fehler.
 
 Der Dev-Loop ([dev-loop.md](dev-loop.md)) setzt diese Regeln im Code durch. Er mergt nur `ai:b-tier`, und nur nach einem Review durch ein S-Modell. Bei `ai:a-tier` endet er bei „In Review“ und wartet auf das GO. `ai:s-tier` und Diffs, die geschützte Pfade berühren, übergibt er an die nutzende Person.
