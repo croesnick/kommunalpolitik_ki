@@ -701,15 +701,16 @@ nutzenden Person), „Workflows“ (keine Änderungen unter
 `.github/workflows`) und „Administration“ (keine Repo-Einstellungen).
 
 **Schlüssel:** Der private Schlüssel liegt nur im Schlüsselbund, Dienst
-`komki-agent-app`, Account ist die App-ID. Er steht nie in einer Datei und
-nie in einer Befehlszeile. Die Agenten-Sandboxen sperren das Verzeichnis
-des Schlüsselbunds (`~/Library/Keychains`).
+`komki-agent-app`, Account ist die App-ID. Er steht nie in einer
+Befehlszeile. Die Agenten-Sandboxen sperren das Verzeichnis des
+Schlüsselbunds (`~/Library/Keychains`). Als Datei gibt es ihn nur kurz beim
+Schlüsseltausch, siehe unten.
 
 **Anlegen, prüfen, Token** (im eigenen Terminal, nicht in einer Sandbox):
 
 ```bash
 elixir scripts/agent_app.exs create   # Manifest-Flow im Browser, dann installieren
-elixir scripts/agent_app.exs check    # Rechte, Installation, Token
+elixir scripts/agent_app.exs check    # Rechte und Installation gegen das Manifest, Token
 elixir scripts/agent_app.exs token    # Installations-Token, eine Stunde gültig
 ```
 
@@ -719,16 +720,20 @@ Dafür hat GitHub keine API.
 
 **Rechte ändern:** App-Einstellungen → „Permissions & events“. Das Manifest
 in `scripts/agent_app.exs` gilt nur beim Anlegen und wird im selben Zug
-angepasst.
+angepasst. `check` meldet jede Abweichung zwischen beiden und eine
+Installation für alle Repositories statt nur für dieses.
 
 **Schlüssel tauschen:** App-Einstellungen → „Private keys“ → „Generate a
-private key“. GitHub lädt den Schlüssel als Datei herunter. Dann:
+private key“. GitHub lädt den Schlüssel als Datei herunter. Bis zum
+`import` kann jede Agenten-Sandbox sie lesen, denn `~/Downloads` ist nicht
+gesperrt. Deshalb sofort:
 
 ```bash
-elixir scripts/agent_app.exs import ~/Downloads/<datei>.pem
+elixir scripts/agent_app.exs import ~/Downloads/<datei>.pem   # auf einem neuen Rechner: … <datei>.pem <app-id>
 ```
 
-Danach die Datei und den alten Schlüssel auf GitHub löschen.
+`import` prüft den Schlüssel gegen GitHub, legt ihn in den Schlüsselbund und
+löscht die Datei. Danach den alten Schlüssel auf GitHub löschen.
 
 **Entfernen:** App-Einstellungen → „Advanced“ → „Delete GitHub App“, dann
 den Eintrag löschen: `security delete-generic-password -s komki-agent-app`.

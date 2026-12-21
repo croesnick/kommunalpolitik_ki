@@ -33,6 +33,26 @@ defmodule AgentAppTest do
     assert m["redirect_url"] =~ ~r{^http://127\.0\.0\.1:\d+/callback$}
   end
 
+  test "check names every right that differs from the manifest, and an installation on all repos" do
+    manifest = AgentApp.manifest("x", @repo, "http://127.0.0.1:1/callback")["default_permissions"]
+    assert AgentApp.permission_drift(manifest) == []
+
+    # the app as first created, with issues; and contents only readable
+    drifted = manifest |> Map.put("issues", "write") |> Map.put("contents", "read")
+
+    assert AgentApp.permission_drift(drifted) == [
+             "Recht contents: read ist nicht im Manifest",
+             "Recht issues: write ist nicht im Manifest",
+             "Recht contents: write fehlt"
+           ]
+
+    assert AgentApp.selection_drift(%{"repository_selection" => "selected", "id" => 1}, "o/r") ==
+             []
+
+    assert [hint] = AgentApp.selection_drift(%{"repository_selection" => "all", "id" => 7}, "o/r")
+    assert hint =~ "settings/installations/7"
+  end
+
   test "the page posts the manifest, escaped, to the personal account with the state" do
     m = AgentApp.manifest(~s(a"b<c>), @repo, "http://127.0.0.1:1/callback")
     page = AgentApp.page(m, "S1")

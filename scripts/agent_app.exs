@@ -11,9 +11,11 @@
 # `create` runs GitHub's manifest flow: a page on 127.0.0.1 posts the
 # manifest to github.com, the human confirms there, GitHub redirects back
 # with a one-time code, and the script exchanges the code for the app's
-# private key. The key never lands in a file: it goes to the login Keychain
-# (service "komki-agent-app", the account is the app id), base64-encoded and
-# through the stdin of `security -i`, never as a command-line argument.
+# private key. The key lives in the login Keychain (service
+# "komki-agent-app", the account is the app id), base64-encoded and passed
+# through the stdin of `security -i`, never as a command-line argument. A
+# file exists only briefly on rotation: GitHub hands out a new key as a
+# download, and `import` deletes that file once the Keychain holds the key.
 # The logo has no API; `create` says where to upload scripts/agent_app/logo.png.
 # Setup, rotation and removal: docs/prerequisites.md, "GitHub App der Agenten".
 
@@ -55,6 +57,29 @@ defmodule AgentApp do
       "default_events" => []
     }
   end
+
+  @doc """
+  How the rights of the app on GitHub differ from the manifest, in German,
+  empty if not at all. The manifest counts only at creation; rights changed
+  later in the settings show up here.
+  """
+  def permission_drift(actual) do
+    extra =
+      for {k, v} <- Enum.sort(actual),
+          @permissions[k] != v,
+          do: "Recht #{k}: #{v} ist nicht im Manifest"
+
+    missing = for {k, v} <- Enum.sort(@permissions), actual[k] != v, do: "Recht #{k}: #{v} fehlt"
+    extra ++ missing
+  end
+
+  @doc "Whether the installation covers only the selected repositories, not all of the account."
+  def selection_drift(%{"repository_selection" => "selected"}, _repo), do: []
+
+  def selection_drift(installation, repo),
+    do: [
+      "installiert für alle Repositories des Kontos statt nur für #{repo}: https://github.com/settings/installations/#{installation["id"]}"
+    ]
 
   @doc "The local page that posts the manifest to GitHub, for an app owned by the personal account."
   def page(manifest, state) do
@@ -171,13 +196,18 @@ defmodule AgentApp do
 
     # A private app installs only on its owner's repositories: another
     # account signed in to the browser would own it.
-    if app["owner"]["login"] != owner,
+    if String.downcase(app["owner"]["login"]) != String.downcase(owner),
       do:
         fail(
           "Die App gehört dem Konto „#{app["owner"]["login"]}“, nicht „#{owner}“: Im Browser war ein anderes Konto angemeldet. Mit jenem Konto unter #{settings} löschen („Advanced“) und neu anlegen. Der Schlüssel wurde nicht abgelegt."
         )
 
-    store_key!(app["id"], app["pem"], settings)
+    store_key!(
+      app["id"],
+      app["pem"],
+      "Die App (id #{app["id"]}) gibt es trotzdem: unter #{settings} löschen („Advanced“), den Eintrag mit security delete-generic-password -s #{@service} entfernen, neu anlegen."
+    )
+
     IO.puts("App „#{app["name"]}“ angelegt (id #{app["id"]}), Schlüssel im Schlüsselbund.")
 
     install = "https://github.com/apps/#{app["slug"]}/installations/new"
@@ -212,35 +242,65 @@ defmodule AgentApp do
     IO.puts("App: #{app["name"]} (#{app["slug"]}[bot], id #{app["id"]})")
     IO.puts("Rechte: #{perms}")
 
-    case api(:get, "/repos/#{owner}/#{repo}/installation", jwt(app_id, pem)) do
-      {:error, 404, _} ->
-        fail(
-          "Nicht an #{owner}/#{repo} installiert: https://github.com/apps/#{app["slug"]}/installations/new"
-        )
+    installation =
+      case api(:get, "/repos/#{owner}/#{repo}/installation", jwt(app_id, pem)) do
+        {:ok, installation} ->
+          installation
 
-      _ ->
-        :ok
-    end
+        {:error, 404, _} ->
+          fail(
+            "Nicht an #{owner}/#{repo} installiert: https://github.com/apps/#{app["slug"]}/installations/new"
+          )
+
+        {:error, _status, reason} ->
+          fail("GitHub, Installation abfragen: #{reason}")
+      end
 
     token = token!(app_id, pem, owner, repo)
     seen = api!(:get, "/repos/#{owner}/#{repo}", token["token"])
     IO.puts("Token für #{seen["full_name"]} gilt bis #{token["expires_at"]}.")
+
+    case permission_drift(app["permissions"]) ++
+           selection_drift(installation, "#{owner}/#{repo}") do
+      [] -> IO.puts("Rechte und Installation wie vorgesehen.")
+      drift -> fail("Abweichungen:\n" <> Enum.map_join(drift, "\n", &("- " <> &1)))
+    end
   end
 
-  # Rotation: GitHub hands out a new key only as a downloaded file.
-  def main(["import", file]) do
-    {app_id, _old} = read_key!()
+  # Rotation: GitHub hands out a new key only as a downloaded file. The app id
+  # comes from the Keychain entry, or from the argument on a fresh machine.
+  def main(["import", file | id]) do
+    app_id =
+      case id do
+        [id] ->
+          String.to_integer(id)
+
+        [] ->
+          stored_app_id() ||
+            fail("Keine App im Schlüsselbund: App-ID angeben, import <pem-datei> <app-id>")
+      end
+
     pem = File.read!(file)
 
-    if not match?([_], :public_key.pem_decode(pem)),
-      do: fail("#{file} ist kein privater Schlüssel im PEM-Format.")
+    if not match?(
+         [{type, _der, :not_encrypted}] when type in [:RSAPrivateKey, :PrivateKeyInfo],
+         :public_key.pem_decode(pem)
+       ),
+       do: fail("#{file} ist kein unverschlüsselter privater Schlüssel im PEM-Format.")
 
     app = api!(:get, "/app", jwt(app_id, pem))
-    store_key!(app_id, pem, "https://github.com/settings/apps/#{app["slug"]}")
+
+    store_key!(
+      app_id,
+      pem,
+      "Der Schlüssel ist nicht im Schlüsselbund, ein alter gilt weiter. Schlüsselbund entsperren und import erneut ausführen; #{file} liegt noch da."
+    )
+
+    File.rm!(file)
 
     IO.puts("""
-    Neuer Schlüssel für #{app["slug"]} im Schlüsselbund.
-    Jetzt löschen: die Datei #{file} und den alten Schlüssel unter https://github.com/settings/apps/#{app["slug"]} („Private keys“).\
+    Neuer Schlüssel für #{app["slug"]} im Schlüsselbund, #{file} gelöscht.
+    Jetzt den alten Schlüssel unter https://github.com/settings/apps/#{app["slug"]} löschen („Private keys“).\
     """)
   end
 
@@ -348,7 +408,9 @@ defmodule AgentApp do
         )
 
       {:error, _status, reason} ->
-        fail("GitHub, Installation abfragen: #{reason}")
+        fail(
+          "GitHub, Installation abfragen: #{reason}. App und Schlüssel bleiben gültig: installieren unter #{install}, dann elixir scripts/agent_app.exs check"
+        )
     end
   end
 
@@ -418,8 +480,9 @@ defmodule AgentApp do
   # argument that `ps` could show. `head -n 1` ends stdin after the one line,
   # so `security -i` ends too (the pattern of KomkiCli.Keychain). Reading the
   # key back is the real check. The long timeout leaves room for a locked
-  # Keychain that asks for its password.
-  defp store_key!(app_id, pem, settings) do
+  # Keychain that asks for its password. `advice` says what to do if it fails;
+  # that differs between a new app and a rotation.
+  defp store_key!(app_id, pem, advice) do
     port =
       Port.open({:spawn_executable, "/bin/sh"}, [
         :binary,
@@ -435,17 +498,53 @@ defmodule AgentApp do
     receive do
       {^port, {:exit_status, _}} -> :ok
     after
-      120_000 -> Port.close(port)
+      120_000 -> stop(port)
     end
 
     flush(port)
 
-    if key_stored?() and read_key!() == {app_id, pem},
-      do: :ok,
-      else:
-        fail(
-          "Der Schlüssel ließ sich nicht im Schlüsselbund ablegen. Die App (id #{app_id}) gibt es trotzdem: unter #{settings} löschen („Advanced“), den Eintrag mit security delete-generic-password -s #{@service} entfernen, neu anlegen."
-        )
+    stored? =
+      case System.cmd(@security, [
+             "find-generic-password",
+             "-s",
+             @service,
+             "-a",
+             "#{app_id}",
+             "-w"
+           ]) do
+        {secret, 0} -> Base.decode64(String.trim(secret)) == {:ok, pem}
+        _ -> false
+      end
+
+    if not stored?, do: fail("Der Schlüssel ließ sich nicht im Schlüsselbund ablegen. " <> advice)
+  end
+
+  # A `security -i` that still waits for a Keychain prompt could store the key
+  # after the script has given up: end it and its shell. `exec` makes it a
+  # child of the port's shell.
+  defp stop(port) do
+    case Port.info(port, :os_pid) do
+      {:os_pid, pid} ->
+        System.cmd("/usr/bin/pkill", ["-KILL", "-P", to_string(pid)])
+        System.cmd("/bin/kill", ["-KILL", to_string(pid)])
+
+      nil ->
+        :ok
+    end
+
+    if Port.info(port), do: Port.close(port)
+  end
+
+  defp stored_app_id do
+    with {attrs, 0} <-
+           System.cmd(@security, ["find-generic-password", "-s", @service],
+             stderr_to_stdout: true
+           ),
+         [_, account] <- Regex.run(~r/"acct"<blob>="(\d+)"/, attrs) do
+      String.to_integer(account)
+    else
+      _ -> nil
+    end
   end
 
   defp flush(port) do
@@ -457,11 +556,18 @@ defmodule AgentApp do
   end
 
   defp read_key! do
-    with {attrs, 0} <- System.cmd(@security, ["find-generic-password", "-s", @service]),
-         [_, account] <- Regex.run(~r/"acct"<blob>="(\d+)"/, attrs),
-         {secret, 0} <- System.cmd(@security, ["find-generic-password", "-s", @service, "-w"]),
+    with app_id when is_integer(app_id) <- stored_app_id(),
+         {secret, 0} <-
+           System.cmd(@security, [
+             "find-generic-password",
+             "-s",
+             @service,
+             "-a",
+             "#{app_id}",
+             "-w"
+           ]),
          {:ok, pem} <- Base.decode64(String.trim(secret)) do
-      {String.to_integer(account), pem}
+      {app_id, pem}
     else
       _ ->
         fail(
