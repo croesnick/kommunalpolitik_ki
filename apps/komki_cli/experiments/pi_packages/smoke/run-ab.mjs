@@ -79,14 +79,19 @@ function stagedPath(name) {
   return path.join(komkiBaseDir(), "models-staging", name);
 }
 
+/** GGUF of an arm: staged copy, or the arm's own `path` (#719: instance files). */
 function ggufPath(arm) {
-  return stagedPath(path.basename(ARMS[arm].file));
+  return ARMS[arm].path ?? stagedPath(path.basename(ARMS[arm].file));
+}
+
+function draftPath(draft) {
+  return draft.path ?? stagedPath(draft.as);
 }
 
 /** Extra llama-server arguments of an arm, the MTP drafter path included. */
 function serverArgsOf(arm) {
   const { serverArgs = [], draft } = ARMS[arm];
-  return draft ? [...serverArgs, "--model-draft", stagedPath(draft.as)] : serverArgs;
+  return draft ? [...serverArgs, "--model-draft", draftPath(draft)] : serverArgs;
 }
 
 /** System state before/after a run: swap, load, thermals, power source. */
@@ -123,7 +128,7 @@ async function provenance(args) {
     };
     const draft = ARMS[arm].draft;
     if (draft) {
-      const draftFile = stagedPath(draft.as);
+      const draftFile = draftPath(draft);
       const draftSha = existsSync(draftFile) ? await sha256File(draftFile) : null;
       if (draftSha !== draft.sha256) {
         throw new Error(`Arm ${arm}: Drafter ${draftFile} fehlt oder SHA-256 ${draftSha} ≠ Pin`);
