@@ -210,6 +210,11 @@ jobs:
       - name: Tests (Gates)
         run: for t in scripts/gates/test/*_test.exs; do elixir "$t" || exit 1; done
 
+      # GitHub App der Agenten (#736): Manifest und Rechte, lokaler Server des
+      # Manifest-Flows, JWT. Schlüsselbund und API prüft nur ein echter Lauf.
+      - name: Tests (Agenten-App)
+        run: for t in scripts/agent_app/test/*_test.exs; do elixir "$t" || exit 1; done
+
       # Screenshot-Werkzeug (#510): Muster der Aufnahmen und Text des Seatbelt-Profils.
       # Ob macOS das Profil durchsetzt, misst `elixir scripts/screenshot.exs --probe`.
       - name: Tests (Screenshot-Werkzeug)

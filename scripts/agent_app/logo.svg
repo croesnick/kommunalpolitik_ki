@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">komki-Agent: Rathaus mit Funke im Giebel</title>
+  <!-- Full-bleed square: GitHub masks the avatar itself. Colours from docs/site/src/styles/komki.css (accent of the light theme). -->
+  <rect width="512" height="512" fill="#1f5c9e"/>
+  <g fill="#ffffff">
+    <!-- gable -->
+    <polygon points="120,207 256,117 392,207"/>
+    <!-- architrave -->
+    <rect x="128" y="217" width="256" height="20" rx="3"/>
+    <!-- four columns, equal gaps -->
+    <rect x="154" y="249" width="30" height="88" rx="3"/>
+    <rect x="212" y="249" width="30" height="88" rx="3"/>
+    <rect x="270" y="249" width="30" height="88" rx="3"/>
+    <rect x="328" y="249" width="30" height="88" rx="3"/>
+    <!-- steps -->
+    <rect x="128" y="347" width="256" height="20" rx="3"/>
+    <rect x="108" y="375" width="296" height="20" rx="3"/>
+  </g>
+  <!-- spark in the gable: the AI that advises, cut out of the gable -->
+  <path fill="#1f5c9e" d="M256 147 C259 165 264 170 280 173 C264 176 259 181 256 199 C253 181 248 176 232 173 C248 170 253 165 256 147 Z"/>
+</svg>
