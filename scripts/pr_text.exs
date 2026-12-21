@@ -1,0 +1,171 @@
+# Structure of a PR body (#724, docs/agents/lane-protocol.md, section
+# "PR-Text"): the part a machine can check. The PR hook
+# (.claude/hooks/pr_report.exs) and CI load this file. Whether the evidence
+# holds is the independent review's job.
+#
+#   elixir scripts/pr_text.exs check <body-file> [<head-sha>]
+
+defmodule PrText do
+  @placeholder "(AUSFÜLLEN)"
+  @max_words 250
+  @table_head ~r/^\|\s*ID\s*\|\s*Kriterium\s*\|\s*Prüfung\s*\|\s*Ergebnis\s*\|\s*$/m
+
+  @required [
+    {~r/^\*\*Warum:\*\*[ \t]*\S/m, "Zeile „**Warum:** …“"},
+    {~r/\b(?:Closes|Refs)\s+#\d+/, "„Closes #<n>“ oder „Refs #<n>“"},
+    {~r/^\*\*Feedback gewünscht zu:\*\*[ \t]*\S/m, "Zeile „**Feedback gewünscht zu:** …“"},
+    {~r/^## Was sich ändert[ \t]*$/m, "Abschnitt „## Was sich ändert“"},
+    {~r/^## Abnahme\b/m, "Abschnitt „## Abnahme“"},
+    {~r/^## Lücken und Risiken[ \t]*$/m, "Abschnitt „## Lücken und Risiken“"},
+    {~r/<summary>[^<]*Unabhängiges Review[^<]*<\/summary>/u,
+     "aufklappbares „Unabhängiges Review“ (`<details><summary>…</summary>`)"}
+  ]
+
+  # The three states of a check (passed, failed, not run with a reason).
+  @results [{"✅", :passed}, {"❌", :failed}, {"⏭", :not_run}]
+
+  @doc """
+  What the body lacks, in German, empty if nothing. `head` is the commit the
+  PR is opened for; the review box must name it ("Gilt für `<sha>`"). With
+  nil only the structure is checked.
+  """
+  def gaps(body, head) do
+    structure = for {pattern, label} <- @required, not (body =~ pattern), do: label
+
+    structure ++
+      table_gaps(body) ++
+      door_gap(body) ++ placeholder_gap(body) ++ length_gap(body) ++ head_gap(body, head)
+  end
+
+  @doc "Rows of the acceptance table: id, criterion, check, result (:passed, :failed, :not_run or nil)."
+  def acceptance(body) do
+    case String.split(body, @table_head, parts: 2) do
+      [_, rest] ->
+        rest
+        |> String.split("\n")
+        |> Enum.drop_while(&(String.trim(&1) == ""))
+        |> Enum.take_while(&String.starts_with?(String.trim_leading(&1), "|"))
+        |> Enum.reject(&(&1 =~ ~r/^\s*\|[\s|:-]*$/))
+        |> Enum.map(&row/1)
+
+      _ ->
+        []
+    end
+  end
+
+  @doc "The commit the review box holds for, from „Gilt für `<sha>`“ in its summary."
+  def review_sha(body) do
+    case Regex.run(~r/<summary>[^<]*gilt für\s+`?([0-9a-f]{7,40})`?/iu, body) do
+      [_, sha] -> sha
+      _ -> nil
+    end
+  end
+
+  @doc "Words a reader sees first: without fenced code, tables, HTML comments and the review box."
+  def visible_words(body) do
+    body
+    |> String.replace(~r/```.*?```/s, " ")
+    |> String.replace(~r/<details>.*?<\/details>/s, " ")
+    |> String.replace(~r/<!--.*?-->/s, " ")
+    |> String.split("\n")
+    |> Enum.reject(&String.starts_with?(String.trim_leading(&1), "|"))
+    |> Enum.join(" ")
+    |> then(&Regex.scan(~r/\S+/u, &1))
+    |> Enum.count(fn [token] -> token =~ ~r/[\p{L}\p{N}]/u end)
+  end
+
+  defp row(line) do
+    cells =
+      line
+      |> String.trim()
+      |> String.trim_leading("|")
+      |> String.trim_trailing("|")
+      |> String.split(~r/(?<!\\)\|/)
+      |> Enum.map(&String.trim/1)
+
+    [id, criterion, check, result | _] = cells ++ List.duplicate("", 4)
+    %{id: id, criterion: criterion, check: check, result: result_of(result), text: result}
+  end
+
+  defp result_of(text),
+    do:
+      Enum.find_value(@results, fn {mark, state} ->
+        if String.starts_with?(text, mark), do: state
+      end)
+
+  defp table_gaps(body) do
+    cond do
+      not (body =~ ~r/^## Abnahme\b/m) ->
+        []
+
+      not (body =~ @table_head) ->
+        ["Tabelle „| ID | Kriterium | Prüfung | Ergebnis |“ unter „## Abnahme“"]
+
+      true ->
+        case acceptance(body) do
+          [] ->
+            ["Abnahme-Tabelle hat keine Zeile"]
+
+          rows ->
+            for %{result: nil, id: id} <- rows,
+                do: "Ergebnis ✅, ❌ oder ⏭ in Abnahme-Zeile #{if id == "", do: "?", else: id}"
+        end
+    end
+  end
+
+  defp door_gap(body) do
+    case Regex.run(~r/^## Lücken und Risiken[ \t]*\n(.*?)(?=^## |<details>|\z)/ms, body) do
+      [_, section] ->
+        if section =~ ~r/Door:/, do: [], else: ["„Door:“ unter „## Lücken und Risiken“"]
+
+      _ ->
+        []
+    end
+  end
+
+  defp placeholder_gap(body),
+    do:
+      if(String.contains?(body, @placeholder),
+        do: ["ersetzter Platzhalter „#{@placeholder}“ aus der Vorlage"],
+        else: []
+      )
+
+  defp length_gap(body) do
+    words = visible_words(body)
+
+    if words > @max_words,
+      do: [
+        "kürzerer Text: höchstens #{@max_words} Wörter sichtbare Prosa, hier #{words} (Tabellen, Code und Review-Box zählen nicht)"
+      ],
+      else: []
+  end
+
+  defp head_gap(_body, nil), do: []
+
+  defp head_gap(body, head) do
+    short = String.slice(head, 0, 7)
+
+    case review_sha(body) do
+      sha when is_binary(sha) ->
+        if String.starts_with?(head, sha),
+          do: [],
+          else: ["Review-Box mit „Gilt für `#{short}`“ für den aktuellen Head"]
+
+      nil ->
+        ["Review-Box mit „Gilt für `#{short}`“ für den aktuellen Head"]
+    end
+  end
+
+  def main(["check", file | head]) do
+    case gaps(File.read!(file), List.first(head)) do
+      [] ->
+        IO.puts("PR-Text vollständig.")
+
+      gaps ->
+        IO.puts("PR-Text unvollständig. Es fehlt:\n" <> Enum.map_join(gaps, "\n", &("- " <> &1)))
+        System.halt(1)
+    end
+  end
+end
+
+if match?(["check" | _], System.argv()), do: PrText.main(System.argv())

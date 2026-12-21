@@ -82,7 +82,7 @@ defmodule Changesets do
 
         Spürbare Änderungen brauchen ein Changeset unter .changeset/ (docs/agents/changesets.md).
         Ist die Änderung für Nutzende nicht spürbar: Label `ohne-changeset` setzen und im
-        Prüfbericht begründen.\
+        PR-Text unter „Lücken und Risiken“ begründen.\
         """)
 
         System.halt(1)

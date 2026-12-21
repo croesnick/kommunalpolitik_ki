@@ -1,7 +1,31 @@
-Closes #
+<!-- Format: docs/agents/lane-protocol.md, Abschnitt „PR-Text“. Der Titel ist die Zusammenfassung in einer Zeile. Höchstens 250 Wörter sichtbare Prosa; Tabellen, Code und die Review-Box zählen nicht. Hook und CI lehnen den PR ab, solange ein „(AUSFÜLLEN)“ übrig ist. Der Merge schließt das Ticket nur mit „Closes #<n>“; erledigt der PR es bewusst nur teilweise: „Refs #<n>“ und ein Satz, was offen bleibt. -->
 
-## Evidence
+**Warum:** (AUSFÜLLEN) Anlass in ein bis drei Sätzen. Closes #(AUSFÜLLEN)
+**Feedback gewünscht zu:** (AUSFÜLLEN) eine konkrete Stelle oder „nichts Besonderes“
 
-<!-- Hier steht der Prüfbericht nach docs/agents/lane-protocol.md: eine Zeile je vereinbartem Prüfpunkt mit Ergebnis und Nachweis, darunter die selbst getroffenen Entscheidungen. Geschrieben von einer Session, die nicht gebaut hat. Im Dev-Loop steht er stattdessen im Review-Kommentar. -->
+## Was sich ändert
 
-<!-- Der Merge schließt das Ticket nur mit „Closes #<n>“. Erledigt der PR das Ticket bewusst nur teilweise: „Refs #<n>“ und ein Satz, was offen bleibt. -->
+- (AUSFÜLLEN) drei bis fünf Punkte oder ein Diff-Bild; nur, was der Diff zeigt
+
+## Abnahme
+
+<!-- Eine Zeile je Punkt aus „Fertig wenn“ des Tickets, mit dessen ID. Prüfung: Test, Befehl oder CI-Job; „Urteil im Review“, wo keine Maschine entscheidet. Ergebnis: ✅ bestanden, ❌ nicht bestanden, ⏭ nicht ausgeführt mit Grund. -->
+
+| ID | Kriterium | Prüfung | Ergebnis |
+|---|---|---|---|
+| A1 | (AUSFÜLLEN) | (AUSFÜLLEN) | (AUSFÜLLEN) |
+
+## Lücken und Risiken
+
+- (AUSFÜLLEN) Nicht erfüllt, nicht geprüft oder bewusst offen, je mit Grund und Folgeticket; „keine“, wenn es keine gibt
+- Door: (AUSFÜLLEN) one-way oder two-way · Blast Radius: (AUSFÜLLEN) · Rückweg: (AUSFÜLLEN)
+
+<details><summary>Unabhängiges Review · Gilt für `(AUSFÜLLEN)` · (AUSFÜLLEN) Befunde</summary>
+
+<!-- Schreibt eine Session, die nicht gebaut hat. Befunde nach Schwere, je mit Ausgang: 🔴 blockiert den Merge, 🟡 sollte behoben werden, ⚪ Hinweis. -->
+
+- (AUSFÜLLEN) 🔴/🟡/⚪ `datei:zeile` Befund, behoben in `<sha>` oder verworfen mit Grund
+
+Abweichungen vom Bestand: (AUSFÜLLEN) oder „keine“
+
+</details>

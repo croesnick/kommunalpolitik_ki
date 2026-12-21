@@ -130,21 +130,31 @@ defmodule RepoHooksTest do
   end
 
   describe "PR report" do
+    # A PR body in the format of #724 whose review box holds for `head`.
     defp report(head) do
       """
-      ## Evidence
+      **Warum:** Ein Test. Closes #1
+      **Feedback gewünscht zu:** nichts Besonderes
 
-      ### Prüfbericht
+      ## Was sich ändert
 
-      Gilt für `#{String.slice(head, 0, 7)}`.
+      - eine Zeile
 
-      | Prüfpunkt | Ergebnis | Nachweis |
-      |---|---|---|
-      | Punkt | bestanden | `mix test` |
+      ## Abnahme
 
-      ### Entscheidungen, die die Umsetzung selbst getroffen hat
+      | ID | Kriterium | Prüfung | Ergebnis |
+      |---|---|---|---|
+      | A1 | Punkt | `mix test` | ✅ |
+
+      ## Lücken und Risiken
+
+      - Door: two-way
+
+      <details><summary>Unabhängiges Review · Gilt für `#{String.slice(head, 0, 7)}` · keine Befunde</summary>
 
       - Keine.
+
+      </details>
       """
     end
 
@@ -185,14 +195,14 @@ defmodule RepoHooksTest do
       output = decision["hookSpecificOutput"]
 
       assert output["permissionDecision"] == "deny"
-      assert output["permissionDecisionReason"] =~ "Überschrift „Prüfbericht“"
-      assert output["permissionDecisionReason"] =~ "aktuelle Head"
+      assert output["permissionDecisionReason"] =~ "## Abnahme"
+      assert output["permissionDecisionReason"] =~ "aktuellen Head"
     end
 
     test "a report for an older commit is denied", %{dir: dir} do
       File.write!(Path.join(dir, "pr.md"), report("0000000deadbeef"))
       decision = dir |> pr("cd x && gh pr create -F pr.md") |> JSON.decode!()
-      assert decision["hookSpecificOutput"]["permissionDecisionReason"] =~ "aktuelle Head"
+      assert decision["hookSpecificOutput"]["permissionDecisionReason"] =~ "aktuellen Head"
     end
 
     # A session standing in another worktree opens a PR for a branch (#532):

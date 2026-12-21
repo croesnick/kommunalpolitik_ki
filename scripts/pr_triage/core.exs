@@ -258,7 +258,7 @@ defmodule PrTriage.Core do
            ], false}
 
         root.report == nil ->
-          {:fix, ["Kein Prüfbericht im PR-Text"], false}
+          {:fix, ["Kein Review im PR-Text"], false}
 
         true ->
           {:read, read_reasons(root), false}
@@ -303,7 +303,7 @@ defmodule PrTriage.Core do
   defp read_reasons(pr) do
     case pr.report do
       %{commits_after: n} when is_integer(n) and n > 0 ->
-        [count(n, "Commit", "Commits") <> " nach dem Prüfbericht"]
+        [count(n, "Commit", "Commits") <> " nach dem Review"]
 
       _ ->
         []
@@ -772,13 +772,13 @@ defmodule PrTriage.Core do
     report =
       case pr.report do
         nil ->
-          "kein Prüfbericht"
+          "kein Review"
 
         %{sha: nil} ->
-          "Prüfbericht ohne Commit-Angabe"
+          "Review ohne Commit-Angabe"
 
         %{sha: sha, commits_after: n} ->
-          "Prüfbericht gilt für `#{sha}`, #{n || "?"} Commits danach"
+          "Review gilt für `#{sha}`, #{n || "?"} Commits danach"
       end
 
     base = if pr.parent, do: "Basis ##{pr.parent}", else: "Basis #{pr.base}"
@@ -886,13 +886,13 @@ defmodule PrTriage.Core do
   end
 
   defp report_chip(%{bot?: true}), do: nil
-  defp report_chip(%{report: nil}), do: {"kein Prüfbericht", :warn}
-  defp report_chip(%{report: %{commits_after: 0}}), do: {"Prüfbericht aktuell", :ok}
+  defp report_chip(%{report: nil}), do: {"kein Review", :warn}
+  defp report_chip(%{report: %{commits_after: 0}}), do: {"Review aktuell", :ok}
 
   defp report_chip(%{report: %{commits_after: n}}) when is_integer(n),
-    do: {"Prüfbericht +#{n} #{if n == 1, do: "Commit", else: "Commits"}", :warn}
+    do: {"Review +#{n} #{if n == 1, do: "Commit", else: "Commits"}", :warn}
 
-  defp report_chip(_), do: {"Prüfbericht ohne Commit", :warn}
+  defp report_chip(_), do: {"Review ohne Commit", :warn}
 
   defp ci_label(:green), do: "CI grün"
   defp ci_label(:red), do: "CI rot"

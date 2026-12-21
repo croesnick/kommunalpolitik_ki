@@ -303,14 +303,15 @@ defmodule PrTriage.Facts do
     |> elem(1)
   end
 
-  # The Prüfbericht of the lane protocol names the commit it holds for:
-  # "Gilt für `<sha>`". Commits after it are unreviewed.
+  # The review box of the lane protocol (#724), or the older Prüfbericht,
+  # names the commit it holds for: "Gilt für `<sha>`". Commits after it are
+  # unreviewed.
   defp report(ctx, body, head) do
     cond do
-      not String.contains?(body, "Prüfbericht") ->
+      not (String.contains?(body, "Unabhängiges Review") or String.contains?(body, "Prüfbericht")) ->
         nil
 
-      match = Regex.run(~r/Gilt für\s+`?([0-9a-f]{7,40})/, body) ->
+      match = Regex.run(~r/Gilt für\s+`?([0-9a-f]{7,40})/iu, body) ->
         sha = Enum.at(match, 1)
 
         case git(ctx, ["rev-list", "--count", "#{sha}..#{head}"]) do

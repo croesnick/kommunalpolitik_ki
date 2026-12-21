@@ -1,0 +1,127 @@
+# elixir scripts/pr_text/test/pr_text_test.exs
+#
+# What a machine checks in a PR body (#724): sections, the acceptance
+# table, the review box bound to the head, leftover placeholders and the
+# length of the visible prose.
+
+ExUnit.start()
+Code.require_file("../../pr_text.exs", __DIR__)
+
+defmodule PrTextTest do
+  use ExUnit.Case, async: true
+
+  @head "715d771fefeda124c825815ef755469a65ebb4a4"
+
+  defp body(overrides \\ %{}) do
+    parts =
+      Map.merge(
+        %{
+          warum: "**Warum:** Die alten Aufgaben trennen die Modelle nicht mehr. Closes #719",
+          feedback: "**Feedback gewünscht zu:** der Regel für die Rundenzahl",
+          was: "## Was sich ändert\n\n- Drei neue Aufgaben mit automatischer Bewertung",
+          abnahme: """
+          ## Abnahme
+
+          | ID | Kriterium | Prüfung | Ergebnis |
+          |---|---|---|---|
+          | A1 | Pin nicht an der Decke | Vorlauf | ❌ Aufgabe 8, geht nach #722 |
+          | A2 | Kennzahlen gepaart | `node --test smoke/grade-ab.test.mjs` | ✅ |
+          | A3 | Laufzeit über Nacht | Urteil im Review | ⏭ nicht gemessen: kein Kandidat |
+          """,
+          luecken:
+            "## Lücken und Risiken\n\n- A1 offen, geht nach #722\n- Door: two-way · Blast Radius: Harness · Rückweg: Revert",
+          review: """
+          <details><summary>Unabhängiges Review, gilt für `715d771f`: 2 Befunde</summary>
+
+          - 🔴 Timeout wirkte nicht, behoben in 60e2f85c
+          - 🟡 nur vier Kennzahlen gepaart, behoben in 715d771f
+
+          </details>
+          """
+        },
+        overrides
+      )
+
+    Enum.map_join([:warum, :feedback, :was, :abnahme, :luecken, :review], "\n\n", &parts[&1])
+  end
+
+  test "a complete body bound to the head has no gaps" do
+    assert PrText.gaps(body(), @head) == []
+  end
+
+  test "each missing part is named" do
+    gaps = PrText.gaps("Closes #1", @head)
+
+    for label <- [
+          "**Warum:**",
+          "**Feedback gewünscht zu:**",
+          "## Was sich ändert",
+          "## Abnahme",
+          "## Lücken und Risiken",
+          "Unabhängiges Review"
+        ] do
+      assert Enum.any?(gaps, &String.contains?(&1, label)), label
+    end
+  end
+
+  test "Closes or Refs is required" do
+    gaps = PrText.gaps(body(%{warum: "**Warum:** weil."}), @head)
+    assert Enum.any?(gaps, &String.contains?(&1, "Closes #<n>"))
+    assert PrText.gaps(body(%{warum: "**Warum:** teilweise. Refs #724"}), @head) == []
+  end
+
+  test "a review for an older commit, or none named, does not count" do
+    old = String.replace(body(), "715d771f", "0000000")
+    assert Enum.any?(PrText.gaps(old, @head), &String.contains?(&1, "715d771"))
+    assert PrText.review_sha(body()) == "715d771f"
+  end
+
+  test "every acceptance row has one of three results" do
+    bad = String.replace(body(), "| ✅ |", "| bestanden |")
+    assert Enum.any?(PrText.gaps(bad, @head), &String.contains?(&1, "A2"))
+  end
+
+  test "an acceptance table without rows is a gap" do
+    empty =
+      body(%{
+        abnahme: "## Abnahme\n\n| ID | Kriterium | Prüfung | Ergebnis |\n|---|---|---|---|\n"
+      })
+
+    assert Enum.any?(PrText.gaps(empty, @head), &String.contains?(&1, "keine Zeile"))
+  end
+
+  test "rows are read with their parts" do
+    assert [
+             %{id: "A1", result: :failed},
+             %{id: "A2", result: :passed, check: "`node --test smoke/grade-ab.test.mjs`"},
+             %{id: "A3", result: :not_run}
+           ] =
+             PrText.acceptance(body())
+  end
+
+  test "the gaps section needs the door" do
+    gaps = PrText.gaps(body(%{luecken: "## Lücken und Risiken\n\n- keine"}), @head)
+    assert Enum.any?(gaps, &String.contains?(&1, "Door:"))
+  end
+
+  test "a leftover placeholder from the template is a gap" do
+    gaps = PrText.gaps(body(%{feedback: "**Feedback gewünscht zu:** (AUSFÜLLEN)"}), @head)
+    assert Enum.any?(gaps, &String.contains?(&1, "(AUSFÜLLEN)"))
+  end
+
+  test "visible prose counts neither tables, code nor the review box" do
+    words = PrText.visible_words(body())
+    assert words > 20 and words < 80, "#{words}"
+    long = body(%{was: "## Was sich ändert\n\n" <> String.duplicate("Wort ", 300)})
+    assert Enum.any?(PrText.gaps(long, @head), &String.contains?(&1, "Wörter"))
+
+    fenced =
+      body(%{was: "## Was sich ändert\n\n```text\n" <> String.duplicate("Wort ", 300) <> "\n```"})
+
+    assert PrText.gaps(fenced, @head) == []
+  end
+
+  test "without a head only the structure is checked" do
+    assert PrText.gaps(body(), nil) == []
+  end
+end

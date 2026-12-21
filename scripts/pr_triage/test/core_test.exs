@@ -190,7 +190,7 @@ defmodule PrTriage.CoreTest do
     test "a clean, green, reported PR is for reading; commits after the report are named" do
       assert %{verdict: :read, reasons: []} = verdict_of([pr(1)], 1)
 
-      assert %{reasons: ["3 Commits nach dem Prüfbericht"]} =
+      assert %{reasons: ["3 Commits nach dem Review"]} =
                verdict_of([pr(1, report: %{sha: "a", commits_after: 3})], 1)
     end
 
