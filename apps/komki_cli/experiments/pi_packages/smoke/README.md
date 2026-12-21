@@ -171,12 +171,14 @@ Der Bericht von `grade-ab.mjs report` hat dazu einen Abschnitt „Statistik“
 ([`stats.mjs`](stats.mjs)):
 
 - Anteil der Punkte je Aufgabe und Arm, mit 95-%-Konfidenzintervall
-- Vergleich mit der Referenz, gepaart über dieselbe Runde: Differenz in
-  Prozentpunkten, bei Dauer und Geschwindigkeit als Faktor
+- Vergleich mit der Referenz, gepaart über dieselbe Runde: Punkte als
+  Differenz in Prozentpunkten; Zeiten, Raten, Token und Speicher als Faktor;
+  Zähler je Lauf wie Tool-Fehler oder Abbrüche als Differenz
 - pass^k je Aufgabe: die Wahrscheinlichkeit, dass k Läufe alle gelingen
 - benötigte Runden, um einen Unterschied von 5, 10 oder 15 Punkten zu finden
 - Gates QI (Intervall der neuen Aufgaben gegen eine Marge) und KI
-  (Intervall des Faktors der Gesamtdauer)
+  (Intervall des Faktors der Gesamtdauer); R1 und L aus #642 stehen jetzt in
+  jedem Bericht, auch ohne Deutsch-Bewertung
 
 Wie eine Studie das vorab festlegt, steht in der
 [Vorlage für die Pre-Registration](preregistration-vorlage.md). Herleitung
@@ -192,7 +194,7 @@ Die Arme `P` und `PT` lesen GGUF und Drafter direkt aus der komki-Instanz
 ```bash
 node smoke/run-ab.mjs --root <ab-root> --arms P,PT --only 8,9,10 \
   --runs 38 --timeout-factor 2 --seed-base 719000
-node smoke/grade-ab.mjs blind  --root <ab-root>   # nur Auto-Punkte, keine grades.json
+node smoke/grade-ab.mjs blind  --root <ab-root>   # nur Auto-Punkte, grades.json bleibt leer
 node smoke/grade-ab.mjs report --root <ab-root> --reference P
 node --test smoke/*.test.mjs                     # Bewerter, Statistik, Auswertung
 ```

@@ -516,7 +516,9 @@ async function task7Buergerinfo(llama, provider) {
  * Harder tasks (Ticket #719): fixture files in, one JSON file out. The
  * harness only checks that the run completes and the file is written;
  * the points come from the pre-registered grader in hard-tasks.mjs, applied
- * by grade-ab.mjs. Task 10 reads a 110 KB folder, hence the longer timeout.
+ * by grade-ab.mjs. Each spec carries its timeout: the key arrives as a
+ * string from Object.keys, so a numeric comparison here missed task 10
+ * (pilot #719 ran it with 300 s instead of 600 s before --timeout-factor).
  */
 async function runHardTask(number, llama, provider) {
   const spec = HARD_TASKS[number];
@@ -531,7 +533,7 @@ async function runHardTask(number, llama, provider) {
     runDir,
     provider,
     contextWindow: 131072,
-    timeoutMs: timeout(number === 10 ? 600_000 : 300_000),
+    timeoutMs: timeout(spec.timeoutMs),
     tools: "read,write",
     prompt: spec.prompt,
   });

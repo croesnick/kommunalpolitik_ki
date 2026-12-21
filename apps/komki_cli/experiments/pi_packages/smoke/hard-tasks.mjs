@@ -41,7 +41,9 @@ export function parseAnswer(raw) {
 
 /**
  * Euro amount from a number or a German-formatted string: "948.000 €",
- * "19.200,00", "0,12 Mio. €", "45 T€", "3,6 Mio".
+ * "19.200,00", "0,12 Mio. €", "45 T€", "3,6 Mio". Without a comma, a
+ * single point followed by one or two digits is a decimal point
+ * ("619200.00"); otherwise points group thousands.
  */
 export function toEuro(value) {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
@@ -49,7 +51,8 @@ export function toEuro(value) {
   const text = value.replace(/\s/g, "");
   const match = /-?\d[\d.]*(,\d+)?/.exec(text);
   if (!match) return null;
-  let number = Number(match[0].replace(/\./g, "").replace(",", "."));
+  const digits = /^-?\d+\.\d{1,2}$/.test(match[0]) ? match[0] : match[0].replace(/\./g, "").replace(",", ".");
+  let number = Number(digits);
   if (/Mio/i.test(text)) number *= 1_000_000;
   else if (/T€|TEUR|Tsd/i.test(text)) number *= 1_000;
   return Number.isFinite(number) ? number : null;
@@ -181,8 +184,9 @@ const listItems10 = (field) => [...SOLL_10[field].map((nr) => `${field}: TOP ${n
 
 /**
  * Task specs for run-smoke.mjs and grade-ab.mjs: fixture files, prompt,
- * output file, grader and core items. Prompts and fixtures are part of the
- * pre-registration of every study that uses them.
+ * output file, timeout (before --timeout-factor), grader and core items.
+ * Prompts and fixtures are part of the pre-registration of every study that
+ * uses them.
  */
 export const HARD_TASKS = {
   8: {
@@ -191,6 +195,7 @@ export const HARD_TASKS = {
     hypothesis: "Das Modell wendet die Förderregeln samt Obergrenzen richtig an und erkennt, dass der Eigenanteil der Vorlage falsch ist.",
     files: { "vorlage-schulsanierung.md": VORLAGE_SCHULSANIERUNG },
     output: "finanzierung.json",
+    timeoutMs: 300_000,
     prompt: [
       "Lies die Datei vorlage-schulsanierung.md im aktuellen Verzeichnis. Prüfe die Finanzierung der Maßnahme nach der beigefügten Förderrichtlinie und schreibe dein Ergebnis als JSON-Objekt in die Datei finanzierung.json.",
       "Verwende genau diese Felder; Beträge in Euro als Zahl ohne Tausenderpunkt:",
@@ -214,6 +219,7 @@ export const HARD_TASKS = {
       [BESCHEID]: KITA_BESCHEID,
     },
     output: "faktencheck.json",
+    timeoutMs: 300_000,
     // The file names are part of the prompt: with read and write only, the
     // model cannot list the directory. Without them the pin guessed
     // "Niederschrift.txt" 289 times in the check run (labbook #719).
@@ -239,6 +245,8 @@ export const HARD_TASKS = {
     hypothesis: "Das Modell liest die ganze Mappe (drei read-Aufrufe), findet Beträge, Fristen und Ausschussempfehlungen in allen Teilen und rechnet sie richtig zusammen.",
     files: { [SITZUNGSMAPPE_NAME]: sitzungsmappe() },
     output: "auswertung.json",
+    // three reads of a 110 KB folder: twice the time of tasks 8 and 9
+    timeoutMs: 600_000,
     prompt: [
       `Im aktuellen Verzeichnis liegt die Sitzungsmappe ${SITZUNGSMAPPE_NAME} für die Sitzung des Stadtrats am 09.12.2026. Sie ist lang; lies sie vollständig.`,
       "Werte sie aus und schreibe das Ergebnis als JSON in die Datei auswertung.json, mit genau diesen Feldern:",

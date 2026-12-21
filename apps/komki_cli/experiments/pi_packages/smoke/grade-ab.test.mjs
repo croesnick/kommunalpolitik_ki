@@ -80,8 +80,14 @@ test("blind and report score the hard tasks and compare the arms round by round"
   assert.equal(diff.n, 4);
   // no spread: the interval collapses to −12 points, below the 5-point margin
   assert.equal(out.gates.C.QI_neue_aufgaben, "schlechter");
-  // three times as long in every round
-  assert.ok(Math.abs(out.statistics.paired.C.wall.ratio - 3) < 1e-9);
+  // three times as long in every round: the cost interval [3; 3] lies above the factor 2
+  assert.ok(Math.abs(out.statistics.paired.C.factors.wall.ratio - 3) < 1e-9);
+  assert.equal(out.gates.C.KI_kosten, "nicht bestanden");
+  // counts are paired as differences: no failures in either arm
+  assert.equal(out.statistics.paired.C.differences.failures.mean, 0);
+  // R1 and L hold for studies without German grading too (#719)
+  assert.equal(out.gates.C.R1_ausfaelle, true);
+  assert.equal(out.gates.C.L_schleifen, true);
   // task 8 core items: deckungsluecke and eigenanteil wrong in every C run
   assert.equal(out.statistics.passK.C["task-8-finanzierung"].successes, 0);
   assert.equal(out.statistics.passK.R["task-8-finanzierung"].byK[4], 1);
@@ -91,4 +97,58 @@ test("blind and report score the hard tasks and compare the arms round by round"
   const md = await readFile(path.join(root, "REPORT.md"), "utf8");
   assert.match(md, /## Statistik/);
   assert.match(md, /neue Aufgaben \(8–10\)/);
+  assert.match(md, /\| Gesamtdauer \| × 3,00 \[3,00; 3,00\]/);
+  assert.match(md, /\| Aufgaben mit fail oder Timeout \| \+0,0 \[\+0,0; \+0,0\]/);
+  assert.match(md, /\| R1 fail\/Timeout ≤ Pin \|/);
+});
+
+/** Study with the #285/#642 tasks 1–3 and 7: C is three times as slow, otherwise equal to R. */
+async function oldStudy() {
+  const root = await mkdtemp(path.join(os.tmpdir(), "grade-ab-old-"));
+  const artifacts = {
+    "task-2-quellen": ["quellen.json", "{}"],
+    "task-3-redigieren": ["neue-fassung.md", "Der Stadtrat beschließt die Sanierung der Bahnhofstraße.\n"],
+    "task-7-buergerinfo": ["buergerinfo.md", "Die Stadt saniert die Bahnhofstraße.\n"],
+  };
+  const schedule = [];
+  for (let round = 1; round <= 3; round += 1) {
+    for (const arm of ["R", "C"]) {
+      const dir = path.join("runs", `${String(schedule.length + 1).padStart(2, "0")}-r${round}-${arm}`);
+      schedule.push({ seq: schedule.length + 1, round, arm, kind: "measured", seed: 285000 + round, dir, exitCode: 0 });
+      const ids = ["task-1-top", "task-2-quellen", "task-3-redigieren", "task-7-buergerinfo"];
+      await mkdir(path.join(root, dir, "results"), { recursive: true });
+      for (const id of ids) {
+        const durationMs = (arm === "C" ? 3 : 1) * 10_000 * (1 + round / 10);
+        const answerText = id === "task-1-top" ? "Der Stadtrat berät über die Sanierung der Bahnhofstraße." : undefined;
+        const result = { id, verdict: "pass", measurements: { durationMs, answerText, proxyRequests: [], serverRequests: [], toolCalls: [] } };
+        await writeFile(path.join(root, dir, "results", `${id}.json`), JSON.stringify(result));
+        if (artifacts[id]) {
+          await mkdir(path.join(root, dir, id, "work"), { recursive: true });
+          await writeFile(path.join(root, dir, id, "work", artifacts[id][0]), artifacts[id][1]);
+        }
+      }
+      await writeFile(path.join(root, dir, "results.json"), JSON.stringify({ results: ids.map((id) => ({ id })), llama: { staging: { loadMs: 1000 } } }));
+    }
+  }
+  await writeFile(path.join(root, "schedule.json"), JSON.stringify(schedule));
+  return root;
+}
+
+test("a study with the old tasks 1–3 and 7 keeps its gates", async () => {
+  const root = await oldStudy();
+  await blind(root);
+  // every checklist item met and no German errors, the same for both arms
+  const file = path.join(root, "blind", "grades.json");
+  const grades = JSON.parse(await readFile(file, "utf8"));
+  for (const entry of Object.values(grades)) {
+    for (const item of Object.keys(entry)) entry[item] = item === "notiz" ? "" : item === "fehler" ? 0 : true;
+  }
+  await writeFile(file, JSON.stringify(grades));
+  await report(root, { reference: "R" });
+  const { gates } = JSON.parse(await readFile(path.join(root, "report.json"), "utf8"));
+  const { H1_faktentreue, Q_qualitaet, D_deutsch, K_kosten, R1_ausfaelle, L_schleifen, QI_neue_aufgaben } = gates.C;
+  assert.deepEqual(
+    { H1_faktentreue, Q_qualitaet, D_deutsch, K_kosten, R1_ausfaelle, L_schleifen, QI_neue_aufgaben },
+    { H1_faktentreue: true, Q_qualitaet: true, D_deutsch: true, K_kosten: false, R1_ausfaelle: true, L_schleifen: true, QI_neue_aufgaben: null },
+  );
 });

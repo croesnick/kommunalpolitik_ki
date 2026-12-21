@@ -6,7 +6,7 @@
  *
  * Alles hier ist frei erfunden: Musterstadt, Vorlagen, Beträge, Fristen.
  *
- * The document is long on purpose (about 120 KB): pi's read tool returns
+ * The document is long on purpose (about 110 KB): pi's read tool returns
  * at most 50 KB per call, so the model has to page through it with offset.
  * The facts the questions ask for sit in all parts of the document. Filler
  * sentences carry no digits, amounts or deadlines, so they never compete

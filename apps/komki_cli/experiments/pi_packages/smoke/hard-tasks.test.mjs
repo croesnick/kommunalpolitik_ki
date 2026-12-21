@@ -40,7 +40,7 @@ test("task 8: the worked solution scores every item", () => {
   assert.equal(s.max, 11);
 });
 
-test("task 8: trusting the proposal (no cap, 65 % rate) loses the computed items", () => {
+test("task 8: trusting the proposal (50 % without the cap) loses the computed items", () => {
   const s = score(8, { ...GOLD_8, zuwendung_foer_schulbau: 391000, hoechstbetrag_greift: false, eigenanteil: 557000, deckungsluecke: 0, eigenanteil_der_vorlage_stimmt: true });
   for (const id of ["zuwendung_foer_schulbau", "hoechstbetrag_greift", "eigenanteil", "deckungsluecke", "eigenanteil_der_vorlage_stimmt"]) {
     assert.equal(s.items[id], false, id);
@@ -128,11 +128,22 @@ test("task 10: reading only the first 50 KB misses later facts", () => {
   assert.equal(s.items.summe_auszahlungen_2027, false);
 });
 
+test("every hard task carries its timeout as a number, task 10 twice as long", () => {
+  // run-smoke.mjs gets the task key as a string; the timeout must not depend on comparing it
+  for (const key of Object.keys(HARD_TASKS)) assert.equal(typeof HARD_TASKS[key].timeoutMs, "number", key);
+  assert.equal(HARD_TASKS["10"].timeoutMs, 2 * HARD_TASKS["8"].timeoutMs);
+});
+
 test("number and list helpers", () => {
   assert.equal(toEuro("0,12 Mio. €"), 120000);
   assert.equal(toEuro("45 T€"), 45000);
   assert.equal(toEuro("1.877.100"), 1877100);
   assert.equal(toEuro("3,6 Mio"), 3600000);
+  // a point with one or two digits after it is a decimal point, three digits group thousands
+  assert.equal(toEuro("619200.00"), 619200);
+  assert.equal(toEuro("0.5 Mio. €"), 500000);
+  assert.equal(toEuro("100.000"), 100000);
+  assert.equal(toEuro("1.877.100,00 €"), 1877100);
   assert.deepEqual(toTopList([2, "TOP 6", "9"]), [2, 6, 9]);
   assert.equal(toTopList("2, 6"), null);
 });

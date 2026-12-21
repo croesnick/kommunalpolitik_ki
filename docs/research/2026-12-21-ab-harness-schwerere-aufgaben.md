@@ -1,8 +1,8 @@
 # Labbook: A/B-Harness mit schwereren Aufgaben und belastbarer Statistik
 
-- **Status:** abgeschlossen, 2026-12-21 (Ticket [#719](https://github.com/croesnick/kommunalpolitik_ki/issues/719)). Festlegung für den Vorlauf vor dem ersten Messlauf committet
-- **Ergebnis:** Die Aufgaben 9 und 10 liegen für den Pin nicht an der Decke, Aufgabe 8 knapp schon (93 % der Punkte im Mittel). In den neuen Aufgaben erreicht der Pin 79 % [66; 91], mit Thinking 99 %. Für #720 werden 38 Runden empfohlen. Pin gegen einen Kandidaten dauert damit 3 bis 7,5 Stunden
-- **Folgeticket:** [#721](https://github.com/croesnick/kommunalpolitik_ki/issues/721), der Pin bricht in 2 von 24 Aufgabenläufen mit leerer Antwort ab
+- **Status:** Vorlauf abgeschlossen, 2026-12-21 (Ticket [#719](https://github.com/croesnick/kommunalpolitik_ki/issues/719)). Festlegung für den Vorlauf vor dem ersten Messlauf committet. Offen bleibt ein Kriterium aus #719: Aufgabe 8 liegt an der Decke. Schärfere Aufgaben übernimmt [#722](https://github.com/croesnick/kommunalpolitik_ki/issues/722)
+- **Ergebnis:** Für den Pin liegt Aufgabe 10 klar unter der Decke (74 %). Aufgabe 9 liegt nur formal darunter, ohne die zwei Abbrüche käme der Pin dort auf 92 %. Aufgabe 8 liegt knapp an der Decke (93 %). Mit Thinking erreicht der Pin in allen drei Aufgaben 96 bis 100 %, darüber bleibt kaum Spielraum. Über die neuen Aufgaben erreicht der Pin 79 % [66; 91], mit Thinking 99 %. Für #720 werden 38 Runden empfohlen. Pin gegen einen Kandidaten dauert damit 3 bis 7,5 Stunden
+- **Folgetickets:** [#721](https://github.com/croesnick/kommunalpolitik_ki/issues/721), der Pin bricht in 2 von 24 Aufgabenläufen mit leerer Antwort ab. [#722](https://github.com/croesnick/kommunalpolitik_ki/issues/722), Frontier-Stufe mit neun Achsen
 - **Vorgänger:** [Modell-A/B #285](2026-10-31-modell-ab.md) (Harness, Aufgaben 1–6), [Modell-A/B Inkling #642](2026-11-25-modell-ab-inkling.md) (Aufgabe 7, Deutsch-Checkliste)
 - **Nachfolger:** [#720](https://github.com/croesnick/kommunalpolitik_ki/issues/720), Mistral 5 Nano, Qwen4-35B-A3B und Muse Glimmer 1.5 gegen den Pin
 - **Harness:** `apps/komki_cli/experiments/pi_packages/smoke/` (`hard-tasks.mjs`, `stats.mjs`, `grade-ab.mjs`, [Vorlage für die Pre-Registration](../../apps/komki_cli/experiments/pi_packages/smoke/preregistration-vorlage.md))
@@ -37,7 +37,7 @@ Die drei Aufgaben verlangen strukturierte Antworten. Jedes Feld hat genau einen 
 
 - Photovoltaik und Schulhof sind nicht förderfähig.
 - Baunebenkosten zählen höchstens bis 15 % der förderfähigen Baukosten.
-- Der höhere Fördersatz von 65 % gilt nur bei Stabilisierungshilfe. Die gibt es laut Haushaltsbericht seit 2022 nicht mehr.
+- Der höhere Fördersatz von 65 % gilt nur bei Stabilisierungshilfe. Die gibt es laut Haushaltsbericht seit 2022 nicht mehr. Auf die Punkte wirkt diese Falle nicht: Mit 50 % ergeben sich 391.000 €, mit 65 % 508.300 €. Beides liegt über der Grenze im nächsten Punkt.
 - Die Zuwendung ist auf 300.000 € begrenzt. Ohne diese Grenze ergäben sich 391.000 €.
 - Der Eigenanteil von 557.000 € in der Vorlage ist falsch. Die Verwaltung hat die Grenze übersehen.
 
@@ -85,11 +85,11 @@ Jede Liste gibt einen Punkt je richtigem TOP und einen dafür, dass nichts Falsc
 
 Einheit der Auswertung ist der Lauf. Je Lauf und Aufgabe zählt der Anteil der erreichten Punkte (0 bis 1). So wiegen Aufgaben unterschiedlicher Größe gleich. „Neue Aufgaben“ ist der Mittelwert über die Aufgaben 8–10 eines Laufs.
 
-- **Vergleich mit der Referenz, gepaart über die Runde.** Alle Arme einer Runde laufen direkt nacheinander mit demselben Seed. Für jede Runde r gilt d_r = x_Kandidat(r) − x_Referenz(r). Berichtet werden der Mittelwert von d und sein 95-%-Konfidenzintervall aus der t-Verteilung mit n − 1 Freiheitsgraden. Dauer und Geschwindigkeit vergleicht der Bericht als Faktor: als geometrisches Mittel der Verhältnisse, mit dem Intervall auf der Log-Skala.
+- **Vergleich mit der Referenz, gepaart über die Runde.** Alle Arme einer Runde laufen direkt nacheinander mit demselben Seed. Für jede Runde r gilt d_r = x_Kandidat(r) − x_Referenz(r). Berichtet werden der Mittelwert von d und sein 95-%-Konfidenzintervall aus der t-Verteilung mit n − 1 Freiheitsgraden. Zeiten, Raten, Token und Speicher vergleicht der Bericht als Faktor: als geometrisches Mittel der Verhältnisse, mit dem Intervall auf der Log-Skala. Zähler je Lauf wie Tool-Fehler, Abbrüche oder die draft acceptance vergleicht er als Differenz.
 - **Warum je Lauf und nicht je Punkt.** Die Punkte einer Aufgabe hängen an derselben Unterlage und demselben Transkript, sie sind nicht unabhängig. Für solche Fälle empfiehlt Miller, die Standardfehler über die Gruppen zu clustern ([Miller 2024](https://arxiv.org/abs/2411.00640), Abschnitt „Clustered questions“, abgerufen am 21.12.2026). Bei drei Aufgaben ist der Mittelwert je Lauf die einfachste Form davon. Die Runden gelten als unabhängig. Von dort stammen auch die gepaarte Analyse und die Rechnung zur Zahl der Läufe (Abschnitte „Paired analysis“ und „Power analysis“).
 - **pass^k.** Aus c gelungenen von n Läufen schätzt C(c, k) / C(n, k) die Wahrscheinlichkeit, dass k Läufe alle gelingen, ohne Verzerrung ([Yao et al. 2024, τ-bench](https://arxiv.org/abs/2406.12045): „pass^k (pass hat k), defined as the chance that all k i.i.d. task trials are successful, averaged across tasks“, abgerufen am 21.12.2026). Gelungen ist ein Lauf der Aufgaben 8–10, wenn alle Kernpunkte stimmen; bei den übrigen Aufgaben, wenn das Prüfergebnis `pass` lautet.
-- **Zahl der Runden.** Um einen wahren Unterschied δ mit 80 % Power und zweiseitig 95 % zu finden, braucht es n = ((t₀,₉₇₅ + t₀,₈₀) · s_d / δ)² Runden. s_d ist die Standardabweichung der gepaarten Differenz. Weil die t-Quantile von n abhängen, rechnet `roundsNeeded` iterativ.
-- **Gates auf Intervallen.** QI: Ein Kandidat ist in den neuen Aufgaben „nicht schlechter“, wenn die Untergrenze des Intervalls über −Marge liegt, und „besser“, wenn sie über 0 liegt. KI: Die Obergrenze des Faktors der Gesamtdauer liegt höchstens beim registrierten Wert. Die [Vorlage für die Pre-Registration](../../apps/komki_cli/experiments/pi_packages/smoke/preregistration-vorlage.md) legt Marge, Faktor und Entscheidungsregel je Studie fest.
+- **Zahl der Runden.** Um einen wahren Unterschied δ mit 80 % Power und zweiseitig 95 % zu finden, braucht es n = ((t₀,₉₇₅ + t₀,₈₀) · s_d / δ)² Runden. s_d ist die Standardabweichung der gepaarten Differenz. Weil die t-Quantile von n abhängen, sucht `roundsNeeded` das kleinste n, das die Formel erfüllt.
+- **Gates auf Intervallen.** QI: Ein Kandidat ist in den neuen Aufgaben „nicht schlechter“, wenn die Untergrenze des Intervalls über −Marge liegt, und „besser“, wenn sie über 0 liegt. KI: Die Obergrenze des Faktors der Gesamtdauer liegt höchstens beim registrierten Wert. Die [Vorlage für die Pre-Registration](../../apps/komki_cli/experiments/pi_packages/smoke/preregistration-vorlage.md) legt Marge, Faktor und Entscheidungsregel je Studie fest. Die Gates R1 (Aufgaben mit fail oder Timeout höchstens wie die Referenz) und L (Läufe mit repetition loop höchstens wie die Referenz) aus #642 stehen in jedem Bericht, auch ohne Deutsch-Bewertung.
 
 Die t-Quantile stehen als Tabelle in `stats.mjs`. Eine numerische Invertierung der t-Verteilung bestätigt sie bis auf 0,0005.
 
@@ -115,7 +115,7 @@ Die Läufe brauchen Metal und laufen deshalb außerhalb der Claude-Sandbox. Die 
 
 ## Ergebnisse des Vorlaufs
 
-Der Vorlauf lief am 21.12.2026 von 08:45 bis 10:30 Uhr auf dem M1 Max (64 GB), so wie oben festgelegt. Alle 48 gemessenen Aufgabenläufe (8 Runden, 2 Arme, 3 Aufgaben) haben ein Ergebnis. Zwei davon endeten ohne Ausgabedatei (Befund 2). Kein Lauf erreichte den Timeout. Den Bericht erzeugt `grade-ab.mjs report --reference P` im Laufverzeichnis als `REPORT.md`.
+Der Vorlauf lief am 21.12.2026 von 08:45 bis 10:30 Uhr auf dem M1 Max (64 GB), so wie oben festgelegt. Alle 48 gemessenen Aufgabenläufe (8 Runden, 2 Arme, 3 Aufgaben) haben ein Ergebnis. Zwei davon endeten ohne Ausgabedatei (Befund 2). Kein Lauf erreichte den Timeout, obwohl Aufgabe 10 mit dem halben vorgesehenen Timeout lief (Befund 7). Den Bericht erzeugt `grade-ab.mjs report --reference P` im Laufverzeichnis als `REPORT.md`.
 
 ### Decke und Boden
 
@@ -147,9 +147,15 @@ Je Aufgabe habe ich die drei P-Läufe mit den wenigsten Punkten gelesen. In den 
 
 ### Befunde
 
-#### 1. Aufgabe 8 liegt knapp an der Decke
+#### 1. Nur Aufgabe 10 liegt klar unter der Decke
 
-#719 verlangt für jede neue Aufgabe den Beleg, dass der Pin dort nicht an der Decke liegt. Für die Aufgaben 9 und 10 ist er erbracht. Für Aufgabe 8 nicht: P erreicht im Mittel 93 % und in 5 von 8 Läufen die volle Punktzahl. Die Aufgabe trennt trotzdem noch etwas. In 3 von 8 Läufen sind die Kernpunkte falsch, pass^1 liegt bei 0,63. Nachträglich geschärft habe ich sie nicht. Eine geänderte Aufgabe bräuchte einen neuen Vorlauf.
+#719 verlangt für jede neue Aufgabe den Beleg, dass der Pin dort nicht an der Decke liegt.
+
+- **Aufgabe 10** erfüllt das klar: 74 % in jedem Lauf, nie die volle Punktzahl.
+- **Aufgabe 9** erfüllt das Kriterium nur formal. Ihr Mittelwert von 69 % kommt aus den zwei Abbrüchen (Befund 2). Ohne sie erreicht P 127 von 138 Punkten, also 92 %. Die volle Punktzahl erreicht kein Lauf, weil den Punkt zur Eröffnung niemand bekommt (Befund 5). Inhaltlich trennt Aufgabe 9 den Pin über einen Punkt: Den Krippenstandort als Fehler der Pressemitteilung verfehlt er in 5 von 6 Läufen mit Ausgabe.
+- **Aufgabe 8** erfüllt es nicht: P erreicht im Mittel 93 % und in 5 von 8 Läufen die volle Punktzahl. Sie trennt trotzdem noch etwas. In 3 von 8 Läufen sind die Kernpunkte falsch, pass^1 liegt bei 0,63.
+
+Nachträglich geschärft habe ich keine Aufgabe, denn eine geänderte Aufgabe bräuchte einen neuen Vorlauf. Schärfere Aufgaben, die auch für den Pin mit Thinking nicht an der Decke liegen, übernimmt [#722](https://github.com/croesnick/kommunalpolitik_ki/issues/722).
 
 #### 2. Der Pin bricht in 2 von 24 Aufgabenläufen ab
 
@@ -175,6 +181,10 @@ Die Pressemitteilung schreibt: „Die neue Kita öffnet im September 2028.“ La
 #### 6. `roundsNeeded` gab bei wenig Streuung zu wenige Runden aus
 
 Beim Nachrechnen ohne die beiden Abbrüche kam 2 Runden heraus, obwohl bei df = 1 die t-Quantile sehr groß sind. Die Fixpunkt-Iteration sprang zwischen 2 und 31 hin und her und hörte nach 100 Schritten zufällig bei 2 auf. `roundsNeeded` sucht jetzt das kleinste n, das die Formel erfüllt. Ein Test prüft das. Die Zahlen des Vorlaufs unten ändern sich dadurch nicht.
+
+#### 7. Aufgabe 10 lief mit dem halben Timeout
+
+Vorgesehen waren für Aufgabe 10 600 s, mit dem Timeout-Faktor 2 also 1.200 s. `run-smoke.mjs` verglich die Aufgabennummer aber mit der Zahl 10 und bekam sie als Text. Aufgabe 10 lief deshalb mit 300 s, im Vorlauf also mit 600 s. Folgen hatte das nicht: Der längste Lauf brauchte 499 s (PT, Runde 6). Ein Kandidat, der langsamer ist als PT, wäre in #720 aber in den Timeout gelaufen. Gefunden hat das die unabhängige Prüfung. Seit der Korrektur trägt jede Aufgabe ihr Timeout selbst (`timeoutMs` in `hard-tasks.mjs`), und ein Test prüft das.
 
 ### Runden für #720
 
