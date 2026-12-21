@@ -17,6 +17,14 @@
  *
  * The checklists below are pre-registered (labbook #285, section
  * "Pre-Registration"): they must not change after the measured runs.
+ *
+ * Ticket #719 adds the automatically graded tasks 8–10 (hard-tasks.mjs)
+ * and a statistics section: per-run scores compared with the reference
+ * round by round (95 % t intervals), pass^k per task, and the number of
+ * rounds a difference of a given size needs (stats.mjs).
+ *
+ *   node smoke/grade-ab.mjs report --root <ab-root> [--reference P]
+ *        [--margin 0.05] [--max-cost-factor 2]
  */
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -26,7 +34,9 @@ import path from "node:path";
 import { parseSessionFile } from "../lib/session.mjs";
 import { checkAnswer } from "./criteria.mjs";
 import { ENTWURF_BESCHLUSSVORLAGE, factTokens, missingFacts } from "./fixtures.mjs";
+import { HARD_TASKS, HARD_TASK_NUMBERS } from "./hard-tasks.mjs";
 import { poolDraft } from "./measure.mjs";
+import { intervalVerdict, meanCi, pairedDiff, pairedRatio, passHatK, roundsNeeded } from "./stats.mjs";
 
 // ---------------------------------------------------------------- checklists
 
@@ -211,7 +221,22 @@ function autoTask7(text) {
   };
 }
 
-const AUTO = { 1: autoTask1, 2: autoTask2, 3: autoTask3, 7: autoTask7 };
+const AUTO = {
+  1: autoTask1,
+  2: autoTask2,
+  3: autoTask3,
+  7: autoTask7,
+  ...Object.fromEntries(HARD_TASK_NUMBERS.map((task) => [task, (raw) => HARD_TASKS[task].grade(raw)])),
+};
+
+/** Result id per graded task (results/<id>.json, run directory <id>/). */
+const RESULT_IDS = {
+  1: "task-1-top",
+  2: "task-2-quellen",
+  3: "task-3-redigieren",
+  7: "task-7-buergerinfo",
+  ...Object.fromEntries(HARD_TASK_NUMBERS.map((task) => [task, HARD_TASKS[task].id])),
+};
 
 // ---------------------------------------------------------------- blind
 
@@ -236,13 +261,18 @@ async function artifactOf(root, entry, task) {
   }
   if (task === 2) return readMaybe(path.join(dir, "task-2-quellen", "work", "quellen.json"));
   if (task === 7) return readMaybe(path.join(dir, "task-7-buergerinfo", "work", "buergerinfo.md"));
+  if (HARD_TASKS[task]) return readMaybe(path.join(dir, HARD_TASKS[task].id, "work", HARD_TASKS[task].output));
   return readMaybe(path.join(dir, "task-3-redigieren", "work", "neue-fassung.md"));
 }
 
-/** Graded tasks of a study: 1–3, plus 7 where the runs include it (#642). */
+/**
+ * Graded tasks of a study: those of 1–3, 7 (#642) and 8–10 (#719) whose
+ * results exist in at least one measured run.
+ */
 function gradedTasks(root, runs) {
-  const withTask7 = runs.some((entry) => existsSync(path.join(root, entry.dir, "results", "task-7-buergerinfo.json")));
-  return withTask7 ? [1, 2, 3, 7] : [1, 2, 3];
+  return Object.entries(RESULT_IDS)
+    .filter(([, id]) => runs.some((entry) => existsSync(path.join(root, entry.dir, "results", `${id}.json`))))
+    .map(([task]) => Number(task));
 }
 
 function shuffle(list) {
@@ -254,7 +284,7 @@ function shuffle(list) {
   return out;
 }
 
-async function blind(root) {
+export async function blind(root) {
   const blindDir = path.join(root, "blind");
   if (existsSync(path.join(root, "blind-key.json"))) {
     throw new Error("blind-key.json existiert schon — Verblindung nicht wiederholen");
@@ -475,7 +505,7 @@ const fmt = (value, digits = 0) =>
 const fmtSpread = (s, digits = 0, unit = "") =>
   s.n === 0 ? "–" : `${fmt(s.median, digits)}${unit} (${fmt(s.min, digits)}–${fmt(s.max, digits)})`;
 
-async function report(root, { perfOnly = false, reference = "A" } = {}) {
+export async function report(root, { perfOnly = false, reference = "A", margin = 0.05, maxCostFactor = 2 } = {}) {
   // --perf-only: studies without text grading (speed, loops) skip blinding
   const readJson = async (file) => JSON.parse(await readFile(path.join(root, file), "utf8"));
   const key = perfOnly ? {} : await readJson("blind-key.json");
@@ -506,7 +536,9 @@ async function report(root, { perfOnly = false, reference = "A" } = {}) {
       info.task === 3 ? MANUAL[3].filter((item) => item.fact && grades[id][item.id] === false).map((item) => item.id) : [];
     const blindText = await readMaybe(path.join(root, "blind", `task-${info.task}`, `${id}.txt`));
     const deutsch = deutschOf(grades[id], (blindText ?? "").split(/\s+/).filter(Boolean).length);
-    quality[id] = { ...info, ...score, factViolations, deutsch, notiz: grades[id]?.notiz ?? "" };
+    // #719: a run succeeds on a hard task when every core item is right
+    const kernOk = HARD_TASKS[info.task] ? HARD_TASKS[info.task].kern.every((item) => auto[id]?.items?.[item] === true) : null;
+    quality[id] = { ...info, ...score, factViolations, deutsch, kernOk, notiz: grades[id]?.notiz ?? "" };
   }
   const tasks = [...new Set(Object.values(key).map((info) => info.task))].sort((x, y) => x - y);
   const deutschTasks = tasks.filter((task) => Object.values(quality).some((q) => q.task === task && q.deutsch));
@@ -573,10 +605,7 @@ async function report(root, { perfOnly = false, reference = "A" } = {}) {
       fehlerPro100: spread(q.filter((x) => x.deutsch).map((x) => x.deutsch.fehlerPro100)),
       answers: armRuns.reduce((s, r) => s + r.metrics.answers, 0),
       answersEnglish: armRuns.reduce((s, r) => s + r.metrics.answersEnglish, 0),
-      failsOrTimeouts: armRuns.reduce(
-        (s, r) => s + Object.values(r.metrics.tasks).filter((t) => t.verdict === "fail" || t.verdict === "harness-error" || t.timedOut).length,
-        0,
-      ),
+      failsOrTimeouts: armRuns.reduce((s, r) => s + failedTasks(r.metrics), 0),
     };
   }
   const deutschSum = (a) => deutschTasks.reduce((s, task) => s + (a.deutsch[task]?.median ?? 0), 0);
@@ -584,38 +613,183 @@ async function report(root, { perfOnly = false, reference = "A" } = {}) {
   // gates (pre-registered): the reference arm (the pin) is --reference,
   // default A as in #285; the #320 build A/B passes --reference V7.
   const gates = {};
+  const statistics = statisticsOf({ arms, reference, perRun, quality, margin, maxCostFactor });
   for (const arm of arms) {
     const a = byArm[arm];
     const pin = byArm[reference];
-    const h1 = a.factViolationsTask3.length > 0 && a.factViolationsTask3.every((v) => v.length === 0);
+    // #719: studies without task 3 (or without tasks 1–3) leave H1 and Q open
+    const h1 = tasks.includes(3) ? a.factViolationsTask3.length > 0 && a.factViolationsTask3.every((v) => v.length === 0) : null;
     const h2 = pin && a.repairRate !== null && pin.repairRate !== null ? a.repairRate <= pin.repairRate : null;
     // --perf-only studies have no quality entries
     const better = [1, 2, 3].filter((t) => pin && (a.quality[t]?.median ?? null) !== null && a.quality[t].median >= pin.quality[t]?.median);
     const isPin = arm === reference;
+    const withOldTasks = [1, 2, 3].some((t) => tasks.includes(t));
     gates[arm] = {
       H1_faktentreue: h1,
       H2_reparaturrate: h2,
-      Q_qualitaet: isPin ? null : better.length >= 2,
+      Q_qualitaet: isPin || !withOldTasks ? null : better.length >= 2,
       qualitaetGePin: better,
+      // #719: interval gates on the hard tasks and on the total duration
+      QI_neue_aufgaben: isPin ? null : statistics.paired[arm]?.verdictHard ?? null,
+      KI_kosten: isPin ? null : statistics.paired[arm]?.costVerdict ?? null,
+      // #642 gates on failures and loops; since #719 for every study, the
+      // pre-registration template needs them next to QI and KI
+      R1_ausfaelle: isPin || !pin ? null : a.failsOrTimeouts <= pin.failsOrTimeouts,
+      L_schleifen: isPin || !pin ? null : a.runsWithLoop <= pin.runsWithLoop,
     };
-    // #642 gates: German quality, cost, failures — only where the study graded German
+    // #642 gates on German quality and cost: only where the study graded German
     if (deutschTasks.length > 0 && pin) {
       const share = (x) => (x.answers ? x.answersEnglish / x.answers : 0);
       gates[arm].deutschSumme = deutschSum(a);
       gates[arm].D_deutsch = isPin ? null : deutschSum(a) >= deutschSum(pin) && share(a) <= share(pin);
       gates[arm].K_kosten = isPin ? null : a.wallMsTotal.median <= 2 * pin.wallMsTotal.median;
-      gates[arm].R1_ausfaelle = isPin ? null : a.failsOrTimeouts <= pin.failsOrTimeouts;
-      gates[arm].L_schleifen = isPin ? null : a.runsWithLoop <= pin.runsWithLoop;
     }
   }
 
-  const out = { root, at: new Date().toISOString(), perfOnly, arms, byArm, gates, perRun, quality };
+  const out = { root, at: new Date().toISOString(), perfOnly, reference, margin, maxCostFactor, arms, byArm, gates, statistics, perRun, quality };
   await writeFile(path.join(root, "report.json"), JSON.stringify(out, null, 2));
   await writeFile(path.join(root, "REPORT.md"), renderMarkdown(out));
   console.log(`Bericht: ${path.join(root, "REPORT.md")}`);
 }
 
-function renderMarkdown({ perfOnly, arms, byArm, gates, perRun, quality }) {
+// ---------------------------------------------------------------- statistics (#719)
+
+/** Effect sizes (share of points) the power table is computed for. */
+export const POWER_DELTAS = [0.05, 0.1, 0.15];
+
+/** Tasks of a run that failed, hit a harness error or timed out (gate R1). */
+function failedTasks(metrics) {
+  return Object.values(metrics.tasks).filter((t) => t.verdict === "fail" || t.verdict === "harness-error" || t.timedOut).length;
+}
+
+/**
+ * Per-run metrics paired with the reference over the same round: times,
+ * rates, tokens and memory as a factor (geometric mean of the ratios),
+ * shares and counts as a difference. [key, label, value of a run].
+ */
+const PAIRED_FACTORS = [
+  ["wall", "Gesamtdauer", (m) => m.wallMsTotal],
+  ["load", "Ladezeit", (m) => m.loadMs],
+  ["decode", "Decode t/s", (m) => m.decodeTps],
+  ["prefill", "Prefill t/s", (m) => m.prefillTps],
+  ["ttft", "TTFT (Median je Request)", (m) => m.ttftMedianMs],
+  ["firstAnswer", "erste sichtbare Antwort", (m) => m.firstAnswerMedianMs],
+  ["promptTokens", "Prompt-Token", (m) => m.promptTokens],
+  ["completionTokens", "Completion-Token", (m) => m.completionTokens],
+  ["footprint", "footprint max", (m) => m.footprintMaxMiB],
+];
+const PAIRED_DIFFERENCES = [
+  // a factor would divide by the near-zero thinking of an arm without thinking
+  ["thinkingTokens", "Thinking-Token", (m) => m.reasoningTokens, 0],
+  ["draftRate", "draft acceptance je Lauf", (m) => m.draft.rate, 3],
+  ["toolCalls", "Tool-Calls", (m) => m.toolCalls, 1],
+  ["toolErrors", "Tool-Fehler (Reparaturen)", (m) => m.toolResultsError, 1],
+  ["invalidToolCalls", "invalide Tool-Calls", (m) => m.toolCallsInvalid, 1],
+  ["lengthClamped", "längengeklemmte Requests", (m) => m.lengthClamped, 1],
+  ["loops", "repetition loops", (m) => m.loops.length, 1],
+  ["failures", "Aufgaben mit fail oder Timeout", failedTasks, 1],
+  ["answersEnglish", "Antworten auf Englisch", (m) => m.answersEnglish, 1],
+];
+
+/**
+ * Per-run scores, paired comparisons, pass^k and the rounds a difference
+ * needs. Scores are shares of the task's points (0–1) so tasks of
+ * different size weigh the same; "neue Aufgaben" is the mean over the
+ * hard tasks of a run, "alle bewerteten" the mean over all graded tasks.
+ */
+function statisticsOf({ arms, reference, perRun, quality, margin, maxCostFactor }) {
+  const graded = [...new Set(Object.values(quality).map((q) => q.task))].sort((x, y) => x - y);
+  const hard = graded.filter((task) => HARD_TASKS[task]);
+  // score[arm][key][round], key = task number, "neu" or "alle"
+  const score = {};
+  for (const q of Object.values(quality)) {
+    score[q.arm] ??= {};
+    score[q.arm][q.task] ??= {};
+    score[q.arm][q.task][q.round] = q.max ? q.points / q.max : null;
+  }
+  for (const arm of arms) {
+    score[arm] ??= {};
+    const rounds = perRun.filter((r) => r.arm === arm).map((r) => r.round);
+    for (const [key, tasks] of [["neu", hard], ["alle", graded]]) {
+      score[arm][key] = {};
+      for (const round of rounds) {
+        const values = tasks.map((task) => score[arm][task]?.[round]).filter((v) => typeof v === "number");
+        if (values.length === tasks.length && values.length > 0) score[arm][key][round] = values.reduce((s, v) => s + v, 0) / values.length;
+      }
+    }
+  }
+  const keys = [...graded, ...(hard.length ? ["neu"] : []), ...(graded.length ? ["alle"] : [])];
+  const metric = (arm, fn) => Object.fromEntries(perRun.filter((r) => r.arm === arm).map((r) => [r.round, fn(r.metrics)]));
+
+  // success per run and task: core items for hard tasks, harness verdict otherwise
+  const passK = {};
+  for (const arm of arms) {
+    const runs = perRun.filter((r) => r.arm === arm);
+    const n = runs.length;
+    const taskIds = Object.keys(runs[0]?.metrics.tasks ?? {});
+    passK[arm] = {};
+    for (const taskId of taskIds) {
+      const hardTask = HARD_TASK_NUMBERS.find((task) => HARD_TASKS[task].id === taskId);
+      const successes = runs.filter((run) => {
+        if (hardTask) {
+          const q = Object.values(quality).find((x) => x.task === hardTask && x.arm === arm && x.round === run.round);
+          return q?.kernOk === true;
+        }
+        return run.metrics.tasks[taskId]?.verdict === "pass";
+      }).length;
+      passK[arm][taskId] = { n, successes, byK: Object.fromEntries([1, 2, 3, 5, n].filter((k, i, all) => k <= n && all.indexOf(k) === i).map((k) => [k, passHatK(successes, n, k)])) };
+    }
+  }
+
+  const descriptive = Object.fromEntries(arms.map((arm) => [arm, Object.fromEntries(keys.map((key) => [key, meanCi(Object.values(score[arm][key] ?? {}))]))]));
+
+  const taskIds = [...new Set(perRun.flatMap((r) => Object.keys(r.metrics.tasks)))].sort();
+  const deutschTasks = [...new Set(Object.values(quality).filter((q) => q.deutsch).map((q) => q.task))].sort((x, y) => x - y);
+  const deutschOfRun = (arm, task, field) =>
+    Object.fromEntries(Object.values(quality).filter((q) => q.arm === arm && q.task === task && q.deutsch).map((q) => [q.round, q.deutsch[field]]));
+
+  const paired = {};
+  for (const arm of arms.filter((a) => a !== reference && score[reference])) {
+    const diffs = Object.fromEntries(keys.map((key) => [key, pairedDiff(score[arm][key] ?? {}, score[reference][key] ?? {})]));
+    const factors = Object.fromEntries(PAIRED_FACTORS.map(([key, , fn]) => [key, pairedRatio(metric(arm, fn), metric(reference, fn))]));
+    const differences = Object.fromEntries(PAIRED_DIFFERENCES.map(([key, , fn]) => [key, pairedDiff(metric(arm, fn), metric(reference, fn))]));
+    // duration of every task, and the German grading of #642 where the study has it
+    const taskWall = Object.fromEntries(taskIds.map((id) => [id, pairedRatio(metric(arm, (m) => m.tasks[id]?.wallMs), metric(reference, (m) => m.tasks[id]?.wallMs))]));
+    const deutsch = Object.fromEntries(
+      deutschTasks.map((task) => [
+        task,
+        {
+          points: pairedDiff(deutschOfRun(arm, task, "points"), deutschOfRun(reference, task, "points")),
+          fehlerPro100: pairedDiff(deutschOfRun(arm, task, "fehlerPro100"), deutschOfRun(reference, task, "fehlerPro100")),
+        },
+      ]),
+    );
+    const wall = factors.wall;
+    const costVerdict =
+      wall.high === null ? "zu wenige Läufe" : wall.high <= maxCostFactor ? "bestanden" : wall.low > maxCostFactor ? "nicht bestanden" : "unklar";
+    paired[arm] = {
+      quality: diffs,
+      factors,
+      differences,
+      taskWall,
+      deutsch,
+      verdictHard: diffs.neu ? intervalVerdict(diffs.neu, margin) : null,
+      costVerdict,
+    };
+  }
+
+  // rounds needed: from the observed paired differences, and for the
+  // reference alone assuming a candidate with the same spread (sd·√2)
+  const power = {};
+  const sdRef = descriptive[reference]?.neu?.sd ?? null;
+  if (sdRef !== null) power[`${reference} (sd·√2)`] = { sdDiff: sdRef * Math.SQRT2, rounds: Object.fromEntries(POWER_DELTAS.map((d) => [d, roundsNeeded(sdRef * Math.SQRT2, d)])) };
+  for (const [arm, p] of Object.entries(paired)) {
+    if (p.quality.neu?.sd) power[`${arm} − ${reference}`] = { sdDiff: p.quality.neu.sd, rounds: Object.fromEntries(POWER_DELTAS.map((d) => [d, roundsNeeded(p.quality.neu.sd, d)])) };
+  }
+  return { graded, hard, keys, score, descriptive, paired, passK, power };
+}
+
+function renderMarkdown({ perfOnly, reference, margin, maxCostFactor, arms, byArm, gates, statistics, perRun, quality }) {
   const lines = ["# Modell-A/B — Auswertung (generiert von grade-ab.mjs)", ""];
   const row = (label, fn) => lines.push(`| ${label} | ${arms.map((arm) => fn(byArm[arm])).join(" | ")} |`);
   lines.push(`| Messgröße (Median, Spanne über n Messläufe) | ${arms.join(" | ")} |`);
@@ -673,14 +847,14 @@ function renderMarkdown({ perfOnly, arms, byArm, gates, perRun, quality }) {
   lines.push(`|---|${arms.map(() => "---").join("|")}|`);
   const tasks = Object.keys(byArm[arms[0]].quality);
   for (const task of tasks) row(`Aufgabe ${task}`, (a) => `${fmtSpread(a.quality[task])} / ${a.quality[task].maxPoints}`);
-  row("Faktenänderungen Aufgabe 3 je Lauf", (a) => a.factViolationsTask3.map((v) => v.length).join(" / "));
+  if (tasks.includes("3")) row("Faktenänderungen Aufgabe 3 je Lauf", (a) => a.factViolationsTask3.map((v) => v.length).join(" / "));
   const deutschTasks = Object.keys(byArm[arms[0]].deutsch);
   if (deutschTasks.length > 0) {
     for (const task of deutschTasks) row(`Deutsch Aufgabe ${task}`, (a) => `${fmtSpread(a.deutsch[task])} / ${DEUTSCH.length}`);
     row("Deutsch: Fehler je 100 Wörter", (a) => fmtSpread(a.fehlerPro100, 1));
     row("Antworten auf Englisch", (a) => `${a.answersEnglish} von ${a.answers}`);
-    row("Aufgaben mit fail oder Timeout", (a) => String(a.failsOrTimeouts));
   }
+  row("Aufgaben mit fail oder Timeout", (a) => String(a.failsOrTimeouts));
   lines.push("");
   lines.push(`| Gate | ${arms.join(" | ")} |`);
   lines.push(`|---|${arms.map(() => "---").join("|")}|`);
@@ -692,10 +866,16 @@ function renderMarkdown({ perfOnly, arms, byArm, gates, perRun, quality }) {
   if (deutschTasks.length > 0) {
     row("D Deutsch-Summe ≥ Pin, Englisch-Anteil ≤ Pin", (a) => `${yn(gateOf(a).D_deutsch)} (Summe ${fmt(gateOf(a).deutschSumme, 1)})`);
     row("K Gesamtdauer ≤ 2 × Pin", (a) => yn(gateOf(a).K_kosten));
-    row("R1 fail/Timeout ≤ Pin", (a) => yn(gateOf(a).R1_ausfaelle));
-    row("L Läufe mit repetition loop ≤ Pin", (a) => yn(gateOf(a).L_schleifen));
   }
+  row("R1 fail/Timeout ≤ Pin", (a) => yn(gateOf(a).R1_ausfaelle));
+  row("L Läufe mit repetition loop ≤ Pin", (a) => yn(gateOf(a).L_schleifen));
+  if (statistics.hard.length > 0) {
+    row(`QI neue Aufgaben, 95-%-KI gegen ${reference}, Marge ${fmt(margin * 100)} Punkte`, (a) => gateOf(a).QI_neue_aufgaben ?? "–");
+  }
+  // KI needs only the total duration, so every study with a reference has it
+  row(`KI Gesamtdauer, 95-%-KI des Faktors ≤ ${fmt(maxCostFactor, 1)}`, (a) => gateOf(a).KI_kosten ?? "–");
   lines.push("");
+  renderStatistics(lines, { arms, reference, statistics });
   renderRuns(lines, perRun);
   lines.push("");
   lines.push("## Blindbewertung (entblindet)");
@@ -707,6 +887,57 @@ function renderMarkdown({ perfOnly, arms, byArm, gates, perRun, quality }) {
     lines.push(`| ${id} | ${q.task} | ${q.arm} | ${q.round} | ${q.points}/${q.max} | ${de.join(" | ")} | ${q.factViolations.join(", ") || "–"} | ${q.notiz.replace(/\|/g, "/")} |`);
   }
   return lines.join("\n") + "\n";
+}
+
+const keyLabel = (key) => (key === "neu" ? "neue Aufgaben (8–10)" : key === "alle" ? "alle bewerteten Aufgaben" : `Aufgabe ${key}`);
+const pct = (v) => (v === null || v === undefined ? "–" : `${fmt(v * 100)} %`);
+const signedPts = (v) => (v === null || v === undefined ? "–" : `${v >= 0 ? "+" : "−"}${fmt(Math.abs(v) * 100, 1)}`);
+const fmtCi = (s) => (s.low === null ? `${pct(s.mean)} (n = ${s.n})` : `${pct(s.mean)} [${pct(s.low)}; ${pct(s.high)}] (n = ${s.n})`);
+const fmtDiff = (d) => (d.low === null ? `${signedPts(d.mean)} (n = ${d.n})` : `${signedPts(d.mean)} [${signedPts(d.low)}; ${signedPts(d.high)}] (n = ${d.n})`);
+const fmtRatio = (r) => (r.ratio === null ? "–" : r.low === null ? `× ${fmt(r.ratio, 2)} (n = ${r.n})` : `× ${fmt(r.ratio, 2)} [${fmt(r.low, 2)}; ${fmt(r.high, 2)}] (n = ${r.n})`);
+const signed = (v, digits) => `${v >= 0 ? "+" : "−"}${fmt(Math.abs(v), digits)}`;
+const fmtCountDiff = (d, digits) =>
+  d.mean === null ? "–" : d.low === null ? `${signed(d.mean, digits)} (n = ${d.n})` : `${signed(d.mean, digits)} [${signed(d.low, digits)}; ${signed(d.high, digits)}] (n = ${d.n})`;
+
+/** Statistics section (#719): descriptive intervals, paired comparisons, pass^k, rounds needed. */
+function renderStatistics(lines, { arms, reference, statistics }) {
+  const { keys, descriptive, paired, passK, power } = statistics;
+  if (keys.length === 0) return;
+  lines.push("## Statistik", "");
+  lines.push("Anteil der Punkte je Lauf, Mittelwert mit 95-%-Konfidenzintervall (t-Verteilung, Läufe als unabhängige Einheiten).", "");
+  lines.push(`| Anteil der Punkte | ${arms.join(" | ")} |`, `|---|${arms.map(() => "---").join("|")}|`);
+  for (const key of keys) lines.push(`| ${keyLabel(key)} | ${arms.map((arm) => fmtCi(descriptive[arm][key])).join(" | ")} |`);
+  lines.push("");
+  const candidates = Object.keys(paired);
+  if (candidates.length > 0) {
+    lines.push(`Gepaart mit ${reference} über dieselbe Runde, jeweils mit 95-%-Konfidenzintervall: Punkte als Differenz in Prozentpunkten, Zeiten, Raten, Token und Speicher als Faktor (geometrisches Mittel), Anteile und Zähler je Lauf als Differenz.`, "");
+    lines.push(`| Gegen ${reference} | ${candidates.join(" | ")} |`, `|---|${candidates.map(() => "---").join("|")}|`);
+    for (const key of keys) lines.push(`| ${keyLabel(key)} | ${candidates.map((arm) => fmtDiff(paired[arm].quality[key])).join(" | ")} |`);
+    for (const [key, label] of PAIRED_FACTORS) lines.push(`| ${label} | ${candidates.map((arm) => fmtRatio(paired[arm].factors[key])).join(" | ")} |`);
+    for (const [key, label, , digits] of PAIRED_DIFFERENCES) lines.push(`| ${label} | ${candidates.map((arm) => fmtCountDiff(paired[arm].differences[key], digits)).join(" | ")} |`);
+    for (const id of Object.keys(paired[candidates[0]].taskWall)) lines.push(`| Dauer ${id} | ${candidates.map((arm) => fmtRatio(paired[arm].taskWall[id])).join(" | ")} |`);
+    for (const task of Object.keys(paired[candidates[0]].deutsch)) {
+      lines.push(`| Deutsch Aufgabe ${task} (Punkte) | ${candidates.map((arm) => fmtCountDiff(paired[arm].deutsch[task].points, 1)).join(" | ")} |`);
+      lines.push(`| Deutsch Aufgabe ${task}: Fehler je 100 Wörter | ${candidates.map((arm) => fmtCountDiff(paired[arm].deutsch[task].fehlerPro100, 1)).join(" | ")} |`);
+    }
+    lines.push("");
+  }
+  lines.push("pass^k je Aufgabe: Wahrscheinlichkeit, dass k Läufe alle gelingen, geschätzt als C(c, k) / C(n, k). Gelungen heißt: Aufgaben 8–10 alle Kernpunkte richtig, sonst Prüfergebnis `pass`.", "");
+  lines.push(`| pass^k (c von n) | ${arms.join(" | ")} |`, `|---|${arms.map(() => "---").join("|")}|`);
+  const taskIds = [...new Set(arms.flatMap((arm) => Object.keys(passK[arm])))];
+  for (const taskId of taskIds) {
+    lines.push(`| ${taskId} | ${arms.map((arm) => {
+      const p = passK[arm][taskId];
+      return p ? `${Object.entries(p.byK).map(([k, v]) => `k=${k}: ${fmt(v, 2)}`).join(", ")} (${p.successes} von ${p.n})` : "–";
+    }).join(" | ")} |`);
+  }
+  lines.push("");
+  if (Object.keys(power).length > 0) {
+    lines.push("Benötigte Runden, um einen wahren Unterschied in den neuen Aufgaben mit 80 % Power (zweiseitig, 95 %) zu finden, aus der Standardabweichung der gepaarten Differenz:", "");
+    lines.push(`| Grundlage | sd der Differenz | ${POWER_DELTAS.map((d) => `${fmt(d * 100)} Punkte`).join(" | ")} |`, `|---|---|${POWER_DELTAS.map(() => "---").join("|")}|`);
+    for (const [label, p] of Object.entries(power)) lines.push(`| ${label} | ${fmt(p.sdDiff * 100, 1)} Punkte | ${POWER_DELTAS.map((d) => p.rounds[d] ?? "–").join(" | ")} |`);
+    lines.push("");
+  }
 }
 
 export function fmtDraft(d) {
@@ -734,10 +965,12 @@ async function main() {
   if (!root) throw new Error("--root <ab-root> fehlt");
   if (command === "blind") return blind(root);
   if (command === "report") {
-    const refIndex = rest.indexOf("--reference");
+    const option = (name, fallback) => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : fallback);
     return report(root, {
       perfOnly: rest.includes("--perf-only"),
-      reference: refIndex >= 0 ? rest[refIndex + 1] : "A",
+      reference: option("--reference", "A"),
+      margin: Number(option("--margin", 0.05)),
+      maxCostFactor: Number(option("--max-cost-factor", 2)),
     });
   }
   throw new Error("Befehl: blind | report");

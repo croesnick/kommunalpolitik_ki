@@ -18,6 +18,7 @@
 import path from "node:path";
 
 import { EXPERIMENTS_ROOT } from "../lib/config.mjs";
+import { komkiBaseDir } from "./measure.mjs";
 import { DEFAULT_LLAMA_SERVER } from "./staging-server.mjs";
 
 const GEMMA_SAMPLING = { temp: 1.0, "top-p": 0.95, "top-k": 64 };
@@ -182,6 +183,27 @@ ARMS.IH = {
   label: "Inkling 2 Mini UD-Q4_K_XL, reasoning effort high (0.9, template default)",
   serverArgs: ["--reasoning-effort", "high"],
   port: 49626,
+};
+
+// Ticket #719, pilot of the harder tasks: the production configuration on
+// the Homebrew pin (llama-server 1.0.0), reading GGUF and drafter in place
+// from the komki instance (`path`) instead of a staged copy; run-ab.mjs
+// still checks both SHA-256 against the pins above. PT is the same with
+// thinking left on, an upper reference that shows whether the tasks leave
+// headroom above the pin.
+const INSTANCE_MODELS = path.join(komkiBaseDir(), "models");
+ARMS.P = {
+  ...ARMS.V7,
+  label: "Production config (Gemma pin, thinking off, MTP) on the Homebrew pin, instance files",
+  path: path.join(INSTANCE_MODELS, ARMS.A.file),
+  draft: { ...DRAFTS.A, path: path.join(INSTANCE_MODELS, DRAFTS.A.as) },
+  port: 49627,
+};
+ARMS.PT = {
+  ...ARMS.P,
+  label: "Gemma pin with thinking, MTP, on the Homebrew pin, instance files",
+  serverArgs: MTP_ARGS,
+  port: 49628,
 };
 
 // Debug probe (#372, descriptive, no gate): V7 and V9 with debug logging,

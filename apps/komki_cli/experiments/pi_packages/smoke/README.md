@@ -42,8 +42,9 @@ pnpm add --ignore-scripts \
 ## Ausführen
 
 ```bash
-# Aufgaben 1–4, 6 und 7 (headless): TOP zusammenfassen, Quellen extrahieren,
-# Text redigieren, Todo-Workflow, Compaction-Experiment, Bürgerinformation
+# Aufgaben 1–4, 6, 7 und 8–10 (headless): TOP zusammenfassen, Quellen
+# extrahieren, Text redigieren, Todo-Workflow, Compaction-Experiment,
+# Bürgerinformation, die schwereren Aufgaben aus #719
 node apps/komki_cli/experiments/pi_packages/smoke/run-smoke.mjs
 
 # Aufgabe 5 (interaktives TUI unter tmux): ask_user_question
@@ -144,6 +145,63 @@ node smoke/run-ab.mjs --root <ab-root> --arms G,IL,IH --runs 3 \
   --only 1,2,3,4,6,7 --timeout-factor 6 --seed-base 642000
 node smoke/grade-ab.mjs report --root <ab-root> --reference G
 ```
+
+## Schwerere Aufgaben und Statistik (#719)
+
+Die Aufgaben 1–3 trennen die Modelle kaum noch: Jeder Arm aus #285 und
+#642 holt dort fast alle Punkte. Aufgabe 7 trennt noch, ist aber klein und
+wird überwiegend von Hand bewertet. #719 bringt drei schwerere Aufgaben
+aus der Ratsarbeit. Sie verlangen strukturierte Antworten und werden ohne
+Menschen bewertet ([`hard-tasks.mjs`](hard-tasks.mjs)). Dadurch können sie
+so oft laufen, wie die Statistik es verlangt.
+
+| Aufgabe | Was das Modell tut | Fallen |
+|---|---|---|
+| 8 Finanzierung | rechnet die Förderung einer Schulsanierung nach Richtlinie nach | nicht förderfähige Posten, Deckel für Nebenkosten, Höchstbetrag, falscher Eigenanteil in der Vorlage |
+| 9 Faktencheck | trennt den verbindlichen Stand aus vier Unterlagen | Änderungsantrag und Vertagung mitten in der Niederschrift, Pressemitteilung meldet die Vorlage, Eröffnung nur „angestrebt“ |
+| 10 Sitzungsmappe | wertet eine 110 KB lange Mappe mit 24 TOPs aus | pis `read` liefert höchstens 50 KB, also drei Lesezugriffe; Beträge in T€ und Mio. €, genau 100.000 €, Fristen am Stichtag |
+
+Die Fixtures sind erfunden ([`fixtures-hard.mjs`](fixtures-hard.mjs),
+[`sitzungsmappe.mjs`](sitzungsmappe.mjs)). Die Mappe entsteht
+deterministisch aus einer Liste der TOPs, aus der sich auch die
+erwarteten Antworten berechnen. Jeder Punkt zählt 1. Die Kernpunkte je
+Aufgabe (`kern`) entscheiden, ob ein Lauf als gelungen zählt.
+
+Der Bericht von `grade-ab.mjs report` hat dazu einen Abschnitt „Statistik“
+([`stats.mjs`](stats.mjs)):
+
+- Anteil der Punkte je Aufgabe und Arm, mit 95-%-Konfidenzintervall
+- Vergleich mit der Referenz, gepaart über dieselbe Runde: Punkte als
+  Differenz in Prozentpunkten; Zeiten, Raten, Token und Speicher als Faktor;
+  Zähler je Lauf wie Tool-Fehler oder Abbrüche als Differenz
+- pass^k je Aufgabe: die Wahrscheinlichkeit, dass k Läufe alle gelingen
+- benötigte Runden, um einen Unterschied von 5, 10 oder 15 Punkten zu finden
+- Gates QI (Intervall der neuen Aufgaben gegen eine Marge) und KI
+  (Intervall des Faktors der Gesamtdauer); R1 und L aus #642 stehen jetzt in
+  jedem Bericht, auch ohne Deutsch-Bewertung
+
+Wie eine Studie das vorab festlegt, steht in der
+[Vorlage für die Pre-Registration](preregistration-vorlage.md). Herleitung
+und Vorlauf: [Labbook 2026-12-21](../../../../../docs/research/2026-12-21-ab-harness-schwerere-aufgaben.md).
+Der Vorlauf am Pin empfiehlt 38 Runden, um einen Unterschied von 10 Punkten
+zu finden. Pin gegen einen Kandidaten dauert damit je nach Kandidat 3 bis
+7,5 Stunden.
+
+Die Arme `P` und `PT` lesen GGUF und Drafter direkt aus der komki-Instanz
+(`path` in `ab-arms.mjs`, SHA-256 geprüft), statt eine Kopie zu stagen:
+`P` ist der Produktivstart, `PT` derselbe mit Thinking.
+
+```bash
+node smoke/run-ab.mjs --root <ab-root> --arms P,PT --only 8,9,10 \
+  --runs 38 --timeout-factor 2 --seed-base 719000
+node smoke/grade-ab.mjs blind  --root <ab-root>   # nur Auto-Punkte, grades.json bleibt leer
+node smoke/grade-ab.mjs report --root <ab-root> --reference P
+node --test smoke/*.test.mjs                     # Bewerter, Statistik, Auswertung
+```
+
+llama-server braucht Metal, das in der Claude-Sandbox nicht startet
+(„failed to create command queue“). Die Messläufe laufen deshalb außerhalb
+der Sandbox.
 
 Context-Checkpoints und den FA-Modus je Kontext zeigt das llama-Log nur mit
 `-lv 4`. Dafür gibt es die Debug-Arme `V7D`/`V9D` (V7/V9 plus `-lv 4`) und

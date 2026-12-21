@@ -10,6 +10,9 @@
  *   4  Todo-Workflow über mehrere Schritte inkl. --continue (rpiv-todo)
  *   6  Compaction-Experiment: deutsche Präferenz über die Standard-Compaction
  *      retten; misst Kosten und Verluste (pi-vcc-Vergleichsbasis)
+ *   7  Bürgerinformation schreiben (#642)
+ *   8–10 harder, automatically graded tasks (#719, hard-tasks.mjs):
+ *      financing check, conflicting sources, long meeting folder
  *
  * Aufgabe 5 (ask_user_question im TUI) läuft separat, weil sie tmux braucht:
  *   node smoke/run-tui.mjs --root <run-root>
@@ -38,6 +41,7 @@ import { PACKAGES, runRoot, packageDir, timestamp } from "../lib/config.mjs";
 import { fillerBytes, writeTextFile } from "../lib/fixtures.mjs";
 import { requirement } from "../lib/experiment.mjs";
 import { runPi } from "../lib/runner.mjs";
+import { HARD_TASKS } from "./hard-tasks.mjs";
 import { llamaVersion, startStagingServer } from "./staging-server.mjs";
 import {
   answerText,
@@ -506,6 +510,77 @@ async function task7Buergerinfo(llama, provider) {
   };
 }
 
+// ---------------------------------------------------------------- Aufgaben 8–10
+
+/**
+ * Harder tasks (Ticket #719): fixture files in, one JSON file out. The
+ * harness only checks that the run completes and the file is written;
+ * the points come from the pre-registered grader in hard-tasks.mjs, applied
+ * by grade-ab.mjs. Each spec carries its timeout: the key arrives as a
+ * string from Object.keys, so a numeric comparison here missed task 10
+ * (pilot #719 ran it with 300 s instead of 600 s before --timeout-factor).
+ */
+async function runHardTask(number, llama, provider) {
+  const spec = HARD_TASKS[number];
+  const runDir = path.join(ROOT, spec.id);
+  const workDir = path.join(runDir, "work");
+  await rm(path.join(workDir, spec.output), { force: true });
+  for (const [name, content] of Object.entries(spec.files)) await writeTextFile(path.join(workDir, name), content);
+
+  const executed = await executeRun(llama, provider, {
+    id: `task-${number}`,
+    runRoot: ROOT,
+    runDir,
+    provider,
+    contextWindow: 131072,
+    timeoutMs: timeout(spec.timeoutMs),
+    tools: "read,write",
+    prompt: spec.prompt,
+  });
+  const m = measurementsOf(executed);
+
+  let raw = null;
+  let readError = null;
+  try {
+    raw = await readFile(path.join(workDir, spec.output), "utf8");
+  } catch (error) {
+    readError = String(error?.message ?? error);
+  }
+  const graded = raw === null ? null : spec.grade(raw);
+  const writeCalls = m.toolCalls.filter((call) => call.name === "write" && call.valid);
+  const readCalls = m.toolCalls.filter((call) => call.name === "read" && call.valid);
+
+  const requirements = [
+    requirement(
+      "run-complete",
+      "Lauf endet fehlerfrei (Exit 0, kein Timeout)",
+      m.exitCode === 0 && !m.timedOut ? "pass" : "fail",
+      { exitCode: m.exitCode, timedOut: m.timedOut, stderrTail: m.stderrTail },
+    ),
+    requirement(
+      "ausgabe",
+      `${spec.output} wurde über write erzeugt`,
+      raw !== null && writeCalls.length > 0 ? "pass" : "fail",
+      { readError, writeCalls: writeCalls.length, readCalls: readCalls.map((call) => call.args) },
+    ),
+    requirement(
+      "auswertbar",
+      `${spec.output} enthält ein auswertbares JSON-Objekt (Punkte vergibt grade-ab.mjs)`,
+      graded?.details?.answer ? "pass" : "fail",
+      { items: graded?.items ?? null },
+    ),
+  ];
+
+  return {
+    id: spec.id,
+    title: spec.title,
+    hypothesis: spec.hypothesis,
+    measurements: m,
+    requirements,
+    verdict: smokeVerdict(requirements),
+  };
+}
+
 // ---------------------------------------------------------------- Aufgabe 4
 
 async function task4Todo(llama, provider) {
@@ -806,6 +881,7 @@ async function runTasks(llama) {
     ["4", () => task4Todo(llama, provider)],
     ["6", () => task6Compaction(llama, provider)],
     ["7", () => task7Buergerinfo(llama, provider)],
+    ...Object.keys(HARD_TASKS).map((key) => [key, () => runHardTask(key, llama, provider)]),
   ];
 
   const results = [];
