@@ -8,6 +8,9 @@
 #   %{number:, title:, body:, labels: [String], assignees: [String],
 #     open_blockers: integer, comments: [String]}
 
+# The PR text rules of the lane protocol (#724), shared with the PR hook.
+Code.require_file("../pr_text.exs", __DIR__)
+
 defmodule DevLoop.Core do
   @moduledoc false
 
@@ -350,16 +353,15 @@ defmodule DevLoop.Core do
   @results ["bestanden", "nicht bestanden", "nicht geprüft"]
 
   @doc """
-  True if a PR text has the section for the decisions the session took on
-  its own. The review needs that list to hold it against the diff; whether
-  it is complete is the review's job.
+  What the builder's PR text (`.dev-loop/pr.md`: title line, then the body)
+  lacks in the format of the lane protocol (#724), checked on the body the
+  PR gets (`parse_pr/2`). The review box is not asked for: the review adds
+  it. Empty if nothing.
   """
-  def decisions?(text),
-    do:
-      Regex.match?(
-        ~r/^\#+\s*\**Entscheidungen, die ich selbst getroffen habe:?\**:?\s*$/mu,
-        text
-      )
+  def pr_text_gaps(text, number) do
+    {_title, body} = parse_pr(text, number)
+    PrText.gaps(body, nil, review: false)
+  end
 
   @doc """
   How many checkpoints the ticket agrees on: the top-level checkboxes of the
@@ -414,7 +416,8 @@ defmodule DevLoop.Core do
          checks = Map.get(r, "checks", []),
          decisions = Map.get(r, "decisions", if(v == "human", do: [])),
          :ok <- valid_checks(checks, v, max(min_checks, 1)),
-         :ok <- valid_decisions(decisions) do
+         :ok <- valid_decisions(decisions),
+         :ok <- valid_findings(Map.get(r, "findings", [])) do
       {:ok,
        %{
          verdict: v,
@@ -449,9 +452,11 @@ defmodule DevLoop.Core do
     end
   end
 
-  defp check?(%{"point" => point, "result" => result, "evidence" => evidence})
+  defp check?(%{"point" => point, "result" => result, "evidence" => evidence} = check)
        when is_binary(point) and is_binary(evidence),
-       do: result in @results and String.trim(point) != "" and String.trim(evidence) != ""
+       do:
+         result in @results and String.trim(point) != "" and String.trim(evidence) != "" and
+           (Map.get(check, "id") == nil or is_binary(check["id"]))
 
   defp check?(_), do: false
 
@@ -465,6 +470,21 @@ defmodule DevLoop.Core do
        else:
          {:error,
           "decisions fehlt oder ist ungültig: eine Liste, leer oder mit text und declared (true oder false) je Eintrag."}
+  end
+
+  # Severity of a finding (#724): blocks the merge, should be fixed, note.
+  @severities %{"blockiert" => "🔴", "sollte" => "🟡", "hinweis" => "⚪"}
+
+  defp valid_findings(findings) do
+    if is_list(findings) and
+         Enum.all?(
+           findings,
+           &(is_map(&1) and Map.get(&1, "severity", "sollte") in Map.keys(@severities))
+         ),
+       do: :ok,
+       else:
+         {:error,
+          "findings: severity ist, wo angegeben, eines von: #{@severities |> Map.keys() |> Enum.join(", ")}."}
   end
 
   @doc "The review a red gate on the reviewed head stands for: one rework round."
@@ -577,60 +597,66 @@ defmodule DevLoop.Core do
   end
 
   def review_comment(review, sha) do
-    findings =
-      Enum.map_join(review.findings, "\n", fn f ->
-        "- `#{f["file"]}:#{f["line"]}` #{f["text"]}"
-      end)
-
     """
     #{marker(review.verdict, sha)}
     **Review (dev-loop): #{review.verdict}**
 
     #{review.summary}
-    #{report_text(review)}#{if findings != "", do: "\n**Befunde:**\n" <> findings, else: ""}
+
+    #{report_text(review, sha)}
     """
     |> String.trim()
   end
 
+  @marks %{"bestanden" => "✅", "nicht bestanden" => "❌", "nicht geprüft" => "⏭"}
+
   @doc """
-  The Prüfbericht of the lane protocol, rendered from the review's grades:
-  one row per checkpoint, then the decisions the implementation took on its
-  own. A decision the review found in the diff but the implementation did
+  The review box of the lane protocol (#724), rendered from the review: the
+  commit it holds for, one acceptance row per checkpoint (its own id, else
+  A1, A2 …), the findings by severity, and the deviations from existing
+  behaviour. A deviation the review found in the diff but the PR text did
   not name is marked.
   """
-  def report_text(%{checks: [_ | _] = checks} = review) do
+  def report_text(review, sha) do
     rows =
-      Enum.map_join(checks, "\n", fn c ->
-        "| #{cell(c["point"])} | #{c["result"]} | #{cell(c["evidence"])} |"
+      review.checks
+      |> Enum.with_index(1)
+      |> Enum.map_join("\n", fn {c, i} ->
+        "| #{cell(c["id"] || "A#{i}")} | #{cell(c["point"])} | #{cell(c["evidence"])} | #{@marks[c["result"]]} |"
       end)
 
-    decisions =
+    table =
+      if rows == "",
+        do: "",
+        else: "| ID | Kriterium | Prüfung | Ergebnis |\n|---|---|---|---|\n" <> rows <> "\n\n"
+
+    findings =
+      Enum.map_join(review.findings, "\n", fn f ->
+        "- #{@severities[Map.get(f, "severity", "sollte")]} `#{f["file"]}:#{f["line"]}` #{f["text"]}"
+      end)
+
+    deviations =
       case review.decisions do
         [] ->
-          "Keine."
+          "keine"
 
         list ->
-          Enum.map_join(list, "\n", fn d ->
-            "- #{String.trim(d["text"])}" <>
-              if(d["declared"], do: "", else: " **(von der Umsetzung nicht genannt)**")
-          end)
+          "\n\n" <>
+            Enum.map_join(list, "\n", fn d ->
+              "- #{String.trim(d["text"])}" <>
+                if(d["declared"], do: "", else: " **(von der Umsetzung nicht genannt)**")
+            end)
       end
 
     """
+    <details><summary>Unabhängiges Review · Gilt für `#{String.slice(sha, 0, 7)}` · #{length(review.findings)} Befunde</summary>
 
-    ## Prüfbericht
+    #{table}#{if findings == "", do: "", else: findings <> "\n\n"}Abweichungen vom Bestand: #{deviations}
 
-    | Prüfpunkt | Ergebnis | Nachweis |
-    |---|---|---|
-    #{rows}
-
-    ### Entscheidungen, die die Umsetzung selbst getroffen hat
-
-    #{decisions}
+    </details>
     """
+    |> String.trim()
   end
-
-  def report_text(_), do: ""
 
   defp cell(text),
     do: text |> String.trim() |> String.replace("|", "\\|") |> String.replace(~r/\s*\n\s*/, " ")

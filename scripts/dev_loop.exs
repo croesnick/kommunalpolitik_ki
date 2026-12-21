@@ -486,9 +486,10 @@ defmodule DevLoop do
           not File.exists?(Path.join(out, "pr.md")) ->
             {:failed, ".dev-loop/pr.md fehlt."}
 
-          not Core.decisions?(File.read!(Path.join(out, "pr.md"))) ->
+          (gaps = Core.pr_text_gaps(File.read!(Path.join(out, "pr.md")), issue.number)) != [] ->
             {:failed,
-             ".dev-loop/pr.md fehlt der Abschnitt „Entscheidungen, die ich selbst getroffen habe“."}
+             ".dev-loop/pr.md im Format von docs/agents/lane-protocol.md (Abschnitt „PR-Text“), es fehlt: " <>
+               Enum.join(gaps, "; ")}
 
           true ->
             gate(ctx, wt)
@@ -567,7 +568,7 @@ defmodule DevLoop do
         hits = Core.protected_hits(changed_files(wt, sha))
         weakened = Core.weakened_test_hits(changed_diff(wt, sha))
 
-        # The morning comment links the Prüfbericht: this head's review
+        # The morning comment links the review box: this head's review
         # comment, if it carries one.
         pr =
           case GitHub.pr_comment(ctx, pr.number, Core.review_comment(review, sha)) do
@@ -1203,7 +1204,7 @@ defmodule DevLoop do
   defp ref(issue, nil), do: "[##{issue.number} #{issue.title}](#{GitHub.issue_url(issue.number)})"
 
   defp ref(issue, %{report_url: url} = pr),
-    do: "#{ref(issue, nil)}, PR ##{pr.number}, [Prüfbericht](#{url})"
+    do: "#{ref(issue, nil)}, PR ##{pr.number}, [Review](#{url})"
 
   defp ref(issue, pr), do: "#{ref(issue, nil)}, PR ##{pr.number}"
 

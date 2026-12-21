@@ -16,10 +16,11 @@ defmodule PrText do
     {~r/^\*\*Feedback gewünscht zu:\*\*[ \t]*\S/m, "Zeile „**Feedback gewünscht zu:** …“"},
     {~r/^## Was sich ändert[ \t]*$/m, "Abschnitt „## Was sich ändert“"},
     {~r/^## Abnahme\b/m, "Abschnitt „## Abnahme“"},
-    {~r/^## Lücken und Risiken[ \t]*$/m, "Abschnitt „## Lücken und Risiken“"},
-    {~r/<summary>[^<]*Unabhängiges Review[^<]*<\/summary>/u,
-     "aufklappbares „Unabhängiges Review“ (`<details><summary>…</summary>`)"}
+    {~r/^## Lücken und Risiken[ \t]*$/m, "Abschnitt „## Lücken und Risiken“"}
   ]
+
+  @review_box {~r/<summary>[^<]*Unabhängiges Review[^<]*<\/summary>/u,
+               "aufklappbares „Unabhängiges Review“ (`<details><summary>…</summary>`)"}
 
   # The three states of a check (passed, failed, not run with a reason).
   @results [{"✅", :passed}, {"❌", :failed}, {"⏭", :not_run}]
@@ -32,17 +33,21 @@ defmodule PrText do
 
   `words:` overrides the count of visible words, for a caller that sees the
   body in more than one place (the hook: command and body file).
+  `review: false` checks a text before its review (the dev loop): no review
+  box is asked for, and no head.
   """
   def gaps(body, head, opts \\ []) do
     body = String.replace(body, ~r/<!--.*?-->/s, " ")
-    structure = for {pattern, label} <- @required, not (body =~ pattern), do: label
+    review? = Keyword.get(opts, :review, true)
+    required = if review?, do: @required ++ [@review_box], else: @required
+    structure = for {pattern, label} <- required, not (body =~ pattern), do: label
 
     structure ++
       table_gaps(body) ++
       door_gap(body) ++
       placeholder_gap(body) ++
       length_gap(Keyword.get_lazy(opts, :words, fn -> visible_words(body) end)) ++
-      head_gap(body, head)
+      if(review?, do: head_gap(body, head), else: [])
   end
 
   @doc "Rows of the acceptance table: id, criterion, check, result (:passed, :failed, :not_run or nil)."

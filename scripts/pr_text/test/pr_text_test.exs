@@ -153,6 +153,13 @@ defmodule PrTextTest do
              "715d771f"
   end
 
+  test "before the review, the box is not asked for (dev loop)" do
+    no_box = body(%{review: ""})
+    assert Enum.any?(PrText.gaps(no_box, nil), &String.contains?(&1, "Unabhängiges Review"))
+    assert PrText.gaps(no_box, nil, review: false) == []
+    assert PrText.gaps(no_box, @head, review: false) == []
+  end
+
   test "without a head only the structure is checked" do
     assert PrText.gaps(body(), nil) == []
   end

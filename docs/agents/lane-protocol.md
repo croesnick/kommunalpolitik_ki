@@ -27,7 +27,7 @@ Run the gates from the tooling section in [AGENTS.md](../../AGENTS.md) before yo
 
 ## PR-Text: what changes, acceptance, gaps, review
 
-Updated 2026-12-21 (#724). The human reads the PR text instead of the diff (#460), so it has to make the review easy: short, the reason first, the evidence beside it, and no gap left out. The format follows what the large labs and tech companies do and what is measured about reviews ([labbook](../research/2026-12-21-pr-format-und-gates.md)). It replaces the Prüfbericht. The text is German because the human reads it. The dev loop still writes its own PR text and a Prüfbericht in its review comment ([dev-loop.md](dev-loop.md)) until it moves to this format, which is part of #724.
+Updated 2026-12-21 (#724). The human reads the PR text instead of the diff (#460), so it has to make the review easy: short, the reason first, the evidence beside it, and no gap left out. The format follows what the large labs and tech companies do and what is measured about reviews ([labbook](../research/2026-12-21-pr-format-und-gates.md)). It replaces the Prüfbericht. The text is German because the human reads it. The dev loop uses the same format ([dev-loop.md](dev-loop.md)): the implementation writes the PR text without the review box, and the review session's box goes into its review comment on the PR.
 
 The template is [`.github/pull_request_template.md`](../../.github/pull_request_template.md). The title is the summary in one line. The body has five parts:
 

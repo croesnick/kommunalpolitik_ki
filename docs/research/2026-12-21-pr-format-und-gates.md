@@ -180,7 +180,7 @@ Die nutzende Person hat am 21.12.2026 entschieden:
 
 ## Umsetzung
 
-#724 kommt in mehreren kleinen PRs, wie es die Befunde zu Größe und Review-Qualität nahelegen:
+#724 kommt in mehreren kleinen PRs, je ein Anliegen:
 
 1. **Format:** Vorlage, Lane-Protokoll, PR-Hook mit den gemeinsamen Regeln in `scripts/pr_text.exs`, PR-Triage
 2. **Dev-Loop:** Umstellung auf das neue Format
