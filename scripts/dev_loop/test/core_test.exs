@@ -60,7 +60,10 @@ defmodule DevLoop.CoreTest do
             "scripts/screenshot.exs",
             "scripts/screenshot/profile.exs",
             ".github/workflows/ci.yml",
-            "AGENTS.md"
+            "AGENTS.md",
+            # #724: the PR text rules decide whether an implementation fails
+            "scripts/pr_text.exs",
+            "scripts/pr_text/test/pr_text_test.exs"
           ] do
         assert Core.protected_hits([p]) == [p]
       end
@@ -383,22 +386,66 @@ defmodule DevLoop.CoreTest do
       assert Core.report_text(review, "abc1234") =~
                "| N1 | Feld steht in der Doku | a \\| b c | ✅ |"
 
-      assert {:error, why} =
-               Core.parse_review(
-                 review_json(
-                   "rework",
-                   [@check],
-                   @none <> ~s(,"findings":[{"file":"a","line":1,"text":"x","severity":"egal"}])
-                 ),
-                 1
-               )
+      for bad <- [
+            ~s({"file":"a","line":1,"text":"x","severity":"egal"}),
+            ~s({"file":"a","line":1}),
+            ~s({"file":{"x":1},"line":1,"text":"x"})
+          ] do
+        assert {:error, why} =
+                 Core.parse_review(
+                   review_json("rework", [@check], @none <> ~s(,"findings":[#{bad}])),
+                   1
+                 )
 
-      assert why =~ "severity"
+        assert why =~ "findings", bad
+      end
+
+      bad_id = String.replace(@check, ~s("point"), ~s("id":1,"point"))
+      assert {:error, why} = Core.parse_review(review_json("rework", [bad_id], @none), 1)
+      assert why =~ "id"
 
       assert {:error, why} =
                Core.parse_review(review_json("rework", [@check], ~s(,"decisions":["x"])), 1)
 
       assert why =~ "decisions"
+    end
+
+    test "approve with a finding that blocks the merge is refused" do
+      blocking = ~s(,"findings":[{"file":"a","line":1,"text":"x","severity":"blockiert"}])
+
+      assert {:error, why} =
+               Core.parse_review(review_json("approve", [@check], @none <> blocking), 1)
+
+      assert why =~ "blockiert"
+
+      note = String.replace(blocking, "blockiert", "hinweis")
+      assert {:ok, _} = Core.parse_review(review_json("approve", [@check], @none <> note), 1)
+    end
+
+    test "without checks there is no box: red gates are no review" do
+      review = Core.gate_failure_review("Gate rot: mix format --check-formatted")
+      refute Core.review_comment(review, "abc1234") =~ "Unabhängiges Review"
+      assert Core.report_text(review, "abc1234") == ""
+    end
+
+    test "the box goes into the PR text, replacing an older one" do
+      {:ok, review} = Core.parse_review(review_json("approve", [@check], @none), 1)
+      box = Core.report_text(review, "abc1234")
+
+      once = Core.with_review_box("**Warum:** x. Closes #7", box)
+      assert String.ends_with?(once, box)
+      assert Core.with_review_box(once, box) == once
+
+      newer = Core.report_text(review, "def5678")
+      twice = Core.with_review_box(once, newer)
+      assert String.ends_with?(twice, newer)
+      refute twice =~ "abc1234"
+    end
+
+    test "rework hints carry the severity" do
+      findings = ~s(,"findings":[{"file":"a.ex","line":3,"text":"bricht","severity":"hinweis"}])
+      {:ok, review} = Core.parse_review(review_json("rework", [@check], @none <> findings), 1)
+      assert Core.findings_text(review) =~ "- ⚪ `a.ex:3` bricht"
     end
   end
 

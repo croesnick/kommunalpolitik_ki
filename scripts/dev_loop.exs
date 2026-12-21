@@ -576,6 +576,25 @@ defmodule DevLoop do
             _ -> Map.delete(pr, :report_url)
           end
 
+        # The PR text carries the box too (#724): the triage and the CI read
+        # the text, not the comments. A failed edit leaves the comment.
+        if review.checks != [] do
+          try do
+            body = GitHub.pr_body(ctx, pr.number)
+
+            GitHub.update_pr(
+              ctx,
+              pr.number,
+              Core.with_review_box(body, Core.report_text(review, sha))
+            )
+          rescue
+            error ->
+              ctx.log.(
+                "##{issue.number}: Review-Box nicht in den PR-Text: #{Exception.message(error)}"
+              )
+          end
+        end
+
         ctx.log.(
           "##{issue.number}: Review #{review.verdict}, Runde #{rounds}, geschützte Pfade: " <>
             "#{length(hits)}, geschwächte Tests: #{length(weakened)}"

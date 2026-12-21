@@ -42,6 +42,14 @@ defmodule PrText do
     required = if review?, do: @required ++ [@review_box], else: @required
     structure = for {pattern, label} <- required, not (body =~ pattern), do: label
 
+    # Before the review the box must not be there: the review writes it.
+    {box, _label} = @review_box
+
+    structure =
+      if not review? and body =~ box,
+        do: structure ++ ["keine Review-Box: die schreibt das Review, nicht die Umsetzung"],
+        else: structure
+
     structure ++
       table_gaps(body) ++
       door_gap(body) ++
@@ -170,8 +178,16 @@ defmodule PrText do
     end
   end
 
-  def main(["check", file | head]) do
-    case gaps(File.read!(file), List.first(head)) do
+  # A dev loop pr.md before the review: title line, then the body.
+  def main(["check", "--vor-review", file]) do
+    [_title | body] = file |> File.read!() |> String.split("\n", parts: 2) |> Kernel.++([""])
+    report(gaps(hd(body), nil, review: false))
+  end
+
+  def main(["check", file | head]), do: report(gaps(File.read!(file), List.first(head)))
+
+  defp report(gaps) do
+    case gaps do
       [] ->
         IO.puts("PR-Text vollständig.")
 

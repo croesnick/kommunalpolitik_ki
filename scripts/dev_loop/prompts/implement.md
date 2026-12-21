@@ -54,7 +54,7 @@ Schreib zum Abschluss diese Dateien (sie sind gitignored, committe sie nicht):
    - `## Was sich ändert`: drei bis fünf Punkte, nur was der Diff zeigt.
    - `## Abnahme`: die Tabelle `| ID | Kriterium | Prüfung | Ergebnis |`, eine Zeile je Punkt aus „Fertig, wenn“ bzw. „Zu messen“ (IDs aus dem Ticket, sonst `A1`, `A2` …) und je Prüfpunkt der berührten Bereiche aus `docs/agents/pruefpunkte.md`. Unter „Prüfung“ steht der Test, Befehl oder Lauf. Ein Ergebnis vergibst du nicht, das macht das Review: Schreib `⏭ prüft das Review`.
    - `## Lücken und Risiken`: was nicht erfüllt oder bewusst offen ist, je mit Grund. Dazu alles, was du festgelegt hast, ohne dass Ticket, Doku oder vorhandener Code es vorgeben, besonders wo es vom Verhalten des Bestands abweicht. Zum Schluss eine Zeile `Door: one-way oder two-way · Blast Radius: … · Rückweg: …`.
-   - Das Skript prüft die Struktur mit `scripts/pr_text.exs`. Fehlt ein Teil, gilt die Umsetzung als gescheitert.
+   - Prüf die Datei selbst mit `elixir scripts/pr_text.exs check --vor-review .dev-loop/pr.md`. Das Skript prüft sie danach genauso. Fehlt ein Teil oder steht schon eine Review-Box darin, gilt die Umsetzung als gescheitert.
 2. `.dev-loop/brief.md`: drei Zeilen für die nutzende Person, die entscheiden soll. Was ist anders, wie wurde es geprüft, was bleibt offen?
 3. `.dev-loop/screenshots.json`, nur wenn der Diff die Hub-Oberfläche ändert (`apps/ratsprojekte/assets/` oder `apps/ratsprojekte/lib/ratsprojekte_web/`): die Seiten und Navigationen, die das Review sehen muss. Das Skript erzeugt daraus nach den Gates PNGs für das Review, du selbst kannst keine erzeugen. Nur lokale Pfade, höchstens 40 Aufnahmen (Routen × Themes × Breiten):
 

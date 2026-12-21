@@ -153,11 +153,32 @@ defmodule PrTextTest do
              "715d771f"
   end
 
-  test "before the review, the box is not asked for (dev loop)" do
+  test "before the review, the box is not asked for and not allowed (dev loop)" do
     no_box = body(%{review: ""})
     assert Enum.any?(PrText.gaps(no_box, nil), &String.contains?(&1, "Unabhängiges Review"))
     assert PrText.gaps(no_box, nil, review: false) == []
     assert PrText.gaps(no_box, @head, review: false) == []
+    # the builder must not write the box itself: the review does
+    assert Enum.any?(
+             PrText.gaps(body(), nil, review: false),
+             &String.contains?(&1, "schreibt das Review")
+           )
+  end
+
+  test "the CLI checks a dev loop pr.md before the review, title line first" do
+    file = Path.join(System.tmp_dir!(), "pr-text-#{System.unique_integer([:positive])}.md")
+    File.write!(file, "Titel\n" <> body(%{review: ""}))
+    on_exit(fn -> File.rm(file) end)
+
+    {out, 0} =
+      System.cmd("elixir", [
+        Path.expand("../../pr_text.exs", __DIR__),
+        "check",
+        "--vor-review",
+        file
+      ])
+
+    assert out =~ "vollständig"
   end
 
   test "without a head only the structure is checked" do
