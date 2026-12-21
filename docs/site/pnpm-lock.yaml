@@ -179,14 +179,14 @@ importers:
         specifier: 0.43.1
         version: 0.43.1(astro@7.4.12(@types/node@24.19.2)(yaml@2.9.1))(supports-color@10.2.2)
       '@fontsource/atkinson-hyperlegible-mono':
-        specifier: 5.3.0
-        version: 5.3.0
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/atkinson-hyperlegible-next':
-        specifier: 5.3.0
-        version: 5.3.0
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/zilla-slab':
-        specifier: 5.3.0
-        version: 5.3.0
+        specifier: 5.3.1
+        version: 5.3.1
       astro:
         specifier: 7.4.12
         version: 7.4.12(@types/node@24.19.2)(yaml@2.9.1)
@@ -502,14 +502,14 @@ packages:
   '@expressive-code/plugin-text-markers@0.44.3':
     resolution: {integrity: sha512-4Ae2xRSDV5kdWPsi40xWbOtoihbzM0zLVjQKkDAnD5KzFXl+6/kd+VhuWOlTRVaJ5cqGk++vCbAaf0MR1XbZlw==}
 
-  '@fontsource/atkinson-hyperlegible-mono@5.3.0':
-    resolution: {integrity: sha512-7Iha5azCRXJVk4NdxbVdKAE+4p/rMJoW6dslvhktugDFPSp7kxFRGAavBtwtSTrnyNhKXW8w1NHgMnrh/6OshA==}
+  '@fontsource/atkinson-hyperlegible-mono@5.3.1':
+    resolution: {integrity: sha512-S+hQ0n4YYYihRpgrsIVri3syqkSVAnVEzJ1rSDoJ+rvjyL1JnRq3/105/h3qkqtCcLNcxY9cgX2txM8e+mt44g==}
 
-  '@fontsource/atkinson-hyperlegible-next@5.3.0':
-    resolution: {integrity: sha512-8p1tHVoPDo6oYwSO3sMw5snGwFwSf3TmeSF9Gcj792GXdsg6oqvhoItbj6Hj/XZIk0Xs+Cwu6pkLBAl3Q5HrwA==}
+  '@fontsource/atkinson-hyperlegible-next@5.3.1':
+    resolution: {integrity: sha512-1rns40sm/+KEdu4BfW71d5UTU/+VzuilnIyPSs/kWNl0hzJs43MPhzD9FlUopzNWK+zLOILcYFauymy8tLJN/A==}
 
-  '@fontsource/zilla-slab@5.3.0':
-    resolution: {integrity: sha512-xbdDx5OESJDQqp3GIp4pjBgI+qpcg4AxnHLN15ekfJbG+ZYaOXg3uBjDpYlkuPQpey91afxHBNaqZgzluJ2FWA==}
+  '@fontsource/zilla-slab@5.3.1':
+    resolution: {integrity: sha512-RHiTkpkMUeO1wOKJdg6RyKcvHQdTsQoovzdnJFDTpJxmF8Qq7zmRgsEPkLAC39Ye7IASnqDckhLU41EZ3PdF0Q==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -2264,11 +2264,11 @@ snapshots:
     dependencies:
       '@expressive-code/core': 0.44.3
 
-  '@fontsource/atkinson-hyperlegible-mono@5.3.0': {}
+  '@fontsource/atkinson-hyperlegible-mono@5.3.1': {}
 
-  '@fontsource/atkinson-hyperlegible-next@5.3.0': {}
+  '@fontsource/atkinson-hyperlegible-next@5.3.1': {}
 
-  '@fontsource/zilla-slab@5.3.0': {}
+  '@fontsource/zilla-slab@5.3.1': {}
 
   '@img/colour@1.1.0':
     optional: true
