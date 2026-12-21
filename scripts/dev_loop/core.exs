@@ -637,9 +637,33 @@ defmodule DevLoop.Core do
   is replaced, otherwise the box goes at the end. The triage and the CI read
   the PR text, not the comments.
   """
-  def with_review_box(body, box) do
-    rest = Regex.replace(~r/\s*<details><summary>Unabhängiges Review.*?<\/details>/su, body, "")
-    String.trim_trailing(rest) <> "\n\n" <> box
+  def with_review_box(body, box), do: without_review_box(body) <> "\n\n" <> box
+
+  @doc """
+  The PR text without its review box. The box ends at a line of its own,
+  so a finding may name the closing tag inline. The review gets the claims
+  without the previous box: a box is a result, not a claim.
+  """
+  def without_review_box(body) do
+    ~r/\s*<details><summary>Unabhängiges Review.*?^<\/details>[ \t]*$/msu
+    |> Regex.replace(body, "")
+    |> String.trim_trailing()
+  end
+
+  @doc """
+  After the loop rebased the reviewed head onto main, the box holds for
+  the new head, with the old one named. A box for another commit is left
+  alone: what it reviewed is not this rebase.
+  """
+  def rebind_review_box(body, old_sha, new_sha) do
+    old = String.slice(old_sha, 0, 7)
+    new = String.slice(new_sha, 0, 7)
+
+    Regex.replace(
+      ~r/(<summary>[^<]*Gilt für\s+)`#{old}[0-9a-f]*`/u,
+      body,
+      "\\1`#{new}` · Rebase von `#{old}`"
+    )
   end
 
   @marks %{"bestanden" => "✅", "nicht bestanden" => "❌", "nicht geprüft" => "⏭"}

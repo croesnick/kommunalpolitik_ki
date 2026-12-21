@@ -181,6 +181,18 @@ defmodule PrTextTest do
     assert out =~ "vollständig"
   end
 
+  test "a finding that names the closing tag inline does not end the box early" do
+    inline = """
+    <details><summary>Unabhängiges Review · Gilt für `715d771f` · 1 Befund</summary>
+
+    - ⚪ Die Regex endet am ersten </details> im Text, #{String.duplicate("Wort ", 300)}
+
+    </details>
+    """
+
+    assert PrText.gaps(body(%{review: inline}), @head) == []
+  end
+
   test "without a head only the structure is checked" do
     assert PrText.gaps(body(), nil) == []
   end

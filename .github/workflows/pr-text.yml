@@ -1,0 +1,49 @@
+# PR-Text (#724, docs/agents/lane-protocol.md, Abschnitt „PR-Text“): prüft
+# die Struktur des PR-Texts mit scripts/pr_text.exs, dieselben Regeln wie der
+# PR-Hook interaktiver Sessions. Laeuft auch bei `edited`, damit ein
+# korrigierter Text sofort zaehlt. Ohne Job-`if`: Bot-PRs (Renovate) und
+# andere Ereignisse enden gruen im Schritt, damit der Sammel-Check „Gates“
+# den Job immer sieht.
+
+name: PR-Text
+
+on:
+  pull_request:
+    branches: ['**']
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-text-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-text:
+    name: PR-Text
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Erlang/Elixir einrichten
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      # Der PR-Text kommt ueber eine Umgebungsvariable in eine Datei, nie in
+      # die Shell-Zeile: er ist Daten, kein Code.
+      - name: PR-Text pruefen
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+        run: |
+          if [ "${AUTHOR_TYPE}" = "Bot" ]; then
+            echo "Bot-PR: kein PR-Text im Format des Lane-Protokolls verlangt."
+            exit 0
+          fi
+          printf '%s' "${BODY}" > "${RUNNER_TEMP}/body.md"
+          elixir scripts/pr_text.exs check "${RUNNER_TEMP}/body.md" "${HEAD}"

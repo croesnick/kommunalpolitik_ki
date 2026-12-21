@@ -442,6 +442,28 @@ defmodule DevLoop.CoreTest do
       refute twice =~ "abc1234"
     end
 
+    test "a box whose finding names the closing tag is replaced whole" do
+      box =
+        "<details><summary>Unabhängiges Review · Gilt für `abc1234` · 1 Befunde</summary>\n\n" <>
+          "- ⚪ `a:1` endet am ersten </details> im Text\n\n</details>"
+
+      body = Core.with_review_box("**Warum:** x. Closes #7", box)
+      assert Core.without_review_box(body) == "**Warum:** x. Closes #7"
+    end
+
+    test "after a rebase the box names the new head and the old one" do
+      box =
+        "<details><summary>Unabhängiges Review · Gilt für `abc1234` · 0 Befunde</summary>\n\nx\n\n</details>"
+
+      body = Core.with_review_box("**Warum:** x. Closes #7", box)
+
+      rebound = Core.rebind_review_box(body, "abc1234ffff", "def5678eeee")
+      assert rebound =~ "Gilt für `def5678` · Rebase von `abc1234`"
+      assert PrText.review_sha(rebound) == "def5678"
+      # a box for another commit is left alone
+      assert Core.rebind_review_box(body, "9999999aaaa", "def5678eeee") == body
+    end
+
     test "rework hints carry the severity" do
       findings = ~s(,"findings":[{"file":"a.ex","line":3,"text":"bricht","severity":"hinweis"}])
       {:ok, review} = Core.parse_review(review_json("rework", [@check], @none <> findings), 1)

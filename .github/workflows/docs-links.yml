@@ -13,12 +13,10 @@ on:
       - '**/*.md'
       - 'lychee.toml'
       - '.github/workflows/docs-links.yml'
+  # Jeder PR, ohne Pfadfilter (#724): Der Sammel-Check „Gates“ erwartet den
+  # Job bei jedem PR; offline dauert er Sekunden.
   pull_request:
-    branches: [main]
-    paths:
-      - '**/*.md'
-      - 'lychee.toml'
-      - '.github/workflows/docs-links.yml'
+    branches: ['**']
 
 permissions:
   contents: read

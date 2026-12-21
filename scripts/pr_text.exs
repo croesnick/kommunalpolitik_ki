@@ -1,7 +1,7 @@
 # Structure of a PR body (#724, docs/agents/lane-protocol.md, section
 # "PR-Text"): the part a machine can check. The PR hook
-# (.claude/hooks/pr_report.exs) loads this file; the CI check of #724 is to
-# load it too. Whether the evidence holds is the independent review's job.
+# (.claude/hooks/pr_report.exs), the workflow pr-text.yml and the dev loop
+# load this file. Whether the evidence holds is the independent review's job.
 #
 #   elixir scripts/pr_text.exs check <body-file> [<head-sha>]
 
@@ -89,7 +89,8 @@ defmodule PrText do
   def visible_words(body) do
     body
     |> String.replace(~r/```.*?```/s, " ")
-    |> String.replace(~r/<details>.*?<\/details>/s, " ")
+    # the box ends at a line of its own, so a finding may name the tag inline
+    |> String.replace(~r/<details>.*?^<\/details>[ \t]*$/ms, " ")
     |> String.replace(~r/<!--.*?-->/s, " ")
     |> String.split("\n")
     |> Enum.reject(&String.starts_with?(String.trim_leading(&1), "|"))

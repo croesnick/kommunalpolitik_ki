@@ -1,0 +1,48 @@
+# Sammel-Check „Gates“ (#724): der eine Pflicht-Check der Branch Protection.
+# Wartet, bis jeder Check am Head fertig ist, und ist rot, wenn einer
+# scheitert, uebersprungen oder abgebrochen wird oder ein erwarteter nie
+# laeuft (scripts/gates.exs). Ein uebersprungener Job meldet bei GitHub
+# „Success“ an einen Pflicht-Check; deshalb sind die einzelnen Jobs nicht
+# selbst Pflicht.
+#
+# Den Version-PR legt versionen.yml mit dem GITHUB_TOKEN an; seine Pushes
+# starten keine pull_request-Workflows. versionen.yml startet diesen
+# Workflow deshalb per workflow_dispatch auf dem Branch `versionen`.
+
+name: Gates
+
+on:
+  pull_request:
+    branches: ['**']
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: gates-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    name: Gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Erlang/Elixir einrichten
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      - name: Auf alle Checks am Head warten
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          REF: ${{ github.event.pull_request.head.ref || github.ref_name }}
+        run: elixir scripts/gates.exs wait "${GITHUB_REPOSITORY}" "${SHA}" "${REF}"

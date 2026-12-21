@@ -1,4 +1,4 @@
-<!-- Format: docs/agents/lane-protocol.md, Abschnitt „PR-Text“. Der Titel ist die Zusammenfassung in einer Zeile. Höchstens 250 Wörter sichtbare Prosa; Tabellen, Code und die Review-Box zählen nicht. Der PR-Hook lehnt den PR ab, solange ein „(AUSFÜLLEN)“ übrig ist; dieselbe Prüfung in der CI folgt mit #724. Der Merge schließt das Ticket nur mit „Closes #<n>“; erledigt der PR es bewusst nur teilweise: „Refs #<n>“ und ein Satz, was offen bleibt. -->
+<!-- Format: docs/agents/lane-protocol.md, Abschnitt „PR-Text“. Der Titel ist die Zusammenfassung in einer Zeile. Höchstens 250 Wörter sichtbare Prosa; Tabellen, Code und die Review-Box zählen nicht. PR-Hook und CI (pr-text.yml) lehnen den PR ab, solange ein „(AUSFÜLLEN)“ übrig ist. Der Merge schließt das Ticket nur mit „Closes #<n>“; erledigt der PR es bewusst nur teilweise: „Refs #<n>“ und ein Satz, was offen bleibt. -->
 
 **Warum:** (AUSFÜLLEN) Anlass in ein bis drei Sätzen. Closes #(AUSFÜLLEN)
 **Feedback gewünscht zu:** (AUSFÜLLEN) eine konkrete Stelle oder „nichts Besonderes“
