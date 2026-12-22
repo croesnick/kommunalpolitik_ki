@@ -121,7 +121,7 @@ touch ~/.dev-loop/TAKEOVER                               # laufende Stufe von Ha
 ## Bekannte Grenzen (v1)
 
 - Seriell, eine Lane. Parallele Lanes sind bewusst offen.
-- **A-Tier ohne echten Lauf:** Die Abnahme von A-Tier braucht einen echten Lauf. Ohne Aufsicht trägt das erst die Mock-Welt (#347). Bis dahin endet A-Tier bei „In Review“.
+- **A-Tier ohne echten Lauf:** Die Abnahme von A-Tier braucht einen echten Lauf. Ohne Aufsicht trägt das erst die Mock-Welt (#349). Bis dahin endet A-Tier bei „In Review“.
 - **`DoctorBootTest`:** Er läuft nur noch per Tag und startet im Standardlauf keinen llama-server mehr (#392, gemergt in #396). Der Staging-Pfad hängt weiterhin fest an `~/.local/share/komki`, `KOMKI_HOME` umgeht ihn nicht — relevant nur für getaggte Läufe.
 - **Erschöpftes Konto:** Die Erkennung beruht auf den dokumentierten Meldungen („You've hit your … limit“, „spend limit reached“; `code.claude.com/docs/en/errors`, abgerufen am 2026-11-07). Am 2026-11-07 um 19:57 griff sie an einem echten Limit: `claude` meldete „You've hit your session limit · resets 8pm (Europe/Berlin)“ (HTTP 429), und dieselbe Stufe lief auf `tt` weiter.
 - **Sandbox-Probe auf `tt`:** Lief am 2026-11-07 mit `--check-sandbox --account tt`. Drei Versuche lehnten die Regeln von Claude Code ab. Das Lesen von `~/.config/gh` und `~/.ssh` scheiterte an der Sandbox des Betriebssystems („Operation not permitted“). Die Positivkontrollen liefen.

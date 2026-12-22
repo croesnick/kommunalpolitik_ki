@@ -393,9 +393,10 @@ optional AZ und schreibt eine strukturierte Berichtsnotiz.
 
 ## Lückenübersicht
 
-Alle offenen Lücken sind als GitHub-Issues erfasst. Diese Sektion listet sie
-thematisch mit Issue-Nummer und primär betroffenem Workflow. Detaillierte
-Beschreibungen stehen in den jeweiligen Issues unter
+Die Lücken sind als GitHub-Issues erfasst. Einige davon sind geparkt, also
+geschlossen mit dem Label `geparkt`. Diese Sektion listet sie thematisch mit
+Issue-Nummer und primär betroffenem Workflow. Detaillierte Beschreibungen
+stehen in den jeweiligen Issues unter
 https://github.com/croesnick/kommunalpolitik_ki/issues.
 
 ### Datenmodell / Integration

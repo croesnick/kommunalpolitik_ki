@@ -6,9 +6,9 @@ query($endCursor: String) {
         number title body createdAt updatedAt
         labels(first: 20) { nodes { name } }
         parent { number }
-        blockedBy(first: 20) { nodes { number state } }
-        closedByPullRequestsReferences(first: 10) { nodes { number state } }
-        comments(last: 50) { nodes { authorAssociation body } }
+        blockedBy(first: 20) { nodes { number state duplicateOf { number } } }
+        timelineItems(last: 1, itemTypes: [REOPENED_EVENT]) { nodes { ... on ReopenedEvent { createdAt } } }
+        comments(last: 100) { nodes { authorAssociation body } }
       }
     }
   }

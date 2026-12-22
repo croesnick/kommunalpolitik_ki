@@ -1,6 +1,6 @@
 # Ticket-Triage: offen ist nur, was wir bauen wollen
 
-Stand: 2026-12-22. Ein offenes Ticket nennt ein Ergebnis, das wir bauen wollen und prüfen können. Alles andere ist geschlossen und bleibt über die Suche auffindbar. Dieses Dokument regelt, was ein Ticket werden darf, wann es zugeht und wie ein Durchgang abläuft. `scripts/tickets.exs` prüft die Regeln.
+Stand: 2026-12-22. Ein offenes Ticket nennt ein Ergebnis, das wir bauen wollen und prüfen können. Alles andere ist geschlossen und bleibt über die Suche auffindbar. Dieses Dokument regelt, was ein Ticket werden darf, wann es zugeht und wie ein Durchgang abläuft. `scripts/tickets.exs` prüft davon, was sich zählen lässt: Zustand, Stufe, Ziel, Abnahmepunkte, Fristen, Grenzen, Verweise und Blocker. Ob ein Titel das Ergebnis nennt und ein Zielbild gut ist, bleibt ein Urteil.
 
 **Maßstab** (nutzende Person, 22.12.2026): Ratsarbeit mit vertraulichen Dokumenten via KI sicher ermöglichen. Was darauf nicht einzahlt, braucht einen eigenen guten Grund.
 
@@ -12,7 +12,7 @@ Drei Fragen, in dieser Reihenfolge:
 
 1. **Gehört der Fund in den laufenden PR?** Kleine Funde in den Dateien, die der PR ohnehin ändert, behebt der PR selbst.
 2. **Gibt es das schon?** Offene und geschlossene Tickets durchsuchen: `gh issue list --state all --search "<Begriff>"`. Steht dort etwas zum selben Ergebnis, kommt der Fund als Kommentar dazu. Ein geparktes Ticket wird wieder geöffnet statt neu geschrieben.
-3. **Würden wir es in den nächsten drei Monaten bauen?** Wenn nein, kommt ein Satz als Kommentar an das passende Ziel. Eine Idee ist kein Ticket, eine offene Frage auch nicht. Fragen stehen als Liste im Ziel oder im Ticket, das die Antwort braucht.
+3. **Würden wir es in den nächsten drei Monaten bauen?** Wenn nein, kommt ein Satz in die Liste „Noch kein Ticket“ des passenden Ziels. Eine Idee ist kein Ticket, eine offene Frage auch nicht. Fragen stehen als Liste im Ziel oder im Ticket, das die Antwort braucht.
 
 Bestätigte Fehler, Sicherheitsfunde und falsche Zusagen an Nutzende bekommen immer ein Ticket. Kann der Fehler heute niemanden treffen, wird es gleich geparkt, mit dem Ereignis, das ihn gefährlich macht. Mehrere kleine Funde derselben Datei oder Schnittstelle werden **ein** Ticket.
 
@@ -28,7 +28,7 @@ Bestätigte Fehler, Sicherheitsfunde und falsche Zusagen an Nutzende bekommen im
 
 Ob ein Ticket auf einen PR oder ein anderes Ticket wartet, steht nicht in einem Label. Das wissen `Closes #<n>` im PR und die nativen Abhängigkeiten (`gh issue edit <n> --add-blocked-by <m>`).
 
-**Ziele** sind Tickets mit dem Label `ziel`. Sie beschreiben einen Zustand, an dem man merkt, dass man angekommen ist, und sammeln ihre Tickets als Sub-Issues. Was für später notiert ist, steht als Liste im Ziel.
+**Ziele** sind Tickets mit dem Label `ziel`. Sie beschreiben einen Zustand, an dem man merkt, dass man angekommen ist, und sammeln ihre Tickets als Sub-Issues. Was für später notiert ist, steht als Liste im Ziel: geparkte Tickets und Ideen, die noch kein Ticket sind.
 
 ## Grenzen
 
@@ -42,6 +42,8 @@ Die Zahlen sind Richtwerte für eine Person mit unter zehn Stunden in der Woche.
 
 ## Schließen, ohne die Historie zu verlieren
 
+Eine Session schließt Tickets nur im Auftrag der nutzenden Person, im wöchentlichen oder in einem großen Durchgang. Ein Bot schließt nie von selbst.
+
 | Grund | Beleg im Schlusskommentar | Befehl |
 |---|---|---|
 | Erledigt | PR oder Commit auf `main` und die Stelle, je Punkt aus „Fertig, wenn“ | `gh issue close <n> --reason completed` |
@@ -52,16 +54,17 @@ Die Zahlen sind Richtwerte für eine Person mit unter zehn Stunden in der Woche.
 
 - **Nichts löschen, nichts verschieben.** Nummern stehen in PRs, Commits und Doku.
 - **Der alte Text bleibt.** Ein neues Zielbild kommt nach oben, der bisherige Text darunter in einen aufklappbaren Block „Bisheriger Text“. Steht das gültige Zielbild in einem Kommentar, kommt das neue ebenfalls als Kommentar, denn der jüngste Kommentar der nutzenden Person mit `## Zielbild` gilt für das Gate `Abnahme`.
-- **Finger weg bei offenem PR.** Nennt ein offener PR das Ticket mit `Closes`, bleiben Text und Nummern der Abnahmepunkte, wie sie sind. `Abnahme` vergleicht PR und Ticket.
+- **Finger weg bei offenem PR.** Nennt ein offener PR das Ticket mit `Closes`, auch einer auf einem anderen Branch als `main`, bleiben Text und Nummern der Abnahmepunkte, wie sie sind. `Abnahme` vergleicht PR und Ticket.
 - **Erst übernehmen, dann schließen.** Bei „Aufgegangen“ steht der Inhalt schon im Zielticket, bevor das alte zugeht.
+- **Blocker ziehen mit um.** Für GitHub ist ein geschlossener Blocker erledigt, auch wenn seine Arbeit im Zielticket weitergeht. Was auf das alte Ticket gewartet hat, wartet danach auf das Zielticket.
 - **Ein Verweis führt zu etwas Lebendigem.** Das Ziel eines Duplikats ist offen oder erledigt, nie selbst verworfen. `scripts/tickets.exs` findet Kreise und tote Verweise.
-- **Zurückholen kostet nichts.** `gh issue reopen <n>`. Geparktes finden: `gh issue list --state closed --label geparkt --search "<Begriff>"`.
+- **Zurückholen kostet nichts.** `gh issue reopen <n>`, dann `gh issue edit <n> --remove-label geparkt --add-label needs-triage`. Die Frist für `needs-triage` beginnt damit neu. Geparktes finden: `gh issue list --state closed --label geparkt --search "<Begriff>"`.
 
 ## Der wöchentliche Durchgang
 
 Etwa eine Viertelstunde, nutzende Person mit einer Session:
 
-1. `elixir scripts/tickets.exs show` im eigenen Terminal laufen lassen. Es zeigt die Ziele mit ihren Tickets und darunter jeden Regelverstoß.
+1. `elixir scripts/tickets.exs show` im eigenen Terminal laufen lassen. Es zeigt die Ziele mit ihren Tickets und darunter jeden Verstoß gegen eine zählbare Regel.
 2. Offene PRs zuerst: Ein Ticket mit fertigem PR braucht einen Merge, kein neues Ticket ([pr-triage.md](pr-triage.md)).
 3. Jedes `needs-triage` entscheiden: Zielbild und Ziel geben, ins passende Ticket übernehmen, parken oder verwerfen.
 4. `next` neu setzen. Zuerst zählt, was das vorderste Ziel voranbringt.
@@ -74,7 +77,7 @@ Wenn viele Tickets auf einmal dran sind, etwa nach einem Audit:
 2. **Gegenprüfen.** Wer schließt, hat nicht vorgeschlagen. Eine zweite Session schlägt den Beleg jeder Schließung nach. Eine Konfidenz in Prozent ersetzt das nicht.
 3. **Im Zweifel offen lassen.** Eine falsche Schließung kostet mehr als ein offenes Ticket.
 4. **Neue Zielbilder brauchen ein GO.** Schreibt eine Session das Zielbild eines `ai:a-tier`- oder `ai:b-tier`-Tickets neu, bekommt es `ready-for-human`. Der Dev-Loop hält ein Zielbild im Ticket für bestätigt. Erst die nutzende Person setzt `ready-for-agent`.
-5. **In kleinen Paketen schreiben.** Erst Ziele und neue Texte, dann Übernahmen, zuletzt die Schließungen. GitHub bricht einen Aufruf nach etwa zehn Sekunden ab, das reicht für rund 14 Änderungen. Nach einem Abbruch zuerst den Stand vergleichen, dann wiederholen. Sonst stehen Kommentare doppelt da.
+5. **In kleinen Paketen schreiben.** Erst Ziele und neue Texte, dann Übernahmen, zuletzt die Schließungen. Am 22.12.2026 brach GitHub einen Aufruf nach etwa zehn Sekunden ab, das reichte für rund 14 Änderungen. Nach einem Abbruch zuerst den Stand vergleichen, dann wiederholen. Sonst stehen Kommentare doppelt da.
 6. **Messen.** `scripts/tickets.exs` vorher und nachher.
 
 ## Woher die Regeln kommen
@@ -83,11 +86,11 @@ Abgerufen am 22.12.2026.
 
 | Quelle | Was wir übernehmen |
 |---|---|
-| [VS Code Sweeper](https://code.visualstudio.com/blogs/2026/12/10/vscode-sweeper) (Microsoft, 10.12.2026) | Beleg für jede Schließung und eine Zweitprüfung. Von rund 90 Vorschlägen mit hoher Konfidenz war dort mindestens jeder fünfte falsch. „Offen lassen“ ist der Normalfall |
+| [VS Code Sweeper](https://code.visualstudio.com/blogs/2026/12/10/vscode-sweeper) (Microsoft, 10.12.2026) | Beleg für jede Schließung und eine Zweitprüfung. Dort gilt die Zweitprüfung nur für Schließungen mit nachprüfbarer Behauptung, bei uns für alle. Von rund 90 Vorschlägen mit hoher Konfidenz war dort mindestens jeder fünfte falsch. „Offen lassen“ ist der Normalfall |
 | [VS Code, Issues Triaging](https://github.com/microsoft/vscode/wiki/Issues-Triaging) und [Automated Issue Triaging](https://github.com/microsoft/vscode/wiki/Automated-Issue-Triaging) (April 2025) | Ideen haben eine Frist. Finden sie dort in 60 Tagen nicht genug Stimmen, schließt sie ein Bot. Solo gibt es keine Stimmen, deshalb entscheidet Frage 3 oben |
 | [Linear Method](https://linear.app/method/introduction) (ohne Datum) | Ein kleiner Backlog: Wichtiges kommt von selbst wieder. [Ein Ticket ist eine Aufgabe](https://linear.app/method/write-issues-not-user-stories) mit klarem Ergebnis |
 | [Shape Up, Kapitel 7](https://basecamp.com/shapeup/2.1-chapter-07) (Basecamp, ohne Datum) | Bewusst wählen, was als Nächstes kommt, statt eine lange Liste zu pflegen |
-| [claude-code #35923](https://github.com/anthropics/claude-code/issues/35923) (März 2026, Angaben des Meldenden) | Warnung: Ein Bot schloss 36 Tickets als Duplikate voneinander, bis keines mehr offen war. Deshalb die Regel zum lebendigen Verweis |
-| [triage-Skill von Matt Pocock](https://www.aihero.dev/burn-through-your-backlog-with-my-triage-skill) (Mai 2026) | Zustände für Mensch und Agent. Abgelehntes bleibt mit Grund auffindbar |
+| [claude-code #35923](https://github.com/anthropics/claude-code/issues/35923) (März 2026, Angaben des Meldenden) | Warnung: In 36 Fällen (gezählt in #19267 dort) schloss ein Bot Tickets als Duplikate voneinander, bis keines mehr offen war. Deshalb die Regel zum lebendigen Verweis |
+| [triage-Skill von Matt Pocock](https://www.aihero.dev/burn-through-your-backlog-with-my-triage-skill) (zuletzt geändert im Mai 2026) | Zustände für Mensch und Agent. Abgelehntes bleibt mit Grund auffindbar |
 
 Nicht übernommen: Stimmen zählen, Zuständige zuweisen, automatisches Schließen. Das löst Probleme großer Teams mit fremden Meldenden.

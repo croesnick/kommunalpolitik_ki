@@ -6,11 +6,12 @@
 #   elixir scripts/tickets.exs check    # broken rules only; exit 1 if there are any
 #
 # In the sandbox of an interactive session a script cannot use the gh login.
-# Fetch both answers with plain gh commands there and pass them as files:
+# Fetch the answers with plain gh commands there and pass them as files:
 #
 #   gh api graphql --paginate --slurp -F query=@scripts/tickets/open.graphql
 #   gh api graphql --paginate --slurp -F query=@scripts/tickets/closed.graphql
-#   elixir scripts/tickets.exs show <open.json> <closed.json>
+#   gh api graphql --paginate --slurp -F query=@scripts/tickets/prs.graphql
+#   elixir scripts/tickets.exs show <open.json> <closed.json> <prs.json>
 
 Code.require_file("abnahme.exs", __DIR__)
 
@@ -23,10 +24,13 @@ defmodule Tickets do
   @quiet_days 90
 
   @goal "ziel"
+  # Labels of an issue that was closed on purpose.
+  @shut ~w(geparkt wontfix)
   @states ~w(needs-triage ready-for-agent ready-for-human)
   @tiers ~w(ai:s-tier ai:a-tier ai:b-tier)
   # Renovate keeps its dashboard in an issue of its own.
   @bot_title "Dependency Dashboard"
+  @repo "croesnick/kommunalpolitik_ki"
 
   def limits,
     do: %{
@@ -63,13 +67,16 @@ defmodule Tickets do
   # An issue that waits for triage owes nothing but a decision in time.
   defp ticket_findings(ticket, by_number, now) do
     if "needs-triage" in ticket.labels do
-      late(ticket, ticket.created, @triage_days, now, "wartet auf die Triage") ++
-        one_of(ticket, @states, "Zustand")
+      late(ticket, ticket.opened, @triage_days, now, "wartet auf die Triage") ++
+        one_of(ticket, @states, "Zustand") ++
+        shut_finding(ticket)
     else
       one_of(ticket, @states, "Zustand") ++
         one_of(ticket, @tiers, "Stufe") ++
         goal_finding(ticket, by_number) ++
         criteria_finding(ticket) ++
+        shut_finding(ticket) ++
+        folded_findings(ticket, by_number) ++
         late(ticket, ticket.updated, @quiet_days, now, "liegt unberührt")
     end
   end
@@ -80,6 +87,24 @@ defmodule Tickets do
       [] -> [{ticket.number, "#{name} fehlt (#{Enum.join(labels, ", ")})"}]
       many -> [{ticket.number, "#{name} mehrfach (#{Enum.join(many, ", ")})"}]
     end
+  end
+
+  defp shut_finding(ticket) do
+    for label <- @shut,
+        label in ticket.labels,
+        do: {ticket.number, "ist offen, trägt aber `#{label}`"}
+  end
+
+  # GitHub counts a blocker as done once it is closed, also as a duplicate.
+  # Its open target still blocks, unless it is the ticket itself.
+  defp folded_findings(ticket, by_number) do
+    for {blocker, target} <- ticket.folded,
+        target != ticket.number,
+        Map.has_key?(by_number, target),
+        target not in ticket.blockers,
+        do:
+          {ticket.number,
+           "Blocker ##{blocker} ging in ##{target} auf, ##{target} fehlt als Blocker"}
   end
 
   defp goal_finding(ticket, by_number) do
@@ -182,14 +207,16 @@ defmodule Tickets do
 
   # -- GitHub -------------------------------------------------------------
 
-  @queries for name <- ~w(open closed), do: Path.join([__DIR__, "tickets", name <> ".graphql"])
+  @queries for name <- ~w(open closed prs),
+               do: Path.join([__DIR__, "tickets", name <> ".graphql"])
 
   def main([command]), do: report(command, Enum.map(@queries, &fetch/1))
-  def main([command, open, closed]), do: report(command, Enum.map([open, closed], &File.read!/1))
+  def main([command | files]), do: report(command, Enum.map(files, &File.read!/1))
 
   defp report(command, answers) do
-    [open, closed] = Enum.map(answers, &nodes/1)
-    open = Enum.map(open, &issue/1)
+    [open, closed, prs] = Enum.map(answers, &nodes/1)
+    closing = closing(prs)
+    open = Enum.map(open, &issue(&1, closing))
     closed = Map.new(closed, &{&1["number"], {&1["stateReason"], &1["duplicateOf"]["number"]}})
 
     if command == "show", do: IO.puts(overview(open) <> "\n")
@@ -205,8 +232,20 @@ defmodule Tickets do
     end
   end
 
+  @doc """
+  The open PRs that close an issue, as `%{issue => [pr]}`. Read from their
+  texts like the check "Abnahme" does: GitHub links no issue to a PR that is
+  based on another branch than `main`.
+  """
+  def closing(prs) do
+    pairs =
+      for pr <- prs, issue <- Abnahme.closes(pr["body"] || "", @repo), do: {issue, pr["number"]}
+
+    Enum.group_by(pairs, &elem(&1, 0), &elem(&1, 1))
+  end
+
   @doc "An issue of the API in the shape the rules read."
-  def issue(node) do
+  def issue(node, closing \\ %{}) do
     %{
       number: node["number"],
       title: node["title"],
@@ -214,13 +253,25 @@ defmodule Tickets do
       labels: names(node["labels"]),
       parent: node["parent"]["number"],
       blockers: open_numbers(node["blockedBy"]),
-      prs: open_numbers(node["closedByPullRequestsReferences"]),
+      folded:
+        for(
+          %{"duplicateOf" => %{"number" => target}} = blocker <- node["blockedBy"]["nodes"],
+          do: {blocker["number"], target}
+        ),
+      prs: Map.get(closing, node["number"], []),
       comments:
         for(
           c <- node["comments"]["nodes"],
           do: %{"author_association" => c["authorAssociation"], "body" => c["body"]}
         ),
-      created: time(node["createdAt"]),
+      # The time in triage starts again when an issue comes back.
+      opened:
+        time(
+          case node["timelineItems"]["nodes"] do
+            [%{"createdAt" => reopened}] -> reopened
+            [] -> node["createdAt"]
+          end
+        ),
       updated: time(node["updatedAt"])
     }
   end
@@ -243,8 +294,30 @@ defmodule Tickets do
   end
 
   defp nodes(answer),
-    do: answer |> JSON.decode!() |> Enum.flat_map(& &1["data"]["repository"]["issues"]["nodes"])
+    do:
+      answer
+      |> JSON.decode!()
+      |> Enum.flat_map(fn page ->
+        [connection] = Map.values(page["data"]["repository"])
+        connection["nodes"]
+      end)
 end
 
-if match?([command | _] when command in ["show", "check"], System.argv()),
-  do: Tickets.main(System.argv())
+# Only when this file is the script itself: the test loads it too.
+argv = System.argv()
+script = Enum.at(:init.get_plain_arguments(), -(length(argv) + 1)) || ~c""
+
+if Path.basename(to_string(script)) == Path.basename(__ENV__.file) do
+  case argv do
+    [command | files] when command in ["show", "check"] and length(files) in [0, 3] ->
+      Tickets.main(argv)
+
+    _ ->
+      IO.puts(
+        :stderr,
+        "Aufruf: elixir scripts/tickets.exs show|check [<open.json> <closed.json> <prs.json>]"
+      )
+
+      System.halt(2)
+  end
+end

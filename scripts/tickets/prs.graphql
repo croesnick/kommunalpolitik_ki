@@ -1,0 +1,8 @@
+query($endCursor: String) {
+  repository(owner: "croesnick", name: "kommunalpolitik_ki") {
+    pullRequests(states: OPEN, first: 50, after: $endCursor) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number body }
+    }
+  }
+}
