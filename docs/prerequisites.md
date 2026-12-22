@@ -704,7 +704,7 @@ nutzenden Person), „Workflows“ (keine Änderungen unter
 `komki-agent-app`, Account ist die App-ID. Er steht nie in einer
 Befehlszeile. Die Agenten-Sandboxen sperren das Verzeichnis des
 Schlüsselbunds (`~/Library/Keychains`). Als Datei gibt es ihn nur kurz beim
-Schlüsseltausch, in einem ebenfalls gesperrten Ort, siehe unten.
+Schlüsseltausch, siehe unten.
 
 **Anlegen, prüfen, Token** (im eigenen Terminal, nicht in einer Sandbox):
 
