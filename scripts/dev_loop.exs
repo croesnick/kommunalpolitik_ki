@@ -208,8 +208,9 @@ defmodule DevLoop do
         :ok
 
       {:error, out} ->
+        # The reason comes last, after the lines about app and rights.
         abort(
-          "Die GitHub App der Agenten kann keine PRs anlegen (docs/prerequisites.md): #{String.slice(out, 0, 400)}"
+          "Die GitHub App der Agenten kann keine PRs anlegen (docs/prerequisites.md): #{String.slice(out, -1200..-1//1)}"
         )
     end
   end

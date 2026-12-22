@@ -46,7 +46,7 @@ Jede Stufe läuft als frische Session ohne Oberfläche (`claude -p`). Die Prompt
 
 - **Nur das Skript schreibt nach GitHub.** Agenten bekommen kein Token. Sie arbeiten im Worktree und übergeben ihre Ergebnisse als Dateien unter `.dev-loop/` (gitignored): `pr.md`, `brief.md`, `blocked.md`, `screenshots.json`, `review.json`, `po.json`.
 - **PAT:** Fine-grained, nur für dieses Repo. Er liegt im Schlüsselbund unter `dev-loop-gh-pat`. Das Skript reicht ihn als `GH_TOKEN` nur an die eigenen `gh`-Aufrufe und an `git push` über HTTPS weiter.
-- **PRs öffnet die GitHub App der Agenten** (`komki-agent[bot]`, #736), damit die nutzende Person sie freigeben kann. Der Loop ruft dafür den Starter `komki-pr-loop` der schreibgeschützten Installation auf (`make komki-pr-install`, [interaktive-sessions.md](interaktive-sessions.md#prs-als-app-öffnen)), nicht das Skript seines Checkouts. Alles andere schreibt weiter der PAT. Vor jedem echten Lauf prüft er Installation und App. Er bricht ab, wenn die installierte Kopie fehlt oder einen anderen Stand hat als sein Checkout, oder wenn Schlüssel, Installation der App oder Rechte nicht stimmen.
+- **PRs öffnet die GitHub App der Agenten** (`komki-agent[bot]`, #736), damit die nutzende Person sie freigeben kann. Der Loop ruft dafür den Starter `komki-pr-loop` der schreibgeschützten Installation auf (`make komki-pr-install`, [interaktive-sessions.md](interaktive-sessions.md#prs-als-app-öffnen)), nicht das Skript seines Checkouts. Alles andere schreibt weiter der PAT. Vor jedem echten Lauf prüft er Installation und App. Er bricht ab, wenn die installierte Kopie fehlt, wenn `agent_app.exs` oder `pr_text.exs` darin anders sind als in seinem Checkout, oder wenn Schlüssel, Installation der App oder Rechte nicht stimmen.
 - **Kommentar-Filter:** Das Repo ist öffentlich, und jede Kommentar-Zeile würde in einem unbeaufsichtigten Prompt landen — oder ein Zielbild bestätigen. Nur Kommentare des Repository-Owners erreichen Auswahl, Prompts und Marker-Zählung. Der Loop und die PO schreiben unter demselben Login und tragen zusätzlich ihre Marker; vor jedem echten Lauf prüft das Skript einmalig `gh api user` und bricht ab, wenn der PAT nicht als dieser Owner schreibt. Bei Tickets fremder Autoren zählt der Körper nicht als bestätigtes Zielbild — ein Zielbild verlangt dann einen Kommentar des Owners —, und die Prompts erklären den Körper eines Fremden zu Daten, nicht zu Anweisungen. Fork-PRs sieht der Loop überhaupt nicht: Auswahl, Belegung und Marker zählen nur PRs aus dem Basis-Repo, Fremde können also keine Tickets still belegen.
 - **Agenten:**
   - `--permission-mode auto --permission-prompts none`
@@ -99,7 +99,7 @@ touch ~/.dev-loop/TAKEOVER                               # laufende Stufe von Ha
      | Permission | Zugriff | Wofür |
      |---|---|---|
      | Contents | Read and write | Branch pushen, Squash-Merge, Branch nach dem Merge löschen |
-     | Pull requests | Read and write | PR anlegen, Review-Kommentare, mergen |
+     | Pull requests | Read and write | PR-Text und Labels ändern, Review-Kommentare, mergen (PRs öffnet die App) |
      | Issues | Read and write | Tickets und Blocker lesen, kommentieren, zuweisen, `ready-for-human` setzen |
      | Actions | Read-only | CI-Läufe zum Head-SHA abfragen |
      | Metadata | Read-only | Pflicht, setzt GitHub automatisch |
@@ -115,7 +115,8 @@ touch ~/.dev-loop/TAKEOVER                               # laufende Stufe von Ha
    - Einziger Pflicht-Check ist der Sammel-Check „Gates“ (#724, [Lane-Protokoll](lane-protocol.md#pr-text-what-changes-acceptance-gaps-review)). Er wartet auf alle Checks am Head und ist rot, wenn einer scheitert, übersprungen wird oder fehlt. Bis zum 21.12.2026 waren „Elixir quality gates“ und „komki-anzeige (Node-Tests)“ Pflicht.
    - Die Regel gilt auch für Admins (`enforce_admins`). Der Loop handelt mit dem PAT als `croesnick`, also als Admin, und ohne diese Einstellung könnte er die Checks umgehen. Folge: Auch von Hand geht nichts mehr direkt auf `main`, alles läuft über einen PR.
    - Force-Push und Löschen von `main` sind gesperrt.
-5. **Probe:** `elixir scripts/dev_loop.exs --check-sandbox`, danach einmal `--only <n>` unter Aufsicht.
+5. **GitHub App der Agenten** anlegen und mit `make komki-pr-install` den Starter installieren ([prerequisites.md](../prerequisites.md#github-app-der-agenten-komki-agent-736)). Der Loop öffnet damit seine PRs.
+6. **Probe:** `elixir scripts/dev_loop.exs --check-sandbox`, danach einmal `--only <n>` unter Aufsicht.
 
 ## Bekannte Grenzen (v1)
 
