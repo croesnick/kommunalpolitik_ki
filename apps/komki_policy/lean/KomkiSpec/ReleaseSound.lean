@@ -21,7 +21,8 @@ Aktionsfreigabe bridges the basis and the conditions of the bindings, for
 `emit` and `transfer` also the recipient check (CONTRACT.md § 4.6). RFC 0003
 gives it no rule with a formula (R.6.1), and `Step` has one case per rule. A
 Lockerung (R.5.7) is not a regular `Step`, because A.3 holds only without one.
-Which bindings a Lockerung needs a Befugnis for is open (#638).
+The model follows the contract: a Befugnis only for a binding whose readers
+miss an observer. R.5.7 asks more; decided in #603, #614 changes the contract.
 
 `release_single_use`: once `advance` has committed the planned consumption,
 the same release never permits again, at that stand or any later one (B.8,
@@ -153,13 +154,15 @@ theorem recipientsIncluded_of_blockers {registry : Registry} (wf : registry.Well
 /-! ## Aktionsfreigabe (§ 4.6) -/
 
 /-- The premises of the Aktionsfreigabe branch for the operation `op`
-(CONTRACT.md § 4.6 steps 1–3): the output prerequisites, what no GO bridges,
+(CONTRACT.md § 4.6 steps 1–3): an output operation and its prerequisites, what no GO bridges,
 then the release checks. The base facts, the binding conditions and, for
 `emit` and `transfer`, the recipient test are what the release bridges; they
 are no fields. -/
 structure AktionDerivable (registry : Registry) (snapshot : Snapshot) (op : String)
     (release : Release)
     (stand : Stand) (callHash : String) : Prop where
+  /-- Only an output has a release branch: no GO admits an object. -/
+  output : op = "emit" ∨ op = "transfer" ∨ op = "store"
   /-- Step 1 (#628): the output has a content digest. -/
   digest : (snapshot.fact? "output_content_digest").isSome = true
   /-- Step 1 (#628): the object is `classified`, not in quarantine. -/
@@ -175,7 +178,8 @@ structure AktionDerivable (registry : Registry) (snapshot : Snapshot) (op : Stri
   /-- Step 3: call hash, window, nonce, scope and authority. -/
   releaseValid : ReleaseValid registry release stand callHash
 
-/-- § 4.6: an Aktionsfreigabe bridges neither a missing digest nor a
+/-- § 4.6: an Aktionsfreigabe permits only an output (`emit`, `store`,
+`transfer`), never an `admit`. It bridges neither a missing digest nor a
 quarantine, neither an invalid contract nor a dropped binding; for `store`
 neither the recipient test (#417) nor an unproven observer list (#432). -/
 theorem aktion_permit {registry : Registry} {snapshot : Snapshot} {intent : Intent}
@@ -184,15 +188,15 @@ theorem aktion_permit {registry : Registry} {snapshot : Snapshot} {intent : Inte
     (h : deriveWithRelease registry snapshot intent release stand c = .decision (.permit proposal))
     (hk : release.kind = "aktionsfreigabe") :
     AktionDerivable registry snapshot intent.operation release stand c := by
-  obtain ⟨_, _, _, hdig, hcls, _⟩ := release_decision h
+  obtain ⟨_, hop, _, hdig, hcls, _⟩ := release_decision h
   obtain ⟨hb, _, _, henv⟩ := releaseBlockers_nil h
   obtain ⟨env, henv⟩ := Option.isSome_iff_exists.1 henv
   have hko : (release.kind == "offenlegungsfreigabe") = false := by rw [hk]; decide
   simp only [releaseBlockers, hko, Bool.false_eq_true, ite_false, aktionBlockers,
     List.append_eq_nil_iff] at hb
   obtain ⟨⟨⟨⟨hw, hobs⟩, hpres⟩, hrec⟩, hchecks⟩ := hb
-  refine ⟨hdig, hcls, workspace_blockers_nil hw, fun hh => ?_, fun hs => ?_, fun hs => ?_,
-    releaseChecks_nil.1 hchecks⟩
+  refine ⟨by simpa [outputOperations] using hop, hdig, hcls, workspace_blockers_nil hw,
+    fun hh => ?_, fun hs => ?_, fun hs => ?_, releaseChecks_nil.1 hchecks⟩
   · rw [List.contains_iff_mem.2 hh] at hpres
     have := preservation_blockers_nil (by simpa using hpres)
     rwa [checkedLabel_handover hh] at this
@@ -210,7 +214,7 @@ every binding of λ(y) whose readers miss an observer of the store carries
 the entry {authority of the release, `readers`, `art`}. Stated without
 `lockerungsbeduerftig` and `befugnis`, which the branch computes with: a
 mistake there breaks `offenlegung_permit`, even if `derive.ex` has the same
-one. R.5.7 asks the Befugnis for every removed binding (#638). -/
+one. R.5.7 asks the Befugnis for every removed binding (#603). -/
 def BerechtigtZurLockerung (registry : Registry) (snapshot : Snapshot) (release : Release)
     (art : String) : Prop :=
   ∀ b ∈ snapshot.yLabel, ∀ env, registry.environment? snapshot.environment = some env →

@@ -445,7 +445,7 @@ theorem decodeRegistry_transformations_sorted {j : JVal} {registry : Registry}
   exact Json.mergeSort_keys_sorted _
 
 /-- On a decoded registry the catalog offers its matching transformations
-sorted by id (`entry_transformations`: in the registry's order). -/
+sorted by id. -/
 theorem matchingTransformations_sorted {j : JVal} {registry : Registry}
     (h : decodeRegistry j = .ok registry) (c : CatalogCtx) :
     ∃ ts : List (String × List String),

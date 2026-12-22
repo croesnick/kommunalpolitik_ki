@@ -3,7 +3,7 @@ import KomkiSpec.Input
 import KomkiSpec.CallHash
 
 /-!
-# Open release questions as theorems (#354, #638, #673)
+# Where releases deviate from RFC 0003, as theorems (#354, #603, #673)
 
 `enginePath_handover` (A.3 along a path) covers the normal branch with a
 proof tree only. An Aktionsfreigabe decides without one, and for `emit` and
@@ -14,16 +14,17 @@ checks recipients only for `unbridgeableOps`, that is `store`; CONTRACT.md
 snapshot in the validated domain where the normal branch denies with
 `recipient_not_allowed` and an Aktionsfreigabe for the same call permits.
 RFC 0003 A.3 (corollary) and R.5.7 ask otherwise, and by R.6.1 an
-Aktionsfreigabe is no Lockerung; whether it may keep doing this is open in
-#354. Should #354 close the gap, this theorem fails and tells.
+Aktionsfreigabe is no Lockerung. #354 decided against it for `transfer`
+(#614 builds that); `emit` is open. Once the gap closes, this theorem fails
+and tells.
 
-`ReleaseGap638.offenlegung_drops_without_befugnis` records the second open
-question, #638: an Offenlegungsfreigabe removes a binding from the label
+`ReleaseGap638.offenlegung_drops_without_befugnis` records the second
+deviation (#638, now #603): an Offenlegungsfreigabe removes a binding from the label
 without its authority's Befugnis when the binding's readers already cover
 the store, while R.5.7 asks the Befugnis for every removed binding. With
 the binding its operation rules go too (§ 4.9 step 8). The fixture
 `case_offenlegung_permit` is such a case already: `web-oeffentlich-fall@1`
-goes without a Befugnis.
+goes without a Befugnis. Decided for R.5.7; #614 changes contract and engine.
 
 `ReleaseGap673.release_any_environment` records #673: the call hash binds
 digest, object, operation and workspace, not the environment
@@ -121,7 +122,7 @@ theorem validated : snapshot.validated registry = true := by
   simp [Snapshot.validated, Snapshot.wellFormed, snapshot, registry, sortStrings, sortDedup]
   decide
 
-/-- The question of #638: an Offenlegungsfreigabe that removes `b2` from the
+/-- The gap of #603 (found as #638): an Offenlegungsfreigabe that removes `b2` from the
 object's label (`b2 ∈ L ∖ L'`) without any Befugnis of its authority for
 `b2` permits the store, because `b2`'s readers already cover the store's
 observers. R.5.7 asks the Befugnis for every removed binding. -/
