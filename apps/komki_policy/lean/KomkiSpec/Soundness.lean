@@ -1,4 +1,5 @@
 import KomkiSpec.Calculus
+import KomkiSpec.EvaluatorSound
 import KomkiSpec.Verify
 
 /-!
@@ -61,10 +62,21 @@ def RecipientsIncluded (registry : Registry) (snapshot : Snapshot) (L : Set Stri
   ∃ env, registry.environment? snapshot.environment = some env ∧
       {o | o ∈ env} ⊆ recipients registry.rules L
 
-/-- `binding_condition(b)` for the operation `a`, the P_b(σ) of R.5.2: b has
-an expression for `a`, and it evaluates to `true` on the snapshot. -/
+/-- `binding_condition(b)` for the operation `a`, the P_b(σ) of R.5.2: b is
+registered, it has a rule for `a` (a missing one forbids, § 4.3.9), and the
+rule holds on the snapshot's facts as § 3 reads it. Stated without `eval` and
+without `Registry.ruleExpr?`, which the model computes with. -/
 def BindingCondition (registry : Registry) (snapshot : Snapshot) (a b : String) : Prop :=
-  ∃ j e, registry.ruleExpr? b a = some j ∧ Expr.ofJVal j = some e ∧ eval snapshot.fact? e = .true
+  ∃ bd j e, registry.binding? b = some bd ∧ bd.operations.lookup a = some j ∧
+    Expr.ofJVal j = some e ∧ Holds snapshot.fact? e
+
+/-- The model computes `BindingCondition`. -/
+theorem bindingCondition_iff {registry : Registry} {snapshot : Snapshot} {a b : String} :
+    BindingCondition registry snapshot a b ↔
+      ∃ j e, registry.ruleExpr? b a = some j ∧ Expr.ofJVal j = some e ∧
+        eval snapshot.fact? e = .true := by
+  simp only [BindingCondition, Registry.ruleExpr?, Option.bind_eq_some_iff, eval_true_iff]
+  grind
 
 /-- Admit is derivable (CONTRACT.md § 4.3), stated without `verify` and without
 a tree: every field speaks about registry and snapshot only. One field per
@@ -302,7 +314,7 @@ theorem condition_of_conditionOk {rule b : String} (hb : p.strField? "binding" =
   | some j =>
     cases he : Expr.ofJVal j with
     | none => simp [conditionOk, hb, hj, he] at h
-    | some e => exact ⟨j, e, hj, he, by simp_all [conditionOk]⟩
+    | some e => exact bindingCondition_iff.2 ⟨j, e, hj, he, by simp_all [conditionOk]⟩
 
 end Steps
 
@@ -538,8 +550,8 @@ theorem verify_emit_assigns (hop : intent.operation = "emit")
 Basis_Γ(σ) collects what § 4.3 checks besides the recipient test and the
 conditions: x is not in quarantine (R.5.4), Gültig_Γ(W), the base facts of
 § 4.2, and a known environment (unknown recipients are missing evidence,
-not ∅, R.5.1). ρ_Γ(σ) is that environment's observers. P_b(σ) evaluates b's
-admit expression to `true`; a binding without one fails (CONTRACT.md § 2.1). -/
+not ∅, R.5.1). ρ_Γ(σ) is that environment's observers. P_b(σ): b's admit rule
+holds; a binding without one fails (CONTRACT.md § 2.1). -/
 def admitSituation (registry : Registry) (snapshot : Snapshot) : Situation String String where
   base := snapshot.classification = "classified" ∧ snapshot.workspaceValid = true ∧
     (∀ n ∈ admitBaseFacts, snapshot.fact? n = some (.bool true)) ∧
@@ -552,8 +564,8 @@ Speicherung and Übergabe R.5.6), read from the snapshot. Basis_Γ(σ): the
 snapshot prerequisite of #628 (a digest that identifies the output, a
 classified object), Gültig_Γ(W), the base facts of § 4.5 and a known
 environment. ρ_Γ(σ) is that environment's observers: the room's for `emit`,
-the store's or the target's for `store` and `transfer`. P_b(σ) evaluates b's
-expression for `a` to `true`. -/
+the store's or the target's for `store` and `transfer`. P_b(σ): b's rule for
+`a` holds. -/
 def outputSituation (registry : Registry) (snapshot : Snapshot)
     (a : String) : Situation String String where
   base := (snapshot.fact? "output_content_digest").isSome = true ∧

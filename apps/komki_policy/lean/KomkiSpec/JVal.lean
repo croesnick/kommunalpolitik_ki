@@ -7,9 +7,9 @@ key-sorted lists with unique keys, so structural equality is Elixir's map
 equality, with floats kept apart from integers. `JVal.beq` writes it out:
 for this nested type `deriving BEq` would be opaque to proofs and
 `deriving DecidableEq` fails, but proofs about concrete trees need to
-compute `==`. The soundness theorems for `verify` never unfold it; every
-check they rely on matches on patterns instead of comparing with `==`.
-`derive_verifies` needs that a value equals itself (`JVal.beq_refl`).
+compute `==`. `derive_verifies` needs that a value equals itself
+(`JVal.beq_refl`), `eval_true_iff` that `==` holds for equal values only
+(`JVal.eq_of_beq`, EvaluatorSound.lean).
 -/
 
 namespace KomkiSpec

@@ -13,42 +13,6 @@ permitted.
 
 namespace KomkiSpec
 
-/-- What `deriveWithRelease` checked before it decided. -/
-theorem release_decision {registry : Registry} {snapshot : Snapshot} {intent : Intent}
-    {release : Release} {stand : Stand}
-    {c : String} {d : ReleaseDecision}
-    (h : deriveWithRelease registry snapshot intent release stand c = .decision d) :
-    (registry.environment? snapshot.environment).isSome = true ∧
-      outputOperations.contains intent.operation = true ∧
-    (release.kind = "aktionsfreigabe" ∨
-      (release.kind = "offenlegungsfreigabe" ∧ intent.operation = "store")) ∧
-    (snapshot.facts.lookup "output_content_digest").isSome = true ∧
-      snapshot.classification = "classified" ∧
-    (∀ bs, d = .deny bs →
-      bs = releaseBlockers registry snapshot intent.operation release stand c) := by
-  unfold deriveWithRelease at h
-  split at h; · cases h
-  next h1 =>
-  split at h; · cases h
-  next h2 =>
-  split at h; · cases h
-  next h3 =>
-  split at h; · cases h
-  next h4 =>
-  split at h; · cases h
-  next h5 =>
-  refine ⟨by simpa [Option.isSome_iff_ne_none] using h1, by simpa using h2, ?_, by simpa using h4,
-    by simpa using h5, ?_⟩
-  · by_cases hk : release.kind = "aktionsfreigabe"
-    · exact Or.inl hk
-    · right
-      simp_all
-  · intro bs hd
-    subst hd
-    split at h
-    · cases h
-    · next hb => cases h; rfl
-
 /-- An Aktionsfreigabe offer of a release catalog: the release was one, no
 code of the denial is beyond any GO, and the offer names the call. -/
 theorem release_catalog_aktion_mem {registry : Registry} {c : CatalogCtx} {codes : List String}

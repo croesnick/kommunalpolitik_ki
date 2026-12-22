@@ -874,4 +874,43 @@ defmodule KomkiPolicy.DeriveTest do
       assert ["ziellabel_unknown"] == Enum.map(blockers, & &1["code"])
     end
   end
+
+  # The one entry the permit of case_offenlegung_permit rests on is
+  # {nutzende-person, readers, ratsprojekte-essenz} at fraktion-intern@1.
+  # Each test changes one part of it.
+  describe "Offenlegungsfreigabe: Lockerungsbefugnis (§ 4.9 Schritt 6)" do
+    defp decide_with_befugnis(change) do
+      {snapshot, intent, release, stand} = offenlegung_case()
+
+      reg =
+        registry_with(
+          &update_in(&1, ["bindings", "fraktion-intern@1", "relaxation_authorities"], fn [entry] ->
+            [Map.merge(entry, change)]
+          end)
+        )
+
+      {:ok, decision} = Derive.decide_with_release(reg, snapshot, intent, release, stand)
+      {decision["decision"], for(b <- decision["blockers"] || [], do: {b["code"], b["binding"]})}
+    end
+
+    @befugnis_fehlt {"deny", [{"lockerungsbefugnis_fehlt", "fraktion-intern@1"}]}
+
+    test "die passende Befugnis erlaubt die Lockerung" do
+      assert {"permit", []} == decide_with_befugnis(%{})
+    end
+
+    test "Befugnis einer anderen Autorität: deny" do
+      assert @befugnis_fehlt == decide_with_befugnis(%{"authority" => "vorstand"})
+    end
+
+    test "Befugnis für operations oder auflagen statt readers: deny" do
+      for restriction <- ["operations", "auflagen"] do
+        assert @befugnis_fehlt == decide_with_befugnis(%{"restriction" => restriction})
+      end
+    end
+
+    test "Befugnis für eine andere Ausgabeart: deny" do
+      assert @befugnis_fehlt == decide_with_befugnis(%{"output" => "freigabe-notiz"})
+    end
+  end
 end

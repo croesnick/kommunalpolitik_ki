@@ -18,10 +18,6 @@ namespace KomkiSpec
     (mkPremise n k e).kind = k := rfl
 @[simp] theorem mkPremise_value {n k : String} {e : List (String × JVal)} :
     (mkPremise n k e).value = true := rfl
-theorem mkPremise_get {n k key : String} {e : List (String × JVal)} :
-    (mkPremise n k e).get? key =
-      ([("name", JVal.str n), ("kind", JVal.str k), ("value", JVal.bool true)] ++ e).lookup key :=
-  rfl
 @[simp] theorem basisPremise_name {snapshot : Snapshot}
     {n : String} : (basisPremise snapshot n).name = n := rfl
 @[simp] theorem basisPremise_kind {snapshot : Snapshot} {n : String} :
@@ -30,18 +26,6 @@ theorem mkPremise_get {n k key : String} {e : List (String × JVal)} :
     (conditionPremise registry r b).name = "binding_condition" := rfl
 @[simp] theorem conditionPremise_kind {registry : Registry} {r b : String} :
     (conditionPremise registry r b).kind = "condition" := rfl
-theorem conditionPremise_binding {registry : Registry} {r b : String} :
-    (conditionPremise registry r b).strField? "binding" = some b := by
-  simp [conditionPremise, mkPremise, Premise.strField?, Premise.get?, List.lookup]
-
-theorem conditionBindings_conditions {registry : Registry} {rule : String} (L : List String) :
-    conditionBindings (L.map (conditionPremise registry rule)) = L := by
-  induction L with
-  | nil => rfl
-  | cons b bs ih =>
-    unfold conditionBindings at ih ⊢
-    rw [List.map_cons, List.filterMap_cons, ih]
-    simp [conditionPremise_binding]
 
 theorem strings_strs (xs : List String) : strings? (xs.map JVal.str) = some xs := by
   induction xs with
@@ -51,11 +35,10 @@ theorem strings_strs (xs : List String) : strings? (xs.map JVal.str) = some xs :
     rw [List.map_cons, List.mapM_cons, ih]
     rfl
 
-
 theorem conditionPremise_ok {registry : Registry} {snapshot : Snapshot} {rule b : String}
     (h : BindingCondition registry snapshot rule b) :
     premiseOk registry snapshot rule (conditionPremise registry rule b) = true := by
-  obtain ⟨j, e, hj, he, hev⟩ := h
+  obtain ⟨j, e, hj, he, hev⟩ := bindingCondition_iff.1 h
   simp [premiseOk, conditionOk, conditionPremise, mkPremise, Premise.strField?, Premise.get?,
     List.lookup, hj, he, hev]
 

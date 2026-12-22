@@ -8,7 +8,8 @@ A release branch permits without a tree (`proof: null`, CONTRACT.md § 4.6
 step 4), so `verify` has nothing to check, and the proofs read
 `deriveWithRelease` directly, in two layers:
 
-1. `releaseBlockers_nil` splits a permit into its lists of blockers; one lemma
+1. `release_decision` names what the branch checked before it decided.
+   `releaseBlockers_nil` splits a permit into its lists of blockers; one lemma
    per list turns "no blocker" into the proposition it establishes
    (`releaseChecks_nil`, `*_blockers_nil`).
 2. `AktionDerivable` and `OffenlegungDerivable` state the premises of § 4.6
@@ -50,6 +51,44 @@ theorem releaseChecks_nil {registry : Registry} {release : Release} {stand : Sta
   unfold releaseChecks ReleaseValid
   simp only [List.append_eq_nil_iff, window_nil_iff, beq_iff_eq, List.contains_iff_mem]
   cases stand.consumed.lookup release.nonce <;> simp [and_assoc]
+
+/-- What `deriveWithRelease` checked before it decided: a known environment,
+an operation and a kind of release it supports (`require_supportable/2`), and
+the output prerequisites of #628, a digest and a `classified` object. -/
+theorem release_decision {registry : Registry} {snapshot : Snapshot} {intent : Intent}
+    {release : Release} {stand : Stand}
+    {c : String} {d : ReleaseDecision}
+    (h : deriveWithRelease registry snapshot intent release stand c = .decision d) :
+    (registry.environment? snapshot.environment).isSome = true ∧
+      outputOperations.contains intent.operation = true ∧
+    (release.kind = "aktionsfreigabe" ∨
+      (release.kind = "offenlegungsfreigabe" ∧ intent.operation = "store")) ∧
+    (snapshot.facts.lookup "output_content_digest").isSome = true ∧
+      snapshot.classification = "classified" ∧
+    (∀ bs, d = .deny bs →
+      bs = releaseBlockers registry snapshot intent.operation release stand c) := by
+  unfold deriveWithRelease at h
+  split at h; · cases h
+  next h1 =>
+  split at h; · cases h
+  next h2 =>
+  split at h; · cases h
+  next h3 =>
+  split at h; · cases h
+  next h4 =>
+  split at h; · cases h
+  next h5 =>
+  refine ⟨by simpa [Option.isSome_iff_ne_none] using h1, by simpa using h2, ?_, by simpa using h4,
+    by simpa using h5, ?_⟩
+  · by_cases hk : release.kind = "aktionsfreigabe"
+    · exact Or.inl hk
+    · right
+      simp_all
+  · intro bs hd
+    subst hd
+    split at h
+    · cases h
+    · next hb => cases h; rfl
 
 /-- The permit of a release branch: no blocker at all. -/
 theorem releaseBlockers_nil {registry : Registry} {snapshot : Snapshot} {intent : Intent}
@@ -114,13 +153,17 @@ theorem recipientsIncluded_of_blockers {registry : Registry} (wf : registry.Well
 /-! ## Aktionsfreigabe (§ 4.6) -/
 
 /-- The premises of the Aktionsfreigabe branch for the operation `op`
-(CONTRACT.md § 4.6 steps 2 and 3): what no GO bridges, then the release
-checks. The base facts, the binding conditions and, for `emit` and
-`transfer`, the recipient test are what the release bridges; they are no
-fields. -/
+(CONTRACT.md § 4.6 steps 1–3): the output prerequisites, what no GO bridges,
+then the release checks. The base facts, the binding conditions and, for
+`emit` and `transfer`, the recipient test are what the release bridges; they
+are no fields. -/
 structure AktionDerivable (registry : Registry) (snapshot : Snapshot) (op : String)
     (release : Release)
     (stand : Stand) (callHash : String) : Prop where
+  /-- Step 1 (#628): the output has a content digest. -/
+  digest : (snapshot.fact? "output_content_digest").isSome = true
+  /-- Step 1 (#628): the object is `classified`, not in quarantine. -/
+  classified : snapshot.classification = "classified"
   /-- Step 2: a GO revives no invalid contract. -/
   workspaceValid : snapshot.workspaceValid = true
   /-- Step 2, `store` and `transfer`: a GO restores no dropped binding, B_W ⊆ λ(y). -/
@@ -132,22 +175,23 @@ structure AktionDerivable (registry : Registry) (snapshot : Snapshot) (op : Stri
   /-- Step 3: call hash, window, nonce, scope and authority. -/
   releaseValid : ReleaseValid registry release stand callHash
 
-/-- § 4.6: an Aktionsfreigabe bridges neither an invalid contract nor a
-dropped binding; for `store` neither the recipient test (#417) nor an
-unproven observer list (#432). -/
+/-- § 4.6: an Aktionsfreigabe bridges neither a missing digest nor a
+quarantine, neither an invalid contract nor a dropped binding; for `store`
+neither the recipient test (#417) nor an unproven observer list (#432). -/
 theorem aktion_permit {registry : Registry} {snapshot : Snapshot} {intent : Intent}
     {release : Release} {stand : Stand}
     {c : String} {proposal : Proposal} (wf : registry.WellFormed)
     (h : deriveWithRelease registry snapshot intent release stand c = .decision (.permit proposal))
     (hk : release.kind = "aktionsfreigabe") :
     AktionDerivable registry snapshot intent.operation release stand c := by
+  obtain ⟨_, _, _, hdig, hcls, _⟩ := release_decision h
   obtain ⟨hb, _, _, henv⟩ := releaseBlockers_nil h
   obtain ⟨env, henv⟩ := Option.isSome_iff_exists.1 henv
   have hko : (release.kind == "offenlegungsfreigabe") = false := by rw [hk]; decide
   simp only [releaseBlockers, hko, Bool.false_eq_true, ite_false, aktionBlockers,
     List.append_eq_nil_iff] at hb
   obtain ⟨⟨⟨⟨hw, hobs⟩, hpres⟩, hrec⟩, hchecks⟩ := hb
-  refine ⟨workspace_blockers_nil hw, fun hh => ?_, fun hs => ?_, fun hs => ?_,
+  refine ⟨hdig, hcls, workspace_blockers_nil hw, fun hh => ?_, fun hs => ?_, fun hs => ?_,
     releaseChecks_nil.1 hchecks⟩
   · rw [List.contains_iff_mem.2 hh] at hpres
     have := preservation_blockers_nil (by simpa using hpres)
@@ -159,40 +203,54 @@ theorem aktion_permit {registry : Registry} {snapshot : Snapshot} {intent : Inte
         checkedLabel_handover (by decide)
     exact recipientsIncluded_of_blockers wf henv (by simpa [unbridgeableOps, hck] using hrec)
 
-/-- Which release branch exists (`require_supportable/2`). -/
-theorem release_supportable {registry : Registry} {snapshot : Snapshot} {intent : Intent}
-    {release : Release}
-    {stand : Stand} {c : String} {d : ReleaseDecision}
-    (h : deriveWithRelease registry snapshot intent release stand c = .decision d) :
-    release.kind = "aktionsfreigabe" ∨
-      (release.kind = "offenlegungsfreigabe" ∧ intent.operation = "store") := by
-  unfold deriveWithRelease at h
-  split at h; · cases h
-  split at h; · cases h
-  split at h; · cases h
-  next hs =>
-  simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.or_eq_true, Bool.and_eq_true,
-    beq_iff_eq] at hs
-  exact hs
-
 /-! ## Offenlegungsfreigabe (§ 4.9) -/
 
 /-- BerechtigtZurLockerung (R.5.7) as CONTRACT.md § 4.9 step 6 reads it:
 every binding of λ(y) whose readers miss an observer of the store carries
-the Befugnis of the release's authority for the Ausgabeart `art`. R.5.7
-asks it for every removed binding (#638). -/
+the entry {authority of the release, `readers`, `art`}. Stated without
+`lockerungsbeduerftig` and `befugnis`, which the branch computes with: a
+mistake there breaks `offenlegung_permit`, even if `derive.ex` has the same
+one. R.5.7 asks the Befugnis for every removed binding (#638). -/
 def BerechtigtZurLockerung (registry : Registry) (snapshot : Snapshot) (release : Release)
     (art : String) : Prop :=
-  ∀ b ∈ lockerungsbeduerftig registry snapshot.objectLabels (actualRecipients registry snapshot),
-    befugnis registry b release.authority art = true
+  ∀ b ∈ snapshot.yLabel, ∀ env, registry.environment? snapshot.environment = some env →
+    ¬ {o | o ∈ env} ⊆ registry.rules.readers b →
+      ∃ bd, registry.binding? b = some bd ∧ (release.authority, "readers", art) ∈ bd.befugnisse
+
+/-- No Befugnis blocker: the release's authority may relax every binding that
+needs it. -/
+theorem berechtigt_of_blockers {registry : Registry} {snapshot : Snapshot} {release : Release}
+    (h : befugnisBlockers registry snapshot release = []) :
+    BerechtigtZurLockerung registry snapshot release (release.ausgabeart.getD "") := by
+  intro b hb env henv hmiss
+  obtain ⟨o, ho, hno⟩ := Set.not_subset.1 hmiss
+  unfold befugnisBlockers at h
+  rw [checkedLabel_handover (by decide), List.filterMap_eq_nil_iff] at h
+  have hbef : befugnis registry b release.authority (release.ausgabeart.getD "") = true := by
+    simpa using h b (List.mem_filter.2 ⟨hb, by
+      cases hbd : registry.binding? b with
+      | none => rfl
+      | some bd =>
+        have hno : o ∉ bd.readers := by simpa [Registry.rules, Registry.readersOf, hbd] using hno
+        have ho : o ∈ actualRecipients registry snapshot := by
+          simpa [actualRecipients, henv, mem_sortStrings] using ho
+        simpa using ⟨o, ho, hno⟩⟩)
+  unfold befugnis at hbef
+  cases hbd : registry.binding? b with
+  | none => simp [hbd] at hbef
+  | some bd => exact ⟨bd, rfl, by simpa [hbd, and_assoc] using hbef⟩
 
 /-- The premises of the Offenlegungsfreigabe branch (CONTRACT.md § 4.9 steps
-2–7), for a `store`: those of the Aktionsfreigabe, the closed Ausgabeart and
+1–7), for a `store`: those of the Aktionsfreigabe, the closed Ausgabeart and
 Ziellabel, the Befugnis for every relaxed binding, and the recipient test
 under the Ziellabel instead of λ(y). -/
 structure OffenlegungDerivable (registry : Registry) (snapshot : Snapshot) (release : Release)
     (stand : Stand)
     (callHash : String) : Prop where
+  /-- Step 1 (#628): the output has a content digest. -/
+  digest : (snapshot.fact? "output_content_digest").isSome = true
+  /-- Step 1 (#628): the object is `classified`, not in quarantine. -/
+  classified : snapshot.classification = "classified"
   /-- Step 2: a GO revives no invalid contract. -/
   workspaceValid : snapshot.workspaceValid = true
   /-- Step 3: y enters the Lockerung with every binding of W, B_W ⊆ λ(y). -/
@@ -221,8 +279,9 @@ theorem offenlegung_permit {registry : Registry} {snapshot : Snapshot} {intent :
     (h : deriveWithRelease registry snapshot intent release stand c = .decision (.permit proposal))
     (hk : release.kind = "offenlegungsfreigabe") :
     intent.operation = "store" ∧ OffenlegungDerivable registry snapshot release stand c := by
+  obtain ⟨_, _, hkind, hdig, hcls, _⟩ := release_decision h
   have hop : intent.operation = "store" := by
-    rcases release_supportable h with h' | h'
+    rcases hkind with h' | h'
     · exact absurd (hk.symm.trans h') (by decide)
     · exact h'.2
   obtain ⟨hb, _, _, henv⟩ := releaseBlockers_nil h
@@ -247,17 +306,13 @@ theorem offenlegung_permit {registry : Registry} {snapshot : Snapshot} {intent :
     cases hbb : registry.binding? b with
     | some _ => rfl
     | none => exact absurd (List.any_eq_true.2 ⟨b, hb, by simp [hbb]⟩) hknown
-  refine ⟨hop, workspace_blockers_nil hw, preservation_blockers_nil hpres,
+  refine ⟨hop, hdig, hcls, workspace_blockers_nil hw, preservation_blockers_nil hpres,
     releaseChecks_nil.1 hchecks, env_blockers_nil hobs, ⟨art, hra, hart.trans hra, hza⟩, hreg,
-    ?_, ?_⟩
-  · intro b hb
-    unfold befugnisBlockers at hbef
-    rw [hck, List.filterMap_eq_nil_iff] at hbef
-    simpa using hbef b hb
-  · unfold ziellabelRecipientBlockers at hrec
-    have hall : (release.ziellabel.all fun b => (registry.binding? b).isSome) = true :=
-      List.all_eq_true.2 hreg
-    exact recipientsIncluded_of_blockers wf henv (by simpa [hall] using hrec)
+    berechtigt_of_blockers hbef, ?_⟩
+  unfold ziellabelRecipientBlockers at hrec
+  have hall : (release.ziellabel.all fun b => (registry.binding? b).isSome) = true :=
+    List.all_eq_true.2 hreg
+  exact recipientsIncluded_of_blockers wf henv (by simpa [hall] using hrec)
 
 /-! ## Single use (§ 2.7, B.8) -/
 

@@ -79,6 +79,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     {:top, "intent_ref", 7},
     {:top, "checked_label", ["b-eins@1", 7]},
     {:top, "checked_label", "b-eins@1"},
+    {:top, "checked_label", ["buergerfall-4711@1", "buergerfall-4711@1"]},
     {:top, "premises", %{}},
     {:drop_top, "schema"},
     {:drop_top, "intent_ref"}
@@ -149,6 +150,8 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["schema"], "komki-registry/1"},
     {["zusatz"], true},
     {["registry_id"], "Reg 1"},
+    {["registry_id"], "reg-drt\n"},
+    {["registry_id"], "reg--drt"},
     {["observers"], "o-a"},
     {["observers"], []},
     {["observers"], [7]},
@@ -173,6 +176,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["bindings"], 7},
     {["bindings"], %{}},
     {["bindings", "kein-ref"], @binding_spec},
+    {["bindings", "b-neu@1\n"], @binding_spec},
     {["bindings", "b-neu@1"], 7},
     {["bindings", "b-neu@1"], Map.put(@binding_spec, "zusatz", 1)},
     {["bindings", "b-neu@1"], Map.put(@binding_spec, "readers", "o-a")},
@@ -463,6 +467,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["call_hash"], String.upcase(@hex)},
     {["call_hash"], String.duplicate("a", 63) <> "g"},
     {["call_hash"], String.duplicate("g", 64)},
+    {["call_hash"], @hex <> "\n"},
     {["scope"], "Scope"},
     {["authority"], nil},
     {["valid_from"], -1},
@@ -501,6 +506,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["scope"], 7},
     {["as_of"], "50"},
     {["as_of"], -5},
+    {["as_of"], 50.0},
     {["version"], 3.0},
     {["consumed"], :delete},
     {["consumed"], []},
@@ -522,6 +528,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     {["nonce"], 7},
     {["stand_ref"], "stand-drt@03"},
     {["stand_ref"], "stand-drt@"},
+    {["stand_ref"], "stand-fremd@3"},
     {["call_hash"], "abc"},
     {["call_hash"], String.duplicate("g", 64)},
     {["stand_version_after"], -1}
@@ -686,7 +693,7 @@ defmodule KomkiPolicy.LeanSpecTest do
     assert constants["proof_rules"] == Derive.proof_rules()
     assert constants["output_operations"] == Derive.output_operations()
     assert constants["handover_operations"] == Derive.handover_operations()
-    # verifyReasons_grounded holds for exactly the codes verify.ex reports.
+    # The model reports exactly the codes verify.ex reports.
     assert Enum.sort(constants["reason_codes"]) == Enum.sort(@verify_codes)
 
     for rule <- Derive.proof_rules() do
@@ -720,6 +727,7 @@ defmodule KomkiPolicy.LeanSpecTest do
             audit_attacks() ++
               unknown_conditions() ++
               shape_proofs() ++
+              disguised_trees() ++
               stage_pairs() ++ for({s, i} <- worlds, p <- proofs, do: {s, i, p}) do
         {raw, registry, snapshot, intent, proof}
       end
@@ -1505,6 +1513,33 @@ defmodule KomkiPolicy.LeanSpecTest do
 
   defp refute_condition(%{"kind" => "condition"} = premise), do: %{premise | "value" => false}
   defp refute_condition(premise), do: premise
+
+  # § 2.5: the right name with another kind, well-formed for that kind, so
+  # the check that belongs to the name is skipped.
+  defp disguised_trees do
+    {:ok, registry} = Registry.compile(fixture("registry.json"))
+
+    for dir <- ~w(case_permit case_emit_permit case_store_permit case_transfer_permit),
+        snapshot = fixture(dir <> "/snapshot.json"),
+        intent = fixture(dir <> "/intent.json"),
+        tree = derived_proof(registry, snapshot, intent),
+        {premise, i} <- Enum.with_index(tree["premises"]),
+        kind <- ~w(object_check fact computed condition) -- [premise["kind"]] do
+      {snapshot, intent, update_premise(tree, i, fn _ -> disguise(premise["name"], kind) end)}
+    end
+  end
+
+  defp disguise(name, kind) do
+    Map.merge(
+      %{"name" => name, "kind" => kind, "value" => true},
+      case kind do
+        "object_check" -> %{"object" => "x@v1", "classification" => "classified"}
+        "fact" -> %{"fact" => name, "source" => "s", "source_kind" => "test"}
+        "computed" -> %{}
+        "condition" -> %{"binding" => "b-eins@1", "expression" => true}
+      end
+    )
+  end
 
   defp off_domain_trees do
     {:ok, registry} = Registry.compile(fixture("registry.json"))

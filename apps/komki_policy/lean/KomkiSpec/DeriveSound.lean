@@ -94,7 +94,8 @@ theorem clean_recipient {registry : Registry} {rho checked : List String} :
 theorem clean_condition {registry : Registry} {snapshot : Snapshot} {rule b : String} :
     Clean (conditionFindings registry snapshot rule b) ↔
       BindingCondition registry snapshot rule b := by
-  unfold Clean conditionFindings BindingCondition
+  rw [bindingCondition_iff]
+  unfold Clean conditionFindings
   split
   · next h =>
     simp only [blocking, List.cons_ne_nil, false_and, false_iff, not_exists, not_and]
@@ -433,8 +434,8 @@ theorem RecipientsIncluded.refines {L : Set String} (h : RecipientsIncluded regi
 
 theorem BindingCondition.refines {a b : String} (h : BindingCondition registry snapshot a b) :
     BindingCondition registry snapshot' a b := by
-  obtain ⟨j, e, hj, he, hev⟩ := h
-  exact ⟨j, e, hj, he, eval_true_stable hR.facts hev⟩
+  obtain ⟨j, e, hj, he, hev⟩ := bindingCondition_iff.1 h
+  exact bindingCondition_iff.2 ⟨j, e, hj, he, eval_true_stable hR.facts hev⟩
 
 theorem derivable_refines {rule : String}
     (h : Derivable registry snapshot rule) : Derivable registry snapshot' rule := by
