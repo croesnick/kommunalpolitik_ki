@@ -52,6 +52,7 @@ The template is [`.github/pull_request_template.md`](../../.github/pull_request_
   - „Was sich ändert“ names a repository path in backticks that the diff does not touch. A path that is only mentioned goes without backticks or into another section.
   - an `N…` row with „Diff“ as its check names a path in backticks that the diff touches. A path that only the ticket's point names is shown and does not block.
   - `## Abnahme` holds no table or more than one.
+- **Opened as the app.** Agents open their PRs as the GitHub App `komki-agent`, so that the human can approve them (#736): in an interactive session with `komki-pr` ([interaktive-sessions.md](interaktive-sessions.md#prs-als-app-öffnen)), in the dev loop by the script.
 - **One required check.** Branch protection requires only `Gates` ([`scripts/gates.exs`](../../scripts/gates.exs), workflow `gates.yml`). It waits for every check on the head and is red when one fails, is skipped or cancelled, or when an expected check never runs. A skipped job reports success to a required check on GitHub, so the single jobs are not required themselves. `Gates` turns red as soon as one check fails and then ends. After a re-run of that check, re-run `Gates` too (`gh run rerun <run-id>`).
 - **What slipped through.** When a review or the human finds something that no checkpoint caught, propose a new checkpoint, ideally as an automatic check ([pruefpunkte.md](pruefpunkte.md#neue-prüfpunkte)). The human decides whether it goes in.
 

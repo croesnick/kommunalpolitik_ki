@@ -100,6 +100,53 @@ defmodule DevLoop.GitHubTest do
     assert GitHub.pr_body(ctx, 401) == "## Prüfbericht"
   end
 
+  # A fake elixir stands in for scripts/agent_app.exs and notes its call.
+  defp fake_app(dir, output, code) do
+    fake = Path.join(dir, "bin/elixir")
+
+    File.write!(fake, """
+    #!/bin/sh
+    printf '%s\\n' "$@" > "#{dir}/args"
+    printf '%s' "$GH_TOKEN" > "#{dir}/token"
+    while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cat "$2" > "#{dir}/body"; shift; done
+    printf '%s\\n' "#{output}"
+    exit #{code}
+    """)
+
+    File.chmod!(fake, 0o755)
+  end
+
+  test "create_pr opens the PR through the app, not with the PAT", %{dir: dir, ctx: ctx} do
+    fake_app(dir, "https://github.com/croesnick/kommunalpolitik_ki/pull/77", 0)
+    ctx = Map.put(ctx, :dry_run, false)
+    assert GitHub.create_pr(ctx, "loop/12", "Titel", "Text", ["ohne-changeset"]) == 77
+
+    assert [script, "pr-vor-review", "--head", "loop/12", "--title", "Titel" | rest] =
+             dir |> Path.join("args") |> File.read!() |> String.split("\n", trim: true)
+
+    assert script =~ ~r{/scripts/agent_app\.exs$}
+    assert ["--body-file", _, "--label", "ohne-changeset"] = rest
+    assert File.read!(Path.join(dir, "body")) == "Text"
+    assert File.read!(Path.join(dir, "token")) == ""
+  end
+
+  test "create_pr raises if the app fails, even after the PR exists", %{dir: dir, ctx: ctx} do
+    fake_app(dir, "https://github.com/croesnick/kommunalpolitik_ki/pull/77", 1)
+
+    assert_raise RuntimeError, ~r{pull/77}, fn ->
+      GitHub.create_pr(Map.put(ctx, :dry_run, false), "loop/12", "T", "x")
+    end
+
+    assert GitHub.create_pr(Map.put(ctx, :dry_run, true), "loop/12", "T", "x") == 0
+  end
+
+  test "check_app passes on what the app's check says", %{dir: dir} do
+    fake_app(dir, "Kein Schlüssel", 1)
+    assert {:error, "Kein Schlüssel" <> _} = GitHub.check_app()
+    fake_app(dir, "gut", 0)
+    assert GitHub.check_app() == :ok
+  end
+
   test "main_red? is nil on pending, green and gh failure, red otherwise", %{
     dir: dir,
     ctx: ctx

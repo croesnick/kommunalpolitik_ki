@@ -12,6 +12,7 @@ defmodule AgentAppTest do
   use ExUnit.Case, async: true
 
   @repo "https://github.com/croesnick/kommunalpolitik_ki"
+  @script Path.expand("../../agent_app.exs", __DIR__)
 
   test "the manifest asks for exactly the PR and CI rights, no webhook, and stays private" do
     m = AgentApp.manifest("komki-agent", @repo, "http://127.0.0.1:4711/callback")
@@ -140,6 +141,43 @@ defmodule AgentAppTest do
     end
 
     assert {:error, _} = AgentApp.repo_from_remote("https://gitlab.com/x/y.git")
+  end
+
+  test "pr needs a branch, a title and an absolute body file, and knows nothing else" do
+    good = ~w(--head loop/12 --title T --body-file /tmp/b.md --label a --label b)
+
+    assert AgentApp.pr_args(good) ==
+             {:ok, %{head: "loop/12", title: "T", file: "/tmp/b.md", labels: ["a", "b"]}}
+
+    for {bad, reason} <- [
+          {~w(--title T --body-file /b), "--head"},
+          {~w(--head ../../x --title T --body-file /b), "--head"},
+          {~w(--head a/../../x --title T --body-file /b), "--head"},
+          {~w(--head a?x=1 --title T --body-file /b), "--head"},
+          {~w(--head x --body-file /b), "--title"},
+          {~w(--head x --title T --body-file b.md), "absoluten"},
+          {~w(--head x --title T --body-file /b --repo o/r), "--repo"},
+          {~w(--head x --title T --body-file /b extra), "extra"}
+        ] do
+      assert {:error, text} = AgentApp.pr_args(bad)
+      assert text =~ reason
+    end
+  end
+
+  # Runs the script itself. It must stop before it reads the key, and it must
+  # not show what the file holds.
+  test "a file that is no PR text is refused, without its content" do
+    file = Path.join(System.tmp_dir!(), "komki-pr-#{System.unique_integer([:positive])}")
+    File.write!(file, "geheim-4711")
+    on_exit(fn -> File.rm(file) end)
+
+    for command <- ["pr", "pr-vor-review"] do
+      args = [@script, command, "--head", "x", "--title", "T", "--body-file", file]
+      assert {out, 1} = System.cmd("elixir", args, stderr_to_stdout: true)
+      assert out =~ "nicht im Format"
+      refute out =~ "4711"
+      refute out =~ "Schlüssel"
+    end
   end
 
   defp get(port, path, host) do

@@ -18,6 +18,8 @@ defmodule DevLoop.GitHub do
   @owner "croesnick"
   @project_owner @owner
   @project_number "1"
+  # The app's script of this checkout, never the one in a loop worktree.
+  @agent_app Path.expand("../agent_app.exs", __DIR__)
 
   def repo, do: @repo
   def owner, do: @owner
@@ -207,36 +209,45 @@ defmodule DevLoop.GitHub do
     end
   end
 
-  @doc "Creates the PR with the given labels and returns its number."
-  def create_pr(ctx, branch, title, body, labels \\ []) do
-    case write(
-           ctx,
-           [
-             "pr",
-             "create",
-             "--repo",
-             @repo,
-             "--base",
-             "main",
-             "--head",
-             branch,
-             "--title",
-             title,
-             "--body-file",
-             "-"
-           ] ++ Enum.flat_map(labels, &["--label", &1]),
-           body
-         ) do
-      {:ok, url} ->
-        url |> String.trim() |> String.split("/") |> List.last() |> String.to_integer()
+  @doc """
+  Creates the PR with the given labels and returns its number. Its author is
+  the agents' GitHub App, so that the owner can approve it (#736); every
+  other write stays with the PAT.
+  """
+  def create_pr(ctx, branch, title, body, labels \\ [])
 
-      {:dry, _} ->
-        0
+  def create_pr(%{dry_run: true} = ctx, branch, _title, _body, _labels) do
+    log(ctx, "[dry-run] PR der App für #{branch}")
+    0
+  end
 
-      {:error, out} ->
-        raise "PR für #{branch} nicht angelegt: #{out}"
+  def create_pr(_ctx, branch, title, body, labels) do
+    args =
+      ["pr-vor-review", "--head", branch, "--title", title, "--body-file", "-"] ++
+        Enum.flat_map(labels, &["--label", &1])
+
+    {out, code} = with_file(args, body, &agent_app/1)
+
+    case {code, Regex.run(~r{^https://github\.com/\S+/pull/(\d+)$}m, out)} do
+      {0, [_, number]} -> String.to_integer(number)
+      _ -> raise "PR für #{branch} nicht sauber angelegt: #{out}"
     end
   end
+
+  @doc "Whether the app can open PRs: key, installation and rights. `{:error, text}` if not."
+  def check_app do
+    case agent_app(["check"]) do
+      {_, 0} -> :ok
+      {out, _} -> {:error, out}
+    end
+  end
+
+  defp agent_app(args),
+    do:
+      System.cmd("elixir", [@agent_app | args],
+        cd: Path.dirname(@agent_app),
+        stderr_to_stdout: true
+      )
 
   @doc "Adds the label to the PR or removes it."
   def pr_label(ctx, pr, label, add?),
@@ -313,18 +324,21 @@ defmodule DevLoop.GitHub do
   end
 
   defp gh(ctx, args, stdin \\ nil) do
-    if stdin do
-      # System.cmd has no stdin; a temp file keeps bodies out of argv and logs.
-      path = Path.join(System.tmp_dir!(), "dev-loop-#{System.unique_integer([:positive])}.md")
-      File.write!(path, stdin)
+    if stdin,
+      do: with_file(args, stdin, &run("gh", &1, ctx)),
+      else: run("gh", args, ctx)
+  end
 
-      try do
-        run("gh", Enum.map(args, &if(&1 == "-", do: path, else: &1)), ctx)
-      after
-        File.rm(path)
-      end
-    else
-      run("gh", args, ctx)
+  # System.cmd has no stdin; a temp file in place of "-" keeps bodies out of
+  # argv and logs.
+  defp with_file(args, text, fun) do
+    path = Path.join(System.tmp_dir!(), "dev-loop-#{System.unique_integer([:positive])}.md")
+    File.write!(path, text)
+
+    try do
+      fun.(Enum.map(args, &if(&1 == "-", do: path, else: &1)))
+    after
+      File.rm(path)
     end
   end
 
