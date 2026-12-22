@@ -650,6 +650,8 @@ variables → Actions).
 | Workflows | Read and write | Commits auf `.github/workflows/*` (Actions-Bumps); GitHub lehnt solche Pushes ohne dieses Recht ab |
 | Pull requests | Read and write | Update-PRs erstellen und pflegen |
 | Issues | Read and write | Dependency-Dashboard pflegen |
+| Commit statuses | Read and write | Status der Wartezeit (`renovate/stability-days`) und eines gescheiterten Locks (`renovate/artifacts`) setzen |
+| Dependabot alerts | Read-only | GitHubs Sicherheitsmeldungen lesen; ohne dieses Recht warnt das Dashboard, die Meldungen aus OSV (Hex, pnpm, Python) kommen trotzdem |
 | Metadata | Read-only | Pflichtrecht, GitHub setzt es automatisch |
 | Administration | Read-only, optional | Branch-Protection-Regeln lesen; ohne dieses Recht nur ein 403 im Log, nicht fatal |
 
@@ -657,7 +659,16 @@ variables → Actions).
 Lauf ist grün, Renovate pusht Branches, aber PR-Erstellung und
 Dashboard-Pflege schlagen still mit HTTP 403 fehl. Symptom: `renovate/*`-
 Branches im Remote, nie ein PR. So geschehen vom 16.07. bis 07.09.2026:
-„Pull requests“ und „Issues“ hatten nur Leserechte.
+„Pull requests“ und „Issues“ hatten nur Leserechte. Fehlt „Commit
+statuses“, endet der Lauf nach dem ersten Branch, bevor dessen PR entsteht.
+
+**Restrisiko:** Für das Hex-Lock startet Renovate
+[`scripts/hex_lock.sh`](../scripts/hex_lock.sh). `mix` führt dabei die
+`mix.exs` fremder Pakete aus, im selben Container, in dem das Token liegt.
+Das Skript nimmt das Token aus der Umgebung von `mix`. Ein bösartiges Paket
+fände es trotzdem, etwa in der Git-Konfiguration des Klons. Zwei Dinge
+begrenzen den Schaden: Neue Versionen warten sieben Tage, und das Token gilt
+nur für dieses Repo.
 
 **Verifikation nach Setup oder Token-Änderung:**
 

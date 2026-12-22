@@ -2,9 +2,10 @@ name: Renovate
 
 on:
   schedule:
-    # Every 6 hours — plenty for a single personal repo.
-    # Renovate deduplicates within its window, so hourly is fine but noisier.
-    - cron: '0 6/6 * * *'
+    # Every 6 hours, off the full hour, when GitHub delays scheduled runs most.
+    # New PRs come at weekends only (renovate.json); the other runs look for
+    # security updates, ticks in the dashboard and conflicts.
+    - cron: '17 */6 * * *'
   workflow_dispatch:
     inputs:
       log_level:
@@ -19,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Self-hosted Renovate
-        uses: renovatebot/github-action@v48.0.4
+        uses: renovatebot/github-action@6207c0d561960041bfbfef7521f6603c895b286a # v48.0.4
         env:
           LOG_LEVEL: ${{ github.event.inputs.log_level || 'info' }}
           # Self-hosted config via env — the action does NOT auto-detect the
@@ -32,3 +33,7 @@ jobs:
           RENOVATE_PLATFORM: github
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_REPOSITORY_CACHE: enabled
+          # The only command postUpgradeTasks in renovate.json may run. It
+          # starts mix, and so code of foreign packages, next to the token:
+          # docs/prerequisites.md, "Renovate-PAT", "Restrisiko".
+          RENOVATE_ALLOWED_COMMANDS: '["^sh scripts/hex_lock\\.sh$"]'
