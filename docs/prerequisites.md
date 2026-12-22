@@ -704,7 +704,7 @@ nutzenden Person), „Workflows“ (keine Änderungen unter
 `komki-agent-app`, Account ist die App-ID. Er steht nie in einer
 Befehlszeile. Die Agenten-Sandboxen sperren das Verzeichnis des
 Schlüsselbunds (`~/Library/Keychains`). Als Datei gibt es ihn nur kurz beim
-Schlüsseltausch, siehe unten.
+Schlüsseltausch, in einem ebenfalls gesperrten Ort, siehe unten.
 
 **Anlegen, prüfen, Token** (im eigenen Terminal, nicht in einer Sandbox):
 
@@ -724,9 +724,9 @@ angepasst. `check` meldet jede Abweichung zwischen beiden und eine
 Installation für alle Repositories statt nur für dieses.
 
 **Schlüssel tauschen:** App-Einstellungen → „Private keys“ → „Generate a
-private key“. GitHub lädt den Schlüssel als Datei herunter. Bis zum
-`import` kann jede Agenten-Sandbox sie lesen, denn `~/Downloads` ist nicht
-gesperrt. Deshalb sofort:
+private key“. GitHub lädt den Schlüssel als Datei herunter. Für Agenten
+sind `.pem`-Dateien direkt in `~/Downloads` gesperrt, interaktiv wie im
+Dev-Loop. Liegt die Datei woanders, gilt die Sperre nicht. Deshalb gleich:
 
 ```bash
 elixir scripts/agent_app.exs import ~/Downloads/<datei>.pem   # auf einem neuen Rechner: … <datei>.pem <app-id>
