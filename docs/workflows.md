@@ -98,7 +98,7 @@ Lebenszyklus und Entscheidungsrechte:
 | Vorschlag übernehmen oder ablehnen | Redaktion im Hub | ⚠️ mit #277 |
 | Varianten, Vorbedingungen, Antragsreife | Redaktion im Hub, Checkliste sperrt nichts | ✅ |
 | Antrag anlegen und nachtragen (Status, Ergebnis) | Redaktion im Hub; der Antragstext liegt außerhalb | ✅ |
-| Antragstext entwerfen | `antrag_generieren` | ✅ (Neubau als pi-Vorlage: #375) |
+| Antragstext entwerfen | `antrag_generieren` | ✅ (Neubau als pi-Vorlage: offene Frage in #279) |
 
 > **Ohne Proposal-Pipeline:** Menschen schreiben direkt in den Hub, die KI
 > schlägt nur vor. Ein Annehmen aus dem Chat (`decide_proposal`) gibt es nicht
@@ -118,8 +118,8 @@ und Varianten sich ändern würden.
 | Schritt | Tool / Skill | Status |
 |---|---|---|
 | Neue Info aufnehmen (Email, Artikel, PDF) | Copy-Paste / `allgaeuer_zeitung_mcp` / `pdf_ingest` | ⚠️ Keine Email-Ingestion (#35) |
-| Projekt-Stand abrufen | Hub; in komki der maschinenlesbare Stand | ⚠️ `ratsprojekt_stand` wartet auf #375, Lesen in komki: #419 |
-| Delta produzieren | `ratsprojekt_delta` Skill | ⚠️ wartet auf #375 |
+| Projekt-Stand abrufen | Hub; in komki der maschinenlesbare Stand | ⚠️ `ratsprojekt_stand` wartet auf #279, Lesen in komki: #419 |
+| Delta produzieren | `ratsprojekt_delta` Skill | ⚠️ wartet auf #279 |
 | AZ-Artikel lesen | `allgaeuer_zeitung_mcp` | ✅ |
 | PDF verarbeiten | `pdf_ingest` | ✅ |
 | RIS-Sitzung nachschlagen | `ratsinfo search` | ✅ |

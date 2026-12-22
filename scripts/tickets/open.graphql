@@ -1,0 +1,15 @@
+query($endCursor: String) {
+  repository(owner: "croesnick", name: "kommunalpolitik_ki") {
+    issues(states: OPEN, first: 50, after: $endCursor) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        number title body createdAt updatedAt
+        labels(first: 20) { nodes { name } }
+        parent { number }
+        blockedBy(first: 20) { nodes { number state } }
+        closedByPullRequestsReferences(first: 10) { nodes { number state } }
+        comments(last: 50) { nodes { authorAssociation body } }
+      }
+    }
+  }
+}

@@ -11,7 +11,7 @@ Tickets, Ideen und Meilensteine sind GitHub Issues in `croesnick/kommunalpolitik
 - Bleibt ein neues Issue vom Auto-Add-Workflow hängen, nachholen:
   `gh project item-add 1 --owner croesnick --url <issue-url>`
 - Ein PR schließt sein Ticket nur über `Closes #<n>` im PR-Text; `(Ticket #<n>)` im Titel oder in Commits genügt nicht. Nur teilweise erledigt: `Refs #<n>` mit einem Satz, warum.
-- Neue Erkenntnisse und geänderte Anforderungen gehören ins Ticket oder in ein Folgeticket, nie still am Ticket vorbei eingebaut.
+- Neue Erkenntnisse und geänderte Anforderungen gehören ins Ticket, nie still am Ticket vorbei eingebaut. Ein Folgeticket entsteht nur nach den drei Fragen in [ticket-triage.md](docs/agents/ticket-triage.md#bevor-ein-ticket-entsteht): Offen ist nur, was wir bauen wollen.
 - Vor Edits an Dateien mit unstaged Änderungen aus einer Parallel-Session (anderes Worktree, anderes Terminal): `git status` und `git diff <datei>` der Zieldatei prüfen, kollidierende Bereiche meiden.
 
 ## Agent skills
@@ -22,7 +22,7 @@ Wie das Repo arbeitet, steht in Prozess-Dokumenten unter `docs/agents/`. Gelesen
 - **Ticket umsetzen** (Abnahmekriterien im Ticket statt im Dispatch-Prompt; PR-Text mit Abnahme-Tabelle und Review durch eine Session, die nicht gebaut hat): [lane-protocol.md](docs/agents/lane-protocol.md); Prüfpunkte je Bereich: [pruefpunkte.md](docs/agents/pruefpunkte.md)
 - **Interaktive Session** (`.claude/settings.json` sperrt Hub, Vault und Schlüssel für Read-Tool und Bash-Sandbox; Stop-Hook endet erst bei grünen Gates; `gh pr create` braucht einen PR-Text im Format des Lane-Protokolls): [interaktive-sessions.md](docs/agents/interaktive-sessions.md)
 - **Changesets** (ein PR, der komki, ratsprojekte, sidecar, seatbelt oder sealed_envelope für Nutzende ändert, bringt ein Changeset unter `.changeset/` mit): [changesets.md](docs/agents/changesets.md)
-- **Triage** (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`): [triage-labels.md](docs/agents/triage-labels.md)
+- **Ticket-Triage** (wann ein Ticket entsteht, was es braucht, wann es zugeht; Ziele, Grenzen, wöchentlicher Durchgang; `elixir scripts/tickets.exs show`): [ticket-triage.md](docs/agents/ticket-triage.md), Labels: [triage-labels.md](docs/agents/triage-labels.md)
 - **AI-Stufen** (`ai:s-tier`, `ai:a-tier`, `ai:b-tier`: Grenze und Urteil, Feature mit Vertrag, Handwerk; berührt eine A- oder B-Aufgabe einen geschützten Pfad, hält die Session an und eskaliert): [ai-tiers.md](docs/agents/ai-tiers.md)
 - **Dev-Loop** (unbeaufsichtigte Ticketarbeit über `scripts/dev_loop.exs`): [dev-loop.md](docs/agents/dev-loop.md)
 - **PR-Triage** (lokale Seite für die offenen PRs, `make pr-triage`; Regeln, Bewertung durch Agenten, Merge-Knopf): [pr-triage.md](docs/agents/pr-triage.md)
