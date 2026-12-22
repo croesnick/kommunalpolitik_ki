@@ -202,4 +202,24 @@ defmodule PrTextTest do
   test "without a head only the structure is checked" do
     assert PrText.gaps(body(), nil) == []
   end
+
+  describe "exemption/4" do
+    @repo "croesnick/kommunalpolitik_ki"
+
+    test "only the bots with a generated text, not every app" do
+      assert PrText.exemption("dependabot[bot]", "dependabot/uv/x", @repo, @repo)
+      assert PrText.exemption("github-actions[bot]", "versionen", @repo, @repo)
+      refute PrText.exemption("komki-agent[bot]", "worktree-1-x", @repo, @repo)
+      refute PrText.exemption("croesnick", "worktree-1-x", @repo, @repo)
+      # a user may not carry the suffix, so the bare name is someone else
+      refute PrText.exemption("dependabot", "dependabot/uv/x", @repo, @repo)
+    end
+
+    test "a renovate branch counts only from the owner in this repository" do
+      assert PrText.exemption("croesnick", "renovate/node-26.x", @repo, @repo)
+      refute PrText.exemption("komki-agent[bot]", "renovate/node-26.x", @repo, @repo)
+      refute PrText.exemption("croesnick", "renovate/node-26.x", "other/fork", @repo)
+      refute PrText.exemption("croesnick", "feature/renovate/x", @repo, @repo)
+    end
+  end
 end

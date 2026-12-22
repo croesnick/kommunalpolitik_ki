@@ -4,6 +4,7 @@
 # load this file. Whether the evidence holds is the independent review's job.
 #
 #   elixir scripts/pr_text.exs check <body-file> [<head-sha>]
+#   elixir scripts/pr_text.exs exempt <author> <branch> <head-repo> <repo>   # exit 0: no format asked for
 
 defmodule PrText do
   @placeholder "(AUSFÜLLEN)"
@@ -184,6 +185,37 @@ defmodule PrText do
     end
   end
 
+  # Bots whose PR text is generated. By login, never by "is a bot": the
+  # agents' own GitHub App is a bot too, and its PRs need the format (#736).
+  @generated ~w(dependabot[bot] github-actions[bot])
+
+  @doc """
+  Why a PR needs no text in our format, in German, or nil if it does.
+  Renovate runs with the owner's token (#715), so only its branch gives it
+  away; a fork or another author with such a branch is not Renovate.
+  """
+  def exemption(author, branch, head_repo, repo) do
+    [owner | _] = String.split(repo, "/")
+
+    cond do
+      author in @generated ->
+        "PR von #{author}"
+
+      author == owner and head_repo == repo and String.starts_with?(branch, "renovate/") ->
+        "Renovate-PR"
+
+      true ->
+        nil
+    end
+  end
+
+  def main(["exempt", author, branch, head_repo, repo]) do
+    case exemption(author, branch, head_repo, repo) do
+      nil -> System.halt(1)
+      why -> IO.puts("#{why}: kein PR-Text im Format des Lane-Protokolls verlangt.")
+    end
+  end
+
   # A dev loop pr.md before the review: title line, then the body.
   def main(["check", "--vor-review", file]) do
     [_title | body] = file |> File.read!() |> String.split("\n", parts: 2) |> Kernel.++([""])
@@ -204,4 +236,5 @@ defmodule PrText do
   end
 end
 
-if match?(["check" | _], System.argv()), do: PrText.main(System.argv())
+if match?([cmd | _] when cmd in ["check", "exempt"], System.argv()),
+  do: PrText.main(System.argv())
