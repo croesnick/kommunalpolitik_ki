@@ -1,8 +1,8 @@
----
-ratsprojekte: patch
----
+## 0.1.1 (2026-12-22)
 
-# Entsperr-Freigabe an den Prüfcode der anfragenden Stelle gebunden
+### Fehlerbehebungen
+
+#### Entsperr-Freigabe an den Prüfcode der anfragenden Stelle gebunden
 
 Der Touch-ID-Dialog beim Entsperren sah für jede Anfrage gleich aus, egal wer
 sie gestellt hatte: Ein Programm im eigenen Benutzerkonto konnte über den
@@ -18,3 +18,14 @@ weitere weist der Hub klar ab. Das Sperren räumt den Platz einer laufenden
 Anfrage nicht: Der Socket nimmt `sperren` von jedem Programm im Benutzerkonto
 an, und nur die Anfrage selbst gibt den Platz frei — über die Freigabe, den
 Abbruch des Dialogs oder das Ende des Programms.
+
+#### Sicherheitsupdates für den Web-Unterbau des Hubs
+
+Der Hub bringt Phoenix, LiveView und Plug in Versionen mit, die bekannte
+Schwachstellen schließen. Ein anderes Programm auf demselben Rechner kann den
+Hub zum Beispiel nicht mehr mit einer einzigen großen Nachricht dazu bringen,
+mehrere hundert Megabyte Speicher zu belegen.
+
+Längengrenzen in Formularen zählen jetzt Unicode-Codepoints. Zusammengesetzte
+Zeichen zählen dadurch mehrfach. Das betrifft manche Emojis und Umlaute, die
+aus einem PDF kopiert sind.
