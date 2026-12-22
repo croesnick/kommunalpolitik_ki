@@ -132,6 +132,10 @@ cd apps/<app> && mix dialyzer                             # Root-Dispatch crasht
 
 Pro Tool unter `tools/`: `uv sync`, `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src/`, `uv run pytest`. Lose Python-Skripte in `skills/*/scripts` (Config: `ruff.toml` am Root): `uvx ruff@0.15.21 check skills/*/scripts` und `uvx ruff@0.15.21 format --check skills/*/scripts`.
 
+### Lean
+
+`apps/komki_policy/lean/` enthält ein Lean-Modell von `derive` (normaler Zweig und Freigabe-Zweige), von `verify`, dem Prüfer für Beweisbäume (Regelzweige `admit`, `emit`, `store` und `transfer`), des Remedy-Katalogs und von `advance`: Beweise über das Modell und Differenztests, die `derive.ex`, `verify.ex`, `remedies.ex` und `stand.ex` samt JSON-Schicht und Call-Hash mit dem Modell vergleichen. Es prüft nur in Repo und CI und ist deshalb kein Tool im Sinne von § 1 (GO in #625). Ändert ein PR ein Elixir-Modul, dessen Prüfsumme in `apps/komki_policy/lean/SYNC.sha256` steht, prüft er das Lean-Modell gegen die Änderung, passt es bei Bedarf an und erneuert die Prüfsummen: [README](apps/komki_policy/lean/README.md#wenn-sich-der-elixir-code-ändert).
+
 ### Versionen
 
 `.tool-versions` am Root pinnt Python, Erlang und Elixir; asdf und uv lesen die Datei direkt, die CI parst sie (`setup-python`, `setup-beam` mit `version-file`). Erlang/Elixir folgen Homebrews aktuellem `erlang`, weil die komki-Formel davon abhängt (`packaging/homebrew/`).
