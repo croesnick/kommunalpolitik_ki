@@ -667,10 +667,9 @@ statuses“, endet der Lauf nach dem ersten Branch, bevor dessen PR entsteht.
 das Token liegt. Das Skript lädt Pakete nur herunter und kompiliert nichts.
 Fremder Code läuft dabei nur in zwei Fällen:
 
-- Ein rebar-Paket (`telemetry`, `telemetry_poller`) bringt eine Datei
-  `rebar.config.script` mit.
-- Ein Paket aus Git (`heroicons`, `daisyui`) bringt in seinem Unterordner eine
-  `mix.exs` mit.
+- Ein rebar-Paket (`telemetry`, `telemetry_poller`) oder ein Paket aus Git
+  (`heroicons`, `daisyui`) bringt eine Datei `rebar.config.script` mit.
+- Ein Paket aus Git bringt in seinem Unterordner eine `mix.exs` mit.
 
 Am 2026-12-22 traf keiner davon zu. Das Skript nimmt das Token zwar aus der
 Umgebung von `mix`, solcher Code fände es aber etwa in der Git-Konfiguration

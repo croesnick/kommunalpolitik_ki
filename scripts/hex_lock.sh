@@ -8,10 +8,10 @@ set -eu
 cd "$(dirname "$0")/.."
 
 # Fetching runs hardly any foreign code: mix evaluates the rebar.config.script
-# of a rebar package and the mix.exs of a git dependency, if there is one, but
-# no mix.exs of a Hex package. Still, hide the GitHub token that Renovate hands
-# to child processes as git configuration (GIT_CONFIG_KEY_n=url.https://…).
-# All our packages are public.
+# of a rebar package or a git dependency and the mix.exs of a git dependency,
+# if there is one, but no mix.exs of a Hex package. Still, hide the GitHub token
+# that Renovate hands to child processes as git configuration
+# (GIT_CONFIG_KEY_n=url.https://…). All our packages are public.
 for name in $(env | sed -n 's/^\(GIT_CONFIG_KEY_[0-9]*\)=url\..*/\1/p'); do
   export "$name=url.removed"
 done
