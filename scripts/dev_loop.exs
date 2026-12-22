@@ -166,6 +166,7 @@ defmodule DevLoop do
       {token, 0} ->
         token = String.trim(token)
         assert_owner!(token)
+        assert_app!()
         token
 
       _ ->
@@ -196,6 +197,21 @@ defmodule DevLoop do
 
       {out, _} ->
         abort("PAT nicht prüfbar: #{String.slice(out, 0, 160)}")
+    end
+  end
+
+  # PRs are opened as the agents' app (#736). Better to stop here than after
+  # an implementation that then cannot be published.
+  defp assert_app! do
+    case GitHub.check_app() do
+      :ok ->
+        :ok
+
+      {:error, out} ->
+        # The reason comes last, after the lines about app and rights.
+        abort(
+          "Die GitHub App der Agenten kann keine PRs anlegen (docs/prerequisites.md): #{String.slice(out, -1200..-1//1)}"
+        )
     end
   end
 

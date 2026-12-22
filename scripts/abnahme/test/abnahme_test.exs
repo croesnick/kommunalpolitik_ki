@@ -364,7 +364,10 @@ defmodule AbnahmeTest do
       git.(["switch", "-qc", "pr"])
       write.("lib/neu.ex", "x")
 
-      for {name, assertion} <- [gut: "assert true", schlecht: "assert false"] do
+      for {name, assertion} <- [
+            gut: ~s[assert System.get_env("GH_TOKEN") == nil],
+            schlecht: "assert false"
+          ] do
         write.("lib/#{name}_test.exs", """
         ExUnit.start()
         defmodule T do
@@ -406,6 +409,7 @@ defmodule AbnahmeTest do
 
       env = [
         {"PATH", Path.join(dir, "bin") <> ":" <> System.get_env("PATH")},
+        {"GH_TOKEN", "only-for-tickets"},
         {"BODY", body},
         {"AUTHOR", author},
         {"HEAD_REF", "x"},

@@ -137,9 +137,10 @@ defmodule PrText do
           [] ->
             ["Abnahme-Tabelle hat keine Zeile"]
 
+          # The row's number, not its ID: komki-pr must not repeat a text it refuses.
           rows ->
-            for %{result: nil, id: id} <- rows,
-                do: "Ergebnis ✅, ❌ oder ⏭ in Abnahme-Zeile #{if id == "", do: "?", else: id}"
+            for {%{result: nil}, n} <- Enum.with_index(rows, 1),
+                do: "Ergebnis ✅, ❌ oder ⏭ in Zeile #{n} der Abnahme-Tabelle"
         end
     end
   end
@@ -236,5 +237,11 @@ defmodule PrText do
   end
 end
 
-if match?([cmd | _] when cmd in ["check", "exempt"], System.argv()),
-  do: PrText.main(System.argv())
+# Only when this file is the script itself: agent_app.exs loads it too and has
+# a `check` of its own. The script stands right before its arguments.
+argv = System.argv()
+script = Enum.at(:init.get_plain_arguments(), -(length(argv) + 1)) || ~c""
+
+if Path.basename(to_string(script)) == Path.basename(__ENV__.file) and
+     match?([cmd | _] when cmd in ["check", "exempt"], argv),
+   do: PrText.main(argv)

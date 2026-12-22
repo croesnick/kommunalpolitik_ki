@@ -562,7 +562,9 @@ defmodule Abnahme do
   defp run_tracked({path, _} = test) do
     {dir, command, args} = command(test)
     IO.puts("::group::#{command} #{Enum.join(args, " ")} (#{dir})")
-    {out, code} = System.cmd(command, args, cd: dir, stderr_to_stdout: true)
+    # The token is for reading tickets; code of the PR runs without it, as in ci.yml.
+    env = [{"GH_TOKEN", nil}]
+    {out, code} = System.cmd(command, args, cd: dir, env: env, stderr_to_stdout: true)
     IO.puts(out)
     IO.puts("::endgroup::")
     outcome(path, out, code)

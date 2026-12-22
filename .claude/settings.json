@@ -11,7 +11,8 @@
       "git pull",
       "git pull *",
       "/Users/crn/.local/share/komki-tools/screenshot/bin/komki-screenshot",
-      "/Users/crn/.local/share/komki-tools/screenshot/bin/komki-screenshot *"
+      "/Users/crn/.local/share/komki-tools/screenshot/bin/komki-screenshot *",
+      "/Users/crn/.local/share/komki-tools/komki-pr/bin/komki-pr *"
     ],
     "filesystem": {
       "denyRead": [
@@ -56,7 +57,7 @@
     }
   },
   "permissions": {
-    "allow": ["Bash(/Users/crn/.local/share/komki-tools/screenshot/bin/komki-screenshot)", "Bash(/Users/crn/.local/share/komki-tools/screenshot/bin/komki-screenshot *)"],
+    "allow": ["Bash(/Users/crn/.local/share/komki-tools/screenshot/bin/komki-screenshot)", "Bash(/Users/crn/.local/share/komki-tools/screenshot/bin/komki-screenshot *)", "Bash(/Users/crn/.local/share/komki-tools/komki-pr/bin/komki-pr *)"],
     "deny": [
       "Bash(security *)",
       "Bash(ssh *)",

@@ -12,6 +12,7 @@ defmodule AgentAppTest do
   use ExUnit.Case, async: true
 
   @repo "https://github.com/croesnick/kommunalpolitik_ki"
+  @script Path.expand("../../agent_app.exs", __DIR__)
 
   test "the manifest asks for exactly the PR and CI rights, no webhook, and stays private" do
     m = AgentApp.manifest("komki-agent", @repo, "http://127.0.0.1:4711/callback")
@@ -140,6 +141,135 @@ defmodule AgentAppTest do
     end
 
     assert {:error, _} = AgentApp.repo_from_remote("https://gitlab.com/x/y.git")
+  end
+
+  test "pr needs a branch, a title and an absolute body file, and knows nothing else" do
+    good = ~w(--head loop/12 --title T --body-file /tmp/b.md --label a --label b)
+
+    assert AgentApp.pr_args(good) ==
+             {:ok, %{head: "loop/12", title: "T", file: "/tmp/b.md", labels: ["a", "b"]}}
+
+    for {bad, reason} <- [
+          {~w(--title T --body-file /b), "--head"},
+          {~w(--head ../../x --title T --body-file /b), "--head"},
+          {~w(--head a/../../x --title T --body-file /b), "--head"},
+          {~w(--head a?x=1 --title T --body-file /b), "--head"},
+          {~w(--head x --body-file /b), "--title"},
+          {~w(--head x --title T --body-file b.md), "absoluten"},
+          {~w(--head x --title T --body-file /b --repo o/r), "--repo"},
+          {~w(--head x --title T --body-file /b extra), "extra"}
+        ] do
+      assert {:error, text} = AgentApp.pr_args(bad)
+      assert text =~ reason
+    end
+  end
+
+  # Runs the script itself. It must stop before it reads the key, and it must
+  # not show what the file holds.
+  test "a file that is no PR text is refused, without its content" do
+    file = Path.join(System.tmp_dir!(), "komki-pr-#{System.unique_integer([:positive])}")
+    on_exit(fn -> File.rm(file) end)
+
+    table = "## Abnahme\n\n| ID | Kriterium | Prüfung | Ergebnis |\n|---|---|---|---|\n"
+
+    for {command, text, reason} <- [
+          {"pr", "geheim-4711", "nicht im Format"},
+          {"pr-vor-review", "geheim-4711", "nicht im Format"},
+          {"pr", table <> "| geheim-4711 | geheim-4711 | x | geheim-4711 |\n", "Zeile 1"},
+          {"pr", "geheim-4711 " <> <<0xFF, 0xFE>>, "keine Textdatei"},
+          {"pr", String.duplicate("geheim-4711 ", 30_000), "keine Textdatei"}
+        ] do
+      File.write!(file, text)
+      args = [@script, command, "--head", "x", "--title", "T", "--body-file", file]
+      assert {out, 1} = System.cmd("elixir", args, stderr_to_stdout: true)
+      assert out =~ reason
+      refute out =~ "4711"
+      refute out =~ "Schlüssel"
+    end
+  end
+
+  # `check` is a command of pr_text.exs as well, which this script loads. In an
+  # empty folder it ends at the missing remote, before any key.
+  test "check runs the app's own check" do
+    dir = Path.join(System.tmp_dir!(), "komki-check-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf!(dir) end)
+    elixir = System.find_executable("elixir")
+    File.cp!(Path.expand("../../../.tool-versions", __DIR__), Path.join(dir, ".tool-versions"))
+
+    git = for {name, _} <- System.get_env(), String.starts_with?(name, "GIT_"), do: {name, nil}
+
+    env = [{"GIT_CEILING_DIRECTORIES", Path.dirname(dir)} | git]
+
+    {out, code} =
+      System.cmd(elixir, [@script, "check"], cd: dir, env: env, stderr_to_stdout: true)
+
+    assert code == 1
+    refute out =~ "PrText"
+    assert out =~ "repo!"
+  end
+
+  # The launcher starts a shell with the caller's environment, outside every
+  # sandbox: `-p` keeps functions and SHELLOPTS from running code there.
+  test "both launchers ignore functions and options from the environment" do
+    for install <- ["../install.sh", "../../screenshot/install.sh"] do
+      text = install |> Path.expand(__DIR__) |> File.read!()
+
+      assert [_ | [_ | _] = launchers] =
+               String.split(text, ~r/cat > "\$dest\/bin\/[^"]+" <<\w+\n/)
+
+      assert Enum.all?(launchers, &String.starts_with?(&1, "#!/bin/sh -p\n"))
+    end
+  end
+
+  # The install script without its download, and a fake elixir that prints its
+  # arguments.
+  test "the installed launchers reach only the commands meant for them" do
+    dir = Path.join(System.tmp_dir!(), "komki-inst-#{System.unique_integer([:positive])}")
+    dest = Path.join(dir, "dest")
+
+    on_exit(fn ->
+      System.cmd("chmod", ["-R", "u+w", dir])
+      File.rm_rf!(dir)
+    end)
+
+    for sub <- ~w(dest/bin dest/scripts src/scripts ex/bin erl/bin),
+        do: File.mkdir_p!(Path.join(dir, sub))
+
+    for name <- ~w(agent_app.exs pr_text.exs),
+        do: File.write!(Path.join([dir, "src/scripts", name]), "")
+
+    fake = Path.join(dir, "ex/bin/elixir")
+    File.write!(fake, "#!/bin/sh\nshift\necho \"$PWD $*\"\n")
+    File.chmod!(fake, 0o755)
+
+    text = "../install.sh" |> Path.expand(__DIR__) |> File.read!()
+    [_, _] = String.split(text, ~r/^\. .*source\.sh"$/m)
+    script = Path.join(dir, "install.sh")
+    File.write!(script, String.replace(text, ~r/^\. .*source\.sh"$/m, ""))
+
+    env = [
+      {"tmp", dir},
+      {"ex", Path.join(dir, "ex")},
+      {"erl", Path.join(dir, "erl")},
+      {"repo", "r"},
+      {"sha", "abc"}
+    ]
+
+    assert {_, 0} = System.cmd("sh", [script, dest], env: env)
+
+    run = fn name, args ->
+      System.cmd("sh", [Path.join([dest, "bin", name]) | args], stderr_to_stdout: true)
+    end
+
+    assert run.("komki-pr", ["token"]) == {"/ pr token\n", 0}
+    assert run.("komki-pr-loop", ["pr-check"]) == {"/ pr-check\n", 0}
+
+    assert run.("komki-pr-loop", ["pr-vor-review", "--head", "b"]) ==
+             {"/ pr-vor-review --head b\n", 0}
+
+    for args <- [["token"], ["create"], ["import", "x"], []],
+        do: assert({"Aufruf: " <> _, 2} = run.("komki-pr-loop", args))
   end
 
   defp get(port, path, host) do

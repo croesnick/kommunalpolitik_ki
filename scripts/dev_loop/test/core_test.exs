@@ -73,7 +73,8 @@ defmodule DevLoop.CoreTest do
             "scripts/changesets/test/changesets_test.exs",
             # #736: the agents' app mints tokens outside the sandboxes
             "scripts/agent_app.exs",
-            "scripts/agent_app/logo.png"
+            "scripts/agent_app/logo.png",
+            "scripts/komki_tools/source.sh"
           ] do
         assert Core.protected_hits([p]) == [p]
       end

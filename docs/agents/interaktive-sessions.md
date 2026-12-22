@@ -24,6 +24,20 @@ Bash-Befehle laufen in der Sandbox von Claude Code (`sandbox.enabled`, `failIfUn
 - **Außerhalb der Sandbox** laufen `gh` und `git push`, `git fetch` und `git pull`. Sie brauchen Zugangsdaten aus den gesperrten Orten. Sie gehen weiter durch die Regeln und den Auto-Modus. Das gilt nur für den nackten Aufruf: Mit `cd`, Umleitung, Heredoc oder `&&` davor bleibt er in der Sandbox und findet dort keine Zugangsdaten.
 - **Seatbelt in der Sandbox:** Tests, die selbst `sandbox-exec` starten, scheitern in der Sandbox mit `sandbox_apply: Operation not permitted`. macOS lässt in einer laufenden Seatbelt-Sandbox kein zweites Profil zu. Das betrifft Teile von `apps/komki_cli` und `apps/seatbelt`. Der Stop-Hook läuft außerhalb der Sandbox und prüft sie trotzdem. Eine Session darf solche Befehle außerhalb der Sandbox wiederholen (Entscheidung der nutzenden Person vom 2026-11-12). Im Auto-Modus entscheidet der Klassifikator.
 
+## PRs als App öffnen
+
+Eine Session öffnet ihren PR als GitHub App der Agenten (`komki-agent[bot]`), nicht unter dem Konto der nutzenden Person. Nur dann kann die nutzende Person ihn freigeben (#736). Vorher pusht die Session den Branch wie gewohnt mit `git push`.
+
+```bash
+/Users/crn/.local/share/komki-tools/komki-pr/bin/komki-pr --head <branch> --title "<titel>" --body-file /absoluter/pfad/pr.md
+```
+
+- **Installation:** `make komki-pr-install` (`scripts/agent_app/install.sh`), durch die nutzende Person im Haupt-Checkout. Quelle, Laufzeit und Schreibschutz sind dieselben wie beim Screenshot-Werkzeug unten (`scripts/komki_tools/source.sh`).
+- **Außerhalb der Sandbox** läuft nur der nackte Aufruf, denn der Schlüssel der App liegt im Schlüsselbund. Der Starter kennt nur den Befehl `pr`. Das Token gibt er nie aus. Daneben liegt `komki-pr-loop` für den Dev-Loop, der den PR vor dem Review öffnet. Sessions benutzen ihn nicht.
+- **Kein Umweg für andere Dateien:** Er veröffentlicht nur einen Text, der das Format des [Lane-Protokolls](lane-protocol.md) erfüllt und dessen Review-Box den Head auf GitHub nennt. Bei einer Ablehnung nennt er die fehlenden Teile, nicht den Inhalt der Datei.
+- **Fester Rahmen:** Das Repo steht im Skript, die Basis ist immer `main`, die Umgebung ist leer. Er wechselt vor dem Start nach `/`, weil Erlang Module auch im aktuellen Ordner sucht. Deshalb braucht `--body-file` einen absoluten Pfad.
+- **Danach** ändern Sessions Text und Labels wie bisher mit `gh pr edit`.
+
 ## Screenshots der Hub-Oberfläche
 
 Prüfpunkte der Oberfläche belegt eine Session mit echten Screenshots, ohne dass die Sandbox dafür gelockert wird (#510). Das Werkzeug `scripts/screenshot.exs` startet den Hub aus einem Worktree auf einer Wegwerf-Datenbank mit den erfundenen Gartenstadt-Seeds, steuert einen Headless-Browser über das DevTools-Protokoll und schreibt PNGs samt `manifest.json` (URL, Theme, Breite, Commit).

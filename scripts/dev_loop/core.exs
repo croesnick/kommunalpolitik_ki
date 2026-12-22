@@ -78,7 +78,9 @@ defmodule DevLoop.Core do
     # The agents' GitHub App reads its key from the Keychain and mints tokens
     # outside every agent sandbox (#736).
     "scripts/agent_app.exs",
-    "scripts/agent_app/"
+    "scripts/agent_app/",
+    # What the installed copies of both tools consist of.
+    "scripts/komki_tools/"
   ]
 
   @max_rework_rounds 2

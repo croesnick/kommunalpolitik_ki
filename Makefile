@@ -1,4 +1,4 @@
-.PHONY: test lint format ci deps elixir-test python-test install ratsprojekte komki komki-tresor komki-paket komki-formel komki-tap komki-burrito docs docs-build docs-preview screenshot-install pr-triage
+.PHONY: test lint format ci deps elixir-test python-test install ratsprojekte komki komki-tresor komki-paket komki-formel komki-tap komki-burrito docs docs-build docs-preview screenshot-install komki-pr-install pr-triage
 
 # Escript bauen und nach /usr/local/bin symlinken.
 # Workspace-Pattern: mix.exs der ratsinfo-App referenziert ../artifacts/deps
@@ -60,6 +60,14 @@ SCREENSHOT_HOME ?= $(HOME)/.local/share/komki-tools/screenshot
 SCREENSHOT_REF ?= main
 screenshot-install:
 	@sh scripts/screenshot/install.sh "$(SCREENSHOT_HOME)" "$(SCREENSHOT_REF)"
+
+# komki-pr (#736): öffnet PRs als GitHub App der Agenten. Dieselbe
+# Installation wie beim Screenshot-Werkzeug: Stand von main auf GitHub,
+# schreibgeschützt, im Haupt-Checkout ausführen, nach dem Merge.
+KOMKI_PR_HOME ?= $(HOME)/.local/share/komki-tools/komki-pr
+KOMKI_PR_REF ?= main
+komki-pr-install:
+	@sh scripts/agent_app/install.sh "$(KOMKI_PR_HOME)" "$(KOMKI_PR_REF)"
 
 # PR-Triage (#695): lokale Seite für die offenen PRs, http://127.0.0.1:4747.
 # Im eigenen Terminal starten, nicht aus einer Claude-Code-Session (braucht

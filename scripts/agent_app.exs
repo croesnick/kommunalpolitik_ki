@@ -7,6 +7,16 @@
 #   elixir scripts/agent_app.exs token             # installation token for this repo, valid one hour
 #   elixir scripts/agent_app.exs check             # app, installation and a token that works
 #   elixir scripts/agent_app.exs import <pem-file> [<app-id>]   # a new key after rotation
+#   elixir scripts/agent_app.exs pr --head <branch> --title <title> --body-file </abs/file> [--label <label>]
+#   elixir scripts/agent_app.exs pr-vor-review …   # the same for the dev loop, whose review follows
+#   elixir scripts/agent_app.exs pr-check          # `check` for the repository `pr` writes to, from any folder
+#
+# `pr` opens a PR as the app and never shows the token. Sessions reach it only
+# through bin/komki-pr of a read-only copy (scripts/agent_app/install.sh),
+# since it runs outside their sandbox; the dev loop uses bin/komki-pr-loop of
+# the same copy. It publishes nothing but a text that passes the rules of
+# scripts/pr_text.exs, so it cannot carry out some other file; a refusal names
+# the missing parts, never the content.
 #
 # `create` runs GitHub's manifest flow: a page on 127.0.0.1 posts the
 # manifest to github.com, the human confirms there, GitHub redirects back
@@ -19,11 +29,17 @@
 # The logo has no API; `create` says where to upload scripts/agent_app/logo.png.
 # Setup, rotation and removal: docs/prerequisites.md, "GitHub App der Agenten".
 
+Code.require_file("pr_text.exs", __DIR__)
+
 defmodule AgentApp do
   @service "komki-agent-app"
   @security "/usr/bin/security"
   @api "https://api.github.com"
   @default_name "komki-agent"
+
+  # The repository `pr` writes to. Fixed: the git config a session may change
+  # must not choose it.
+  @pr_repo {"croesnick", "kommunalpolitik_ki"}
 
   # What agents need to open, update and merge PRs, comment on and label
   # them, and read CI. Deliberately missing: `issues` (tickets and the board
@@ -154,6 +170,37 @@ defmodule AgentApp do
     end
   end
 
+  @doc """
+  The arguments of `pr` as a map, or what is wrong with them. The body file
+  needs an absolute path, because the launcher leaves the caller's folder.
+  """
+  def pr_args(args) do
+    {opts, rest, invalid} =
+      OptionParser.parse(args,
+        strict: [head: :string, title: :string, body_file: :string, label: :keep]
+      )
+
+    [head, title, file] = for key <- [:head, :title, :body_file], do: opts[key] || ""
+
+    cond do
+      rest != [] or invalid != [] ->
+        {:error, "unbekannte Angabe: #{Enum.join(rest ++ Enum.map(invalid, &elem(&1, 0)), " ")}"}
+
+      # the branch becomes part of an API path
+      not (head =~ ~r{\A[A-Za-z0-9_][A-Za-z0-9._/-]*\z}) or String.contains?(head, "..") ->
+        {:error, "--head <branch> fehlt oder ist kein Branch-Name"}
+
+      String.trim(title) == "" ->
+        {:error, "--title fehlt"}
+
+      Path.type(file) != :absolute ->
+        {:error, "--body-file braucht einen absoluten Pfad"}
+
+      true ->
+        {:ok, %{head: head, title: title, file: file, labels: Keyword.get_values(opts, :label)}}
+    end
+  end
+
   defp b64(data), do: Base.url_encode64(data, padding: false)
 
   defp rights_line(rights),
@@ -240,8 +287,50 @@ defmodule AgentApp do
     IO.puts(token!(app_id, pem, owner, repo)["token"])
   end
 
-  def main(["check"]) do
-    {owner, repo} = repo!()
+  def main(["check"]), do: check(repo!())
+  def main(["pr-check"]), do: check(@pr_repo)
+  def main(["pr" | args]), do: open_pr(args, true)
+  def main(["pr-vor-review" | args]), do: open_pr(args, false)
+
+  # Rotation: GitHub hands out a new key only as a downloaded file. The app id
+  # comes from the Keychain entry, or from the argument on a fresh machine.
+  def main(["import", file]) do
+    import_key(
+      file,
+      stored_app_id() ||
+        fail("Keine App im Schlüsselbund: App-ID angeben, import <pem-datei> <app-id>")
+    )
+  end
+
+  def main(["import", file, id]) do
+    stored = stored_app_id()
+
+    case Integer.parse(id) do
+      {app_id, ""} when app_id > 0 and stored in [nil, app_id] ->
+        import_key(file, app_id)
+
+      {app_id, ""} when app_id > 0 ->
+        # A second entry under the same service would make every later lookup
+        # pick one of the two.
+        fail(
+          "Im Schlüsselbund liegt schon die App #{stored}. Erst ihren Eintrag löschen: security delete-generic-password -s #{@service} -a #{stored}"
+        )
+
+      _ ->
+        fail("App-ID ist keine positive Zahl: #{id}")
+    end
+  end
+
+  def main(_) do
+    IO.puts(
+      :stderr,
+      "Aufruf: elixir scripts/agent_app.exs create [<name>] | token | check | import <pem-datei> [<app-id>] | pr --head <branch> --title <titel> --body-file <datei> [--label <label>]"
+    )
+
+    System.halt(2)
+  end
+
+  defp check({owner, repo}) do
     {app_id, pem} = read_key!()
     app = api!(:get, "/app", jwt(app_id, pem))
     IO.puts("App: #{app["name"]} (#{app["slug"]}[bot], id #{app["id"]})")
@@ -278,43 +367,73 @@ defmodule AgentApp do
     end
   end
 
-  # Rotation: GitHub hands out a new key only as a downloaded file. The app id
-  # comes from the Keychain entry, or from the argument on a fresh machine.
-  def main(["import", file]) do
-    import_key(
-      file,
-      stored_app_id() ||
-        fail("Keine App im Schlüsselbund: App-ID angeben, import <pem-datei> <app-id>")
-    )
+  # Prints the URL of the new PR, then sets the labels. The format is checked
+  # before the key is read.
+  defp open_pr(args, review?) do
+    pr =
+      case pr_args(args) do
+        {:ok, pr} -> pr
+        {:error, reason} -> fail(reason)
+      end
+
+    body = read_body!(pr.file)
+    refuse(gaps(body, nil, review: review?))
+    {owner, repo} = @pr_repo
+    path = "/repos/#{owner}/#{repo}"
+    {app_id, pem} = read_key!()
+    rights = %{"pull_requests" => "write", "contents" => "read"}
+    token = token!(app_id, pem, owner, repo, rights)["token"]
+
+    head = api!(:get, "#{path}/git/ref/heads/#{pr.head}", token)["object"]["sha"]
+    if review?, do: refuse(gaps(body, head, []))
+
+    created =
+      api!(:post, "#{path}/pulls", token, %{
+        "title" => pr.title,
+        "head" => pr.head,
+        "base" => "main",
+        "body" => body
+      })
+
+    IO.puts(created["html_url"])
+
+    if pr.labels != [],
+      do:
+        api!(:post, "#{path}/issues/#{created["number"]}/labels", token, %{
+          "labels" => pr.labels
+        })
   end
 
-  def main(["import", file, id]) do
-    stored = stored_app_id()
+  # GitHub takes at most 65,536 characters. Invalid UTF-8 would raise deep in
+  # a regex, with the text in the stack trace.
+  @max_body 4 * 65_536
 
-    case Integer.parse(id) do
-      {app_id, ""} when app_id > 0 and stored in [nil, app_id] ->
-        import_key(file, app_id)
-
-      {app_id, ""} when app_id > 0 ->
-        # A second entry under the same service would make every later lookup
-        # pick one of the two.
-        fail(
-          "Im Schlüsselbund liegt schon die App #{stored}. Erst ihren Eintrag löschen: security delete-generic-password -s #{@service} -a #{stored}"
-        )
-
-      _ ->
-        fail("App-ID ist keine positive Zahl: #{id}")
+  defp read_body!(file) do
+    with {:ok, %{type: :regular, size: size}} when size <= @max_body <- File.stat(file),
+         {:ok, body} <- File.read(file),
+         true <- String.valid?(body) do
+      body
+    else
+      {:error, reason} -> fail("--body-file: #{:file.format_error(reason)}")
+      _ -> fail("--body-file ist keine Textdatei in UTF-8 bis 256 KB")
     end
   end
 
-  def main(_) do
-    IO.puts(
-      :stderr,
-      "Aufruf: elixir scripts/agent_app.exs create [<name>] | token | check | import <pem-datei> [<app-id>]"
-    )
-
-    System.halt(2)
+  # Whatever goes wrong here, the text must not reach the output.
+  defp gaps(body, head, opts) do
+    PrText.gaps(body, head, opts)
+  rescue
+    _ -> fail("Der PR-Text ließ sich nicht prüfen.")
   end
+
+  defp refuse([]), do: :ok
+
+  defp refuse(gaps),
+    do:
+      fail(
+        "PR-Text nicht im Format von docs/agents/lane-protocol.md. Es fehlt:\n" <>
+          Enum.map_join(gaps, "\n", &("- " <> &1))
+      )
 
   @doc "Whether a PEM text holds exactly one unencrypted private key."
   def private_key?(pem),
@@ -448,14 +567,19 @@ defmodule AgentApp do
     end
   end
 
-  # An installation token limited to this one repository.
-  defp token!(app_id, pem, owner, repo) do
+  # An installation token limited to this one repository, and to `rights` if given.
+  defp token!(app_id, pem, owner, repo, rights \\ nil) do
     %{"id" => installation} =
       api!(:get, "/repos/#{owner}/#{repo}/installation", jwt(app_id, pem))
 
-    api!(:post, "/app/installations/#{installation}/access_tokens", jwt(app_id, pem), %{
-      "repositories" => [repo]
-    })
+    limits = if rights, do: %{"permissions" => rights}, else: %{}
+
+    api!(
+      :post,
+      "/app/installations/#{installation}/access_tokens",
+      jwt(app_id, pem),
+      Map.put(limits, "repositories", [repo])
+    )
   end
 
   defp api!(method, path, bearer, body \\ nil) do
@@ -630,5 +754,9 @@ defmodule AgentApp do
   end
 end
 
-if match?([cmd | _] when cmd in ["create", "token", "check", "import"], System.argv()),
-  do: AgentApp.main(System.argv())
+if match?(
+     [cmd | _]
+     when cmd in ["create", "token", "check", "import", "pr", "pr-vor-review", "pr-check"],
+     System.argv()
+   ),
+   do: AgentApp.main(System.argv())

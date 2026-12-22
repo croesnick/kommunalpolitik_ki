@@ -18,6 +18,8 @@ defmodule DevLoop.GitHub do
   @owner "croesnick"
   @project_owner @owner
   @project_number "1"
+  # The read-only copy of `make komki-pr-install`, below the home directory.
+  @komki_pr ".local/share/komki-tools/komki-pr"
 
   def repo, do: @repo
   def owner, do: @owner
@@ -207,36 +209,71 @@ defmodule DevLoop.GitHub do
     end
   end
 
-  @doc "Creates the PR with the given labels and returns its number."
-  def create_pr(ctx, branch, title, body, labels \\ []) do
-    case write(
-           ctx,
-           [
-             "pr",
-             "create",
-             "--repo",
-             @repo,
-             "--base",
-             "main",
-             "--head",
-             branch,
-             "--title",
-             title,
-             "--body-file",
-             "-"
-           ] ++ Enum.flat_map(labels, &["--label", &1]),
-           body
-         ) do
-      {:ok, url} ->
-        url |> String.trim() |> String.split("/") |> List.last() |> String.to_integer()
+  @doc """
+  Creates the PR with the given labels and returns its number. Its author is
+  the agents' GitHub App, so that the owner can approve it (#736); every
+  other write stays with the PAT.
+  """
+  def create_pr(ctx, branch, title, body, labels \\ [])
 
-      {:dry, _} ->
-        0
+  def create_pr(%{dry_run: true} = ctx, branch, _title, _body, _labels) do
+    log(ctx, "[dry-run] PR der App für #{branch}")
+    0
+  end
 
-      {:error, out} ->
-        raise "PR für #{branch} nicht angelegt: #{out}"
+  def create_pr(_ctx, branch, title, body, labels) do
+    args =
+      ["pr-vor-review", "--head", branch, "--title", title, "--body-file", "-"] ++
+        Enum.flat_map(labels, &["--label", &1])
+
+    {out, code} = with_file(args, body, &agent_app/1)
+
+    case {code, Regex.run(~r{^https://github\.com/\S+/pull/(\d+)$}m, out)} do
+      {0, [_, number]} -> String.to_integer(number)
+      _ -> raise "PR für #{branch} nicht sauber angelegt: #{out}"
     end
   end
+
+  @doc "Whether the app can open PRs: key, installation and rights. `{:error, text}` if not."
+  def check_app do
+    with :ok <- check_installed(),
+         {_, 0} <- agent_app(["pr-check"]) do
+      :ok
+    else
+      {:error, reason} -> {:error, reason}
+      {out, _} -> {:error, out}
+    end
+  end
+
+  # An old copy would refuse a PR text that this checkout calls complete, and
+  # only once the implementation is done.
+  defp check_installed do
+    same? = fn name ->
+      File.read(komki_pr("scripts/#{name}")) == File.read(Path.expand("../#{name}", __DIR__))
+    end
+
+    cond do
+      not File.exists?(komki_pr("bin/komki-pr-loop")) ->
+        {:error, "komki-pr-loop ist nicht installiert: make komki-pr-install"}
+
+      not Enum.all?(~w(agent_app.exs pr_text.exs), same?) ->
+        {:error,
+         "komki-pr hat einen anderen Stand als dieser Checkout: git pull, dann make komki-pr-install"}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp komki_pr(path), do: Path.join([System.fetch_env!("HOME"), @komki_pr, path])
+
+  defp agent_app(args),
+    do:
+      System.cmd(komki_pr("bin/komki-pr-loop"), args,
+        # The app has its own token; one in the loop's environment is not its business.
+        env: [{"GH_TOKEN", nil}],
+        stderr_to_stdout: true
+      )
 
   @doc "Adds the label to the PR or removes it."
   def pr_label(ctx, pr, label, add?),
@@ -313,18 +350,21 @@ defmodule DevLoop.GitHub do
   end
 
   defp gh(ctx, args, stdin \\ nil) do
-    if stdin do
-      # System.cmd has no stdin; a temp file keeps bodies out of argv and logs.
-      path = Path.join(System.tmp_dir!(), "dev-loop-#{System.unique_integer([:positive])}.md")
-      File.write!(path, stdin)
+    if stdin,
+      do: with_file(args, stdin, &run("gh", &1, ctx)),
+      else: run("gh", args, ctx)
+  end
 
-      try do
-        run("gh", Enum.map(args, &if(&1 == "-", do: path, else: &1)), ctx)
-      after
-        File.rm(path)
-      end
-    else
-      run("gh", args, ctx)
+  # System.cmd has no stdin; a temp file in place of "-" keeps bodies out of
+  # argv and logs.
+  defp with_file(args, text, fun) do
+    path = Path.join(System.tmp_dir!(), "dev-loop-#{System.unique_integer([:positive])}.md")
+    File.write!(path, text)
+
+    try do
+      fun.(Enum.map(args, &if(&1 == "-", do: path, else: &1)))
+    after
+      File.rm(path)
     end
   end
 
