@@ -13,7 +13,8 @@
         "~/.claude-tt/anthropic-token.sh",
         "~/Library/Keychains",
         "~/Library/Application Support/ratsprojekte",
-        "~/Library/Mobile Documents/iCloud~md~obsidian"
+        "~/Library/Mobile Documents/iCloud~md~obsidian",
+        "~/Downloads/*.pem"
       ],
       "allowWrite": ["~/.hex", "~/.mix", "~/.cache", "/tmp", "/private/tmp"]
     },
@@ -38,7 +39,8 @@
       "Read(~/.dev-loop/**)",
       "Read(~/Library/Keychains/**)",
       "Read(~/Library/Application Support/ratsprojekte/**)",
-      "Read(~/Library/Mobile Documents/iCloud~md~obsidian/**)"
+      "Read(~/Library/Mobile Documents/iCloud~md~obsidian/**)",
+      "Read(~/Downloads/*.pem)"
     ]
   }
 }

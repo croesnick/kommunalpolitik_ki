@@ -678,6 +678,68 @@ abgewiesen).
 
 ---
 
+## GitHub App der Agenten (`komki-agent`, #736)
+
+**Zweck:** Agenten öffnen PRs unter einer eigenen GitHub App statt unter
+dem Konto der nutzenden Person. Erst dann kann die nutzende Person diese
+PRs freigeben, und CODEOWNERS kann ihre Freigabe verlangen (G3 aus #724).
+Die App gehört dem Konto `croesnick`, ist privat und nur an
+`croesnick/kommunalpolitik_ki` installiert. Werkzeug:
+[`scripts/agent_app.exs`](../scripts/agent_app.exs).
+
+**Rechte:**
+
+| Recht | Stufe | Wofür |
+|---|---|---|
+| Contents | Read and write | Branches pushen, PRs mergen |
+| Pull requests | Read and write | PRs anlegen und pflegen, Kommentare und Labels an PRs |
+| Checks, Actions, Commit statuses | Read-only | CI-Stand lesen |
+| Metadata | Read-only | Pflichtrecht |
+
+Absichtlich fehlen „Issues“ (Tickets und Board bleiben beim Konto der
+nutzenden Person), „Workflows“ (keine Änderungen unter
+`.github/workflows`) und „Administration“ (keine Repo-Einstellungen).
+
+**Schlüssel:** Der private Schlüssel liegt nur im Schlüsselbund, Dienst
+`komki-agent-app`, Account ist die App-ID. Er steht nie in einer
+Befehlszeile. Die Agenten-Sandboxen sperren das Verzeichnis des
+Schlüsselbunds (`~/Library/Keychains`). Als Datei gibt es ihn nur kurz beim
+Schlüsseltausch, siehe unten.
+
+**Anlegen, prüfen, Token** (im eigenen Terminal, nicht in einer Sandbox):
+
+```bash
+elixir scripts/agent_app.exs create   # Manifest-Flow im Browser, dann installieren
+elixir scripts/agent_app.exs check    # Rechte und Installation gegen das Manifest, Token
+elixir scripts/agent_app.exs token    # Installations-Token, eine Stunde gültig
+```
+
+Das Logo (`scripts/agent_app/logo.png`, Hintergrund `#1f5c9e`) lädt die
+nutzende Person in den App-Einstellungen unter „Display information“ hoch.
+Dafür hat GitHub keine API.
+
+**Rechte ändern:** App-Einstellungen → „Permissions & events“. Das Manifest
+in `scripts/agent_app.exs` gilt nur beim Anlegen und wird im selben Zug
+angepasst. `check` meldet jede Abweichung zwischen beiden und eine
+Installation für alle Repositories statt nur für dieses.
+
+**Schlüssel tauschen:** App-Einstellungen → „Private keys“ → „Generate a
+private key“. GitHub lädt den Schlüssel als Datei herunter. Für Agenten
+sind `.pem`-Dateien direkt in `~/Downloads` gesperrt, interaktiv wie im
+Dev-Loop. Liegt die Datei woanders, gilt die Sperre nicht. Deshalb gleich:
+
+```bash
+elixir scripts/agent_app.exs import ~/Downloads/<datei>.pem   # auf einem neuen Rechner: … <datei>.pem <app-id>
+```
+
+`import` prüft den Schlüssel gegen GitHub, legt ihn in den Schlüsselbund und
+löscht die Datei. Danach den alten Schlüssel auf GitHub löschen.
+
+**Entfernen:** App-Einstellungen → „Advanced“ → „Delete GitHub App“, dann
+den Eintrag löschen: `security delete-generic-password -s komki-agent-app`.
+
+---
+
 ## Querverweise
 
 - [`AGENTS.md`](../AGENTS.md) § „Externe Abhängigkeiten“, Tabellen-Referenz

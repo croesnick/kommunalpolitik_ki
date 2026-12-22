@@ -72,7 +72,11 @@ defmodule DevLoop.Core do
     "scripts/gates.exs",
     "scripts/gates/",
     "scripts/changesets.exs",
-    "scripts/changesets/"
+    "scripts/changesets/",
+    # The agents' GitHub App reads its key from the Keychain and mints tokens
+    # outside every agent sandbox (#736).
+    "scripts/agent_app.exs",
+    "scripts/agent_app/"
   ]
 
   @max_rework_rounds 2

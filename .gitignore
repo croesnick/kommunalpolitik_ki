@@ -47,6 +47,8 @@ erl_crash.dump
 
 # Screenshots
 *.png
+# Logo der Agenten-App (#736): GitHub nimmt zum Hochladen kein SVG
+!scripts/agent_app/logo.png
 
 # UI prototype HTML files (root level)
 /ui-*.html

@@ -1,0 +1,160 @@
+# elixir scripts/agent_app/test/agent_app_test.exs
+#
+# The GitHub App of the agents (#736), without GitHub: the manifest and
+# its rights, the local page and callback server of the manifest flow, and
+# the JWT the app signs. Keychain and API calls need a real run
+# (`elixir scripts/agent_app.exs check`).
+
+ExUnit.start()
+Code.require_file("../../agent_app.exs", __DIR__)
+
+defmodule AgentAppTest do
+  use ExUnit.Case, async: true
+
+  @repo "https://github.com/croesnick/kommunalpolitik_ki"
+
+  test "the manifest asks for exactly the PR and CI rights, no webhook, and stays private" do
+    m = AgentApp.manifest("komki-agent", @repo, "http://127.0.0.1:4711/callback")
+
+    # The whole map: any further right, such as issues, workflows or
+    # administration, turns this red.
+    assert m["default_permissions"] == %{
+             "contents" => "write",
+             "pull_requests" => "write",
+             "checks" => "read",
+             "actions" => "read",
+             "statuses" => "read",
+             "metadata" => "read"
+           }
+
+    assert m["public"] == false
+    assert m["hook_attributes"]["active"] == false
+    assert m["default_events"] == []
+    assert m["redirect_url"] =~ ~r{^http://127\.0\.0\.1:\d+/callback$}
+  end
+
+  test "check names every right that differs from the manifest, and an installation on all repos" do
+    manifest = AgentApp.manifest("x", @repo, "http://127.0.0.1:1/callback")["default_permissions"]
+    assert AgentApp.permission_drift(manifest, "App") == []
+
+    # the app as first created, with issues; and contents only readable
+    drifted = manifest |> Map.put("issues", "write") |> Map.put("contents", "read")
+
+    assert AgentApp.permission_drift(drifted, "Installation") == [
+             "Installation: Recht contents: read ist nicht im Manifest",
+             "Installation: Recht issues: write ist nicht im Manifest",
+             "Installation: Recht contents: write fehlt"
+           ]
+
+    assert AgentApp.selection_drift(%{"repository_selection" => "selected", "id" => 1}, "o/r") ==
+             []
+
+    assert [hint] = AgentApp.selection_drift(%{"repository_selection" => "all", "id" => 7}, "o/r")
+    assert hint =~ "settings/installations/7"
+  end
+
+  test "the page posts the manifest, escaped, to the personal account with the state" do
+    m = AgentApp.manifest(~s(a"b<c>), @repo, "http://127.0.0.1:1/callback")
+    page = AgentApp.page(m, "S1")
+
+    assert page =~ ~s(action="https://github.com/settings/apps/new?state=S1")
+    assert page =~ ~s(name="manifest")
+    refute page =~ ~s(a"b<c>)
+    assert page =~ "a\\&quot;b&lt;c&gt;"
+  end
+
+  test "the callback takes the code only with this run's state" do
+    assert {:ok, "c0de"} = AgentApp.callback("/callback?code=c0de&state=S1", "S1")
+    assert {:error, _} = AgentApp.callback("/callback?code=c0de&state=other", "S1")
+    assert {:error, _} = AgentApp.callback("/callback?state=S1", "S1")
+    # the code becomes part of an API path
+    assert {:error, _} = AgentApp.callback("/callback?code=..%2Fapp&state=S1", "S1")
+    assert {:error, _} = AgentApp.callback("/callback?code=abc%0A&state=S1", "S1")
+    assert :other = AgentApp.callback("/favicon.ico", "S1")
+    assert :other = AgentApp.callback("/", "S1")
+  end
+
+  test "the local server answers page and unknown paths, and returns the code from the callback" do
+    {:ok, listen} =
+      :gen_tcp.listen(0, [:binary, packet: :http_bin, active: false, ip: {127, 0, 0, 1}])
+
+    {:ok, port} = :inet.port(listen)
+    host = "127.0.0.1:#{port}"
+    server = Task.async(fn -> AgentApp.serve(listen, "<html>seite</html>", "S1", host) end)
+
+    assert {200, "<html>seite</html>"} = get(port, "/", host)
+    assert {404, ""} = get(port, "/favicon.ico", host)
+    # another host name for the same address, as after DNS rebinding
+    assert {403, ""} = get(port, "/", "rebind.example:#{port}")
+    assert {403, ""} = get(port, "/callback?code=c0de&state=S1", "rebind.example:#{port}")
+    assert {200, _} = get(port, "/callback?code=c0de&state=S1", host)
+    assert Task.await(server) == "c0de"
+  end
+
+  test "the JWT is RS256, verifies with the app's key, and lives at most ten minutes" do
+    key = :public_key.generate_key({:rsa, 2048, 65_537})
+    pem = :public_key.pem_encode([:public_key.pem_entry_encode(:RSAPrivateKey, key)])
+    now = 1_800_000_000
+
+    [header, claims, signature] = String.split(AgentApp.jwt(12_345, pem, now), ".")
+    decode = &(&1 |> Base.url_decode64!(padding: false) |> JSON.decode!())
+
+    assert decode.(header) == %{"alg" => "RS256", "typ" => "JWT"}
+    assert %{"iss" => 12_345, "iat" => iat, "exp" => exp} = decode.(claims)
+    assert iat == now - 60
+    assert exp == now + 540
+
+    public = {:RSAPublicKey, elem(key, 2), elem(key, 3)}
+
+    assert :public_key.verify(
+             header <> "." <> claims,
+             :sha256,
+             Base.url_decode64!(signature, padding: false),
+             public
+           )
+  end
+
+  test "import takes only a single unencrypted private key" do
+    key = :public_key.generate_key({:rsa, 2048, 65_537})
+    pkcs1 = :public_key.pem_encode([:public_key.pem_entry_encode(:RSAPrivateKey, key)])
+    public = {:RSAPublicKey, elem(key, 2), elem(key, 3)}
+
+    assert AgentApp.private_key?(pkcs1)
+    refute AgentApp.private_key?(pkcs1 <> pkcs1)
+
+    refute AgentApp.private_key?(
+             :public_key.pem_encode([:public_key.pem_entry_encode(:RSAPublicKey, public)])
+           )
+
+    refute AgentApp.private_key?("")
+    refute AgentApp.private_key?("kein Schlüssel")
+  end
+
+  test "owner and name come from SSH and HTTPS remotes" do
+    for url <- [
+          "git@github.com:croesnick/kommunalpolitik_ki.git",
+          "https://github.com/croesnick/kommunalpolitik_ki.git\n",
+          "https://github.com/croesnick/kommunalpolitik_ki"
+        ] do
+      assert AgentApp.repo_from_remote(url) == {:ok, {"croesnick", "kommunalpolitik_ki"}}
+    end
+
+    assert {:error, _} = AgentApp.repo_from_remote("https://gitlab.com/x/y.git")
+  end
+
+  defp get(port, path, host) do
+    {:ok, socket} = :gen_tcp.connect({127, 0, 0, 1}, port, [:binary, active: false])
+    :ok = :gen_tcp.send(socket, "GET #{path} HTTP/1.1\r\nhost: #{host}\r\n\r\n")
+    {:ok, response} = recv_all(socket, "")
+    [head, body] = String.split(response, "\r\n\r\n", parts: 2)
+    [_, status | _] = String.split(head, " ")
+    {String.to_integer(status), body}
+  end
+
+  defp recv_all(socket, acc) do
+    case :gen_tcp.recv(socket, 0, 5_000) do
+      {:ok, data} -> recv_all(socket, acc <> data)
+      {:error, :closed} -> {:ok, acc}
+    end
+  end
+end

@@ -68,7 +68,10 @@ defmodule DevLoop.CoreTest do
             "scripts/gates.exs",
             "scripts/gates/test/gates_test.exs",
             "scripts/changesets.exs",
-            "scripts/changesets/test/changesets_test.exs"
+            "scripts/changesets/test/changesets_test.exs",
+            # #736: the agents' app mints tokens outside the sandboxes
+            "scripts/agent_app.exs",
+            "scripts/agent_app/logo.png"
           ] do
         assert Core.protected_hits([p]) == [p]
       end

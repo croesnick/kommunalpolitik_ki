@@ -9,6 +9,7 @@ Diese Orte sind für die Session gesperrt, für das Read-Tool (`permissions.deny
 - `~/Library/Application Support/ratsprojekte/`, der echte Hub mit Datenbank, Siegel, Connector-Hash und Sockets. Ausnahme ist die Entwicklungsdatenbank `dev.db` mit ihren Begleitdateien: In der Sandbox darf ein Befehl sie lesen und schreiben, für das Read-Tool bleibt sie gesperrt.
 - `~/Library/Mobile Documents/iCloud~md~obsidian/`, alle Obsidian-Vaults in iCloud
 - `~/.ssh`, `~/.config/gh` und `~/Library/Keychains`
+- `.pem`-Dateien direkt in `~/Downloads`, wo GitHub einen neuen Schlüssel der Agenten-App ablegt, bis `import` ihn in den Schlüsselbund übernimmt ([prerequisites.md](../prerequisites.md), #736). Unterordner, etwa eine halb geladene Datei von Safari, deckt die Regel nicht ab.
 
 Außerdem lehnen Deny-Regeln die Bash-Befehle `security`, `ssh` und `scp` ab, in genau dieser Schreibweise.
 
