@@ -4,11 +4,9 @@
 # korrigierter Text sofort zaehlt. Ohne Job-`if`: Ausnahmen enden gruen im
 # Schritt, damit der Sammel-Check „Gates“ den Job immer sieht.
 #
-# Ausnahmen ohne PR-Format: PRs von Bots (Dependabot, der Version-PR) und
-# Renovate. Renovate legt seine PRs mit dem Token der nutzenden Person an,
-# GitHub fuehrt sie also als „User“, nicht als „Bot“ (etwa #715).
-# Erkannt wird Renovate deshalb am Branch `renovate/` in diesem Repo; ein
-# Fork kann ihn nicht vortaeuschen.
+# Ausnahmen ohne PR-Format: Dependabot, der Version-PR und Renovate, geregelt
+# in PrText.exemption/4. Andere Bots sind nicht ausgenommen, auch nicht die
+# GitHub App der Agenten (#736).
 
 name: PR-Text
 
@@ -46,14 +44,13 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
-          if [ "${AUTHOR_TYPE}" = "Bot" ]; then
-            echo "Bot-PR: kein PR-Text im Format des Lane-Protokolls verlangt."
-            exit 0
-          fi
-          if [ "${HEAD_REPO}" = "${GITHUB_REPOSITORY}" ] && [[ "${HEAD_REF}" == renovate/* ]]; then
-            echo "Renovate-PR: kein PR-Text im Format des Lane-Protokolls verlangt."
+          # Die Ausgabe zaehlt, nicht der Exit-Code: ein unbekannter
+          # Unterbefehl endet still mit 0 und darf niemanden ausnehmen.
+          grund="$(elixir scripts/pr_text.exs exempt "${AUTHOR}" "${HEAD_REF}" "${HEAD_REPO}" "${GITHUB_REPOSITORY}")"
+          if [ -n "${grund}" ]; then
+            echo "${grund}"
             exit 0
           fi
           printf '%s' "${BODY}" > "${RUNNER_TEMP}/body.md"
