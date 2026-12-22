@@ -21,16 +21,22 @@ defmodule Abnahme do
   @hands_off ~r/^Nicht anfassen\b/iu
 
   @doc """
-  Tickets the merge closes, by every keyword GitHub knows. A PR with `Refs`
+  Tickets of `repo` the merge closes, by every keyword and every form of
+  reference GitHub knows (`#1`, `owner/repo#1`, the URL). A PR with `Refs`
   does part of a ticket and owes no full list. Code spans close nothing.
   """
-  def closes(body) do
+  def closes(body, repo) do
     text = body |> strip() |> String.replace(~r/```.*?```|`[^`\n]*`/s, " ")
 
-    ~r/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)/i
-    |> Regex.scan(text)
-    |> Enum.map(fn [_, n] -> String.to_integer(n) end)
-    |> Enum.uniq()
+    for [_, url_repo, url_number, short_repo, number] <-
+          Regex.scan(
+            ~r{\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:https://github\.com/([\w.-]+/[\w.-]+)/issues/(\d+)|([\w.-]+/[\w.-]+)?#(\d+))}i,
+            text
+          )
+          |> Enum.map(&Enum.take(&1 ++ ["", ""], 5)),
+        String.downcase(url_repo <> short_repo) in ["", String.downcase(repo)],
+        uniq: true,
+        do: String.to_integer(url_number <> number)
   end
 
   @doc """
@@ -55,11 +61,17 @@ defmodule Abnahme do
   messen", `N…` for "Nicht anfassen", each as a heading or as the bold label
   of a Zielbild (ai-tiers.md). A point may name its ID ("A3: …"), otherwise
   its position counts. Nested points belong to their parent; a section
-  without a list is one point.
+  without a list is one point. A "## Zielbild" in the text goes before older
+  sections beside it, so that its points keep their numbers.
   """
   def criteria(text) do
-    points(blocks(text, @done_when, @hands_off), "A") ++
-      points(blocks(text, @hands_off, @done_when), "N")
+    zielbild = text |> blocks(~r/^Zielbild\b/) |> Enum.concat() |> Enum.join("\n")
+
+    Enum.flat_map([{@done_when, @hands_off, "A"}, {@hands_off, @done_when, "N"}], fn
+      {wanted, stop, letter} ->
+        with [] <- points(blocks(zielbild, wanted, stop), letter),
+             do: points(blocks(text, wanted, stop), letter)
+    end)
   end
 
   defp points(blocks, letter) do
@@ -90,10 +102,12 @@ defmodule Abnahme do
   # The lines under each title that matches. A deeper title inside belongs to
   # the section; one of the same or a higher level, or one that matches
   # `stop`, ends it. A bold label ("**Fertig, wenn:**") is the deepest level.
+  # Code blocks are left out: a `# comment` in one is no title.
   defp blocks(text, wanted, stop \\ nil) do
     {done, open} =
       text
       |> strip()
+      |> String.replace(~r/^[ \t]*```.*?^[ \t]*```[ \t]*$/ms, "")
       |> String.split("\n")
       |> Enum.reduce({[], nil}, fn line, {done, open} ->
         case {title(line), open} do
@@ -354,23 +368,43 @@ defmodule Abnahme do
   def judge(row, points, ci) do
     results = for test <- cited_tests(row.check, ci.tracked), do: {test, ci.outcomes[test]}
 
+    notes =
+      for path <- hit(row, words(points), ci),
+          do: {:info, "der Diff berührt `#{path}` aus dem Ticket, entscheidest du"}
+
     cond do
-      row.result == nil -> {:red, "kein Ergebnis"}
-      row.result == :not_run -> {:info, "nicht ausgeführt"}
-      row.result == :failed and judged?(row) -> {:info, "❌ laut Urteil, entscheidest du"}
-      row.result == :failed -> {:red, "❌ blockiert den Merge"}
-      (broken = broken(row, points, ci)) != [] -> {:red, "der Diff berührt #{code(broken)}"}
-      results != [] -> results |> Enum.map(&test_text/1) |> combine()
-      judged?(row) -> {:info, "Urteil im Review"}
-      true -> {:info, "nicht maschinell nachgeprüft"}
+      row.result == nil ->
+        {:red, "kein Ergebnis"}
+
+      row.result == :not_run ->
+        {:info, "nicht ausgeführt"}
+
+      row.result == :failed and judged?(row) ->
+        {:info, "❌ laut Urteil, entscheidest du"}
+
+      row.result == :failed ->
+        {:red, "❌ blockiert den Merge"}
+
+      (hit = hit(row, [row.criterion], ci)) != [] ->
+        {:red, "der Diff berührt #{code(hit)}"}
+
+      results != [] or notes != [] ->
+        combine(Enum.map(results, &test_text/1) ++ notes)
+
+      judged?(row) ->
+        {:info, "Urteil im Review"}
+
+      true ->
+        {:info, "nicht maschinell nachgeprüft"}
     end
   end
 
-  # „Nicht anfassen“ with the diff as evidence: paths from the ticket's words
-  # and from the row's.
-  defp broken(row, points, ci) do
+  # „Nicht anfassen“ with the diff as evidence. A path in the row is the
+  # author's claim and blocks. One in the ticket's words may also be the place
+  # where work is allowed ("ändert nur `x`"), so it is only shown.
+  defp hit(row, texts, ci) do
     if row.id =~ ~r/\bN\d/ and row.check =~ ~r/\bDiff\b/ do
-      [row.criterion | for({_, "N" <> _, text} <- points, do: text)]
+      texts
       |> Enum.join("\n")
       |> paths(ci.top)
       |> Enum.filter(&touched?(&1, ci.changed))
@@ -379,6 +413,7 @@ defmodule Abnahme do
     end
   end
 
+  defp words(points), do: for({_, "N" <> _, text} <- points, do: text)
   defp code(paths), do: Enum.map_join(paths, ", ", &"`#{&1}`")
 
   defp test_text({{path, line}, outcome}) do
@@ -473,7 +508,7 @@ defmodule Abnahme do
     tracked = tree("HEAD", ["-r"])
     top = Enum.uniq(tree("HEAD", []) ++ tree("HEAD^1", []))
 
-    tickets = for number <- closes(body), do: {number, ticket(repo, number)}
+    tickets = for number <- closes(body, repo), do: {number, ticket(repo, number)}
     outcomes = Map.new(tests(rows, tracked), &{&1, run_test(&1, tracked)})
     ci = %{outcomes: outcomes, changed: changed, tracked: tracked, top: top}
 

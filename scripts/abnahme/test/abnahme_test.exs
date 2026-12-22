@@ -25,7 +25,25 @@ defmodule AbnahmeTest do
   describe "ticket" do
     test "every keyword GitHub closes with counts, `Refs`, comments and code do not" do
       body = "Closes #1, fixes #2, Resolved: #3. Refs #4 <!-- Closes #5 --> `Closes #6`"
-      assert Abnahme.closes(body) == [1, 2, 3]
+      assert Abnahme.closes(body, "o/r") == [1, 2, 3]
+    end
+
+    test "a ticket named with its repository or URL counts, one of another repository does not" do
+      body =
+        "Closes O/r#1, fixes https://github.com/o/r/issues/2, closes x/r#3, fixes https://github.com/x/r/issues/4"
+
+      assert Abnahme.closes(body, "o/r") == [1, 2]
+    end
+
+    test "a Zielbild in the ticket goes before older sections, for each letter" do
+      old = "## Zu messen\n- alt\n- älter\n## Nicht anfassen\n- Board\n"
+
+      assert Abnahme.criteria(old <> "## Zielbild\n**Fertig, wenn:**\n- neu\n") ==
+               [{"A1", "neu"}, {"N1", "Board"}]
+    end
+
+    test "a comment line in a code block ends no section" do
+      assert ids("## Fertig wenn\n- eins\n  ```sh\n  x\n# kein Titel\n  ```\n- zwei") == ~w(A1 A2)
     end
 
     test "points get their own ID or their position; nested points belong to the parent" do
@@ -252,11 +270,19 @@ defmodule AbnahmeTest do
       assert judge(result: nil) == :red
     end
 
-    test "„Nicht anfassen“ by the diff is red when it touches a path of the row or the ticket" do
+    test "„Nicht anfassen“ by the diff is red for a path of the row, a note for one of the ticket" do
       row = [id: "N1", criterion: "Policy bleibt", check: "Diff"]
       point = [{7, "N1", "`apps/a/` bleibt"}]
-      assert judge(row, nil, ["apps/a/config.ex"], point) == :red
-      assert judge(row, nil, ["apps/b/config.ex"], point) == :info
+      ci = %{outcomes: %{}, changed: ["apps/a/config.ex"], tracked: [], top: @top}
+      assert {:info, text} = Abnahme.judge(row(row), point, ci)
+      assert text =~ "berührt `apps/a/` aus dem Ticket"
+
+      with_test = row(row |> Keyword.put(:check, "Diff, `#{@y}`"))
+      passed = %{ci | outcomes: %{{@y, nil} => {:passed, 1}}, tracked: @tracked}
+      assert {:info, text} = Abnahme.judge(with_test, point, passed)
+      assert text =~ "1 bestanden<br>der Diff berührt"
+
+      assert {:info, "nicht" <> _} = Abnahme.judge(row(row), point, %{ci | changed: ["apps/b/x"]})
 
       assert judge([id: "N1", criterion: "`apps/a/` bleibt", check: "Diff"], nil, ["apps/a/x"]) ==
                :red
