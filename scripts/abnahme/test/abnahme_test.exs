@@ -42,6 +42,15 @@ defmodule AbnahmeTest do
                [{"A1", "neu"}, {"N1", "Board"}]
     end
 
+    test "code blocks hide nothing around them" do
+      later = "\n```\nx\n```\n"
+      assert ids("## Fertig wenn\n- ```sh\n  x\n  ```\n- zwei\n- drei" <> later) == ~w(A1 A2 A3)
+      assert ids("## Fertig wenn\n- eins\n```mix x``` läuft\n- zwei" <> later) == ~w(A1 A2)
+      assert ids("## Fertig wenn\n- eins\n~~~\n# x\n```\n~~~\n- zwei" <> later) == ~w(A1 A2)
+      assert ids("## Fertig wenn\n- eins\n````\n```\n# x\n````\n- zwei") == ~w(A1 A2)
+      assert ids("## Fertig wenn\n- eins\n```\n- zwei") == ~w(A1 A2)
+    end
+
     test "a comment line in a code block ends no section" do
       assert ids("## Fertig wenn\n- eins\n  ```sh\n  x\n# kein Titel\n  ```\n- zwei") == ~w(A1 A2)
     end
@@ -134,6 +143,10 @@ defmodule AbnahmeTest do
       assert {_, [problem]} = Abnahme.table("## Abnahme\n\n#{decoy}\n#{real}")
       assert problem =~ "mehr als eine"
       assert {[], [_]} = Abnahme.table("## Abnahme\n\nfolgt")
+
+      hidden = "## Abnahme\n\n#{decoy}\n- ```sh\n  x\n  ```\n\n#{real}\n```\nx\n```\n"
+      assert {_, [problem]} = Abnahme.table(hidden)
+      assert problem =~ "mehr als eine"
     end
 
     test "ranges, lists and prefixes in the ID cell" do

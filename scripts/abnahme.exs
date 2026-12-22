@@ -26,7 +26,7 @@ defmodule Abnahme do
   does part of a ticket and owes no full list. Code spans close nothing.
   """
   def closes(body, repo) do
-    text = body |> strip() |> String.replace(~r/```.*?```|`[^`\n]*`/s, " ")
+    text = body |> strip() |> unfence() |> String.replace(~r/`[^`\n]*`/, " ")
 
     for [_, url_repo, url_number, short_repo, number] <-
           Regex.scan(
@@ -107,7 +107,7 @@ defmodule Abnahme do
     {done, open} =
       text
       |> strip()
-      |> String.replace(~r/^[ \t]*```.*?^[ \t]*```[ \t]*$/ms, "")
+      |> unfence()
       |> String.split("\n")
       |> Enum.reduce({[], nil}, fn line, {done, open} ->
         case {title(line), open} do
@@ -128,6 +128,30 @@ defmodule Abnahme do
       end)
 
     done |> close(open) |> Enum.reverse()
+  end
+
+  # Leaves out code blocks, line by line: a fence may open behind a list
+  # marker, which stays as a point. A block that never closes is kept, so
+  # that nothing vanishes unseen.
+  defp unfence(text) do
+    {kept, open} =
+      text
+      |> String.split("\n")
+      |> Enum.reduce({[], nil}, fn
+        line, {kept, nil} ->
+          case Regex.run(~r/^(\s*(?:(?:[-*+]|\d+[.)])\s+)*)(`{3,}|~{3,})[^`]*$/, line) do
+            [_, marker, fence] -> {kept, {fence, marker, [line]}}
+            nil -> {[line | kept], nil}
+          end
+
+        line, {kept, {fence, marker, held}} ->
+          if line =~ ~r/^\s*#{fence}#{String.first(fence)}*\s*$/,
+            do: {[marker | kept], nil},
+            else: {kept, {fence, marker, [line | held]}}
+      end)
+
+    held = if open, do: elem(open, 2), else: []
+    (held ++ kept) |> Enum.reverse() |> Enum.join("\n")
   end
 
   defp close(done, nil), do: done
