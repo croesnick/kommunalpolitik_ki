@@ -24,7 +24,7 @@ defmodule PrTriage.Facts do
         pageInfo { hasNextPage endCursor }
         nodes {
           number title url body isDraft createdAt updatedAt additions deletions
-          author { login }
+          author { __typename login }
           baseRefName headRefName headRefOid mergeable mergeStateStatus
           isCrossRepository
           labels(first: 20) { nodes { name } }
@@ -191,7 +191,8 @@ defmodule PrTriage.Facts do
     conflicts_base =
       if base_sha == main_sha, do: conflicts_main, else: elem(trial_merge(ctx, base_sha, head), 0)
 
-    bot? = PrTriage.Core.bot_branch?(raw["headRefName"], raw["isCrossRepository"])
+    author = PrTriage.Core.author_name(raw["author"])
+    bot? = PrTriage.Core.bot?(author, raw["headRefName"], raw["isCrossRepository"], ctx.repo)
     body = raw["body"] || ""
 
     checks =
@@ -212,7 +213,7 @@ defmodule PrTriage.Facts do
       number: number,
       title: raw["title"],
       url: raw["url"],
-      author: get_in(raw, ["author", "login"]),
+      author: author,
       bot?: bot?,
       fork?: raw["isCrossRepository"],
       draft?: raw["isDraft"],
