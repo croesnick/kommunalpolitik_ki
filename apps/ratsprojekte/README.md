@@ -110,8 +110,8 @@ Zurückgetragen aus dem alten Bestand und verbindlich:
 - **CSP-Header**: gesetzt im Router (`@content_security_policy`), jede
   Seite testet sie — inklusive des SHA-256-Hashes für das Inline-Theme-Script
   (`test/ratsprojekte_web/content_security_policy_test.exs`).
-- **Sobelow-Audit**: `mix sobelow --private --threshold high --exit` in der
-  CI, keine Funde (`.sobelow-conf`).
+- **Sobelow-Audit**: `mix sobelow --private --threshold high --exit high`
+  in der CI, keine Funde (`.sobelow-conf`).
 - **Slug-Konvention**: Projekte werden über Slugs adressiert, nicht über
   Datenbank-IDs — kebab-case, ASCII, Umlaute als ae/oe/ue/ss; derselbe Slug
   ist im Vault der Tag `#ratsprojekt/<slug>` (Einzelheiten: AGENTS.md am

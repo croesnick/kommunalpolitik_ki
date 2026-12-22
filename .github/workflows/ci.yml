@@ -94,10 +94,14 @@ jobs:
       # ist eine Hex-Dep und ist auf einem frischen Runner noch nicht
       # verfuegbar. Der erste CI-Lauf scheiterte genau hier, weil der
       # Dispatch ohne Bootstrap lief.
+      # --check-locked macht einen PR rot, dessen Lock nicht zu den mix.exs
+      # passt (#555). Ohne die Option löst mix still neu auf, und die CI
+      # testet andere Versionen, als im Repo stehen. Das Lock erneuert
+      # `sh scripts/hex_lock.sh`.
       - name: Dependencies holen
         run: |
-          mix deps.get
-          mix workspace.run -t deps.get
+          mix deps.get --check-locked
+          mix workspace.run -t deps.get -- --check-locked
 
       # Root .formatter.exs deckt die Apps ab:
       # apps/*/mix.exs und apps/*/{config,lib,test}/**/*.{ex,exs}.
@@ -119,12 +123,13 @@ jobs:
         run: mix workspace.run -t credo -- --strict
 
       # Sobelow fuer die Phoenix-App. Config: apps/ratsprojekte/.sobelow-conf.
-      # --threshold high begrenzt auf High-Confidence-Findings. Das Gerüst
-      # ist fundfrei (CSP gesetzt, zurueckgetragen aus dem alten Bestand,
-      # #435) — der Schritt bleibt rot bei jedem neuen Fund.
+      # --exit high macht den Schritt rot bei jedem High-Confidence-Fund,
+      # --threshold high zeigt nur diese an. `--exit` ohne Wert heißt „low“
+      # und wäre ab sobelow 0.20 rot, ohne einen Fund anzuzeigen. Das Gerüst
+      # ist fundfrei (CSP gesetzt, zurueckgetragen aus dem alten Bestand, #435).
       - name: Sobelow (ratsprojekte)
         working-directory: apps/ratsprojekte
-        run: mix sobelow --private --threshold high --exit
+        run: mix sobelow --private --threshold high --exit high
 
       # Der Asset-Bau des Gerüsts (Tailwind v4 + esbuild, #435) hat kein
       # Test-Gate im phx.new-Stand — hier laeuft er sichtbar, damit ein

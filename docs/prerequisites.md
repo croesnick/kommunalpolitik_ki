@@ -650,6 +650,8 @@ variables → Actions).
 | Workflows | Read and write | Commits auf `.github/workflows/*` (Actions-Bumps); GitHub lehnt solche Pushes ohne dieses Recht ab |
 | Pull requests | Read and write | Update-PRs erstellen und pflegen |
 | Issues | Read and write | Dependency-Dashboard pflegen |
+| Commit statuses | Read and write | Status der Wartezeit (`renovate/stability-days`) und eines gescheiterten Locks (`renovate/artifacts`) setzen |
+| Dependabot alerts | Read-only | GitHubs Sicherheitsmeldungen lesen; ohne dieses Recht warnt das Dashboard, die Meldungen aus OSV (Hex, pnpm, Python) kommen trotzdem |
 | Metadata | Read-only | Pflichtrecht, GitHub setzt es automatisch |
 | Administration | Read-only, optional | Branch-Protection-Regeln lesen; ohne dieses Recht nur ein 403 im Log, nicht fatal |
 
@@ -657,7 +659,25 @@ variables → Actions).
 Lauf ist grün, Renovate pusht Branches, aber PR-Erstellung und
 Dashboard-Pflege schlagen still mit HTTP 403 fehl. Symptom: `renovate/*`-
 Branches im Remote, nie ein PR. So geschehen vom 16.07. bis 07.09.2026:
-„Pull requests“ und „Issues“ hatten nur Leserechte.
+„Pull requests“ und „Issues“ hatten nur Leserechte. Fehlt „Commit
+statuses“, endet der Lauf nach dem ersten Branch, bevor dessen PR entsteht.
+
+**Restrisiko:** Für das Hex-Lock startet Renovate
+[`scripts/hex_lock.sh`](../scripts/hex_lock.sh) im selben Container, in dem
+das Token liegt. Das Skript lädt Pakete nur herunter und kompiliert nichts.
+Fremder Code läuft dabei nur in zwei Fällen:
+
+- Ein rebar-Paket (`telemetry`, `telemetry_poller`) oder ein Paket aus Git
+  (`heroicons`, `daisyui`) bringt eine Datei `rebar.config.script` mit.
+- Ein Paket aus Git bringt in seinem Unterordner eine `mix.exs` mit.
+
+Am 2026-12-22 traf keiner davon zu. Das Skript nimmt das Token zwar aus der
+Umgebung von `mix`, solcher Code fände es aber etwa in der Git-Konfiguration
+des Klons. Das Token gilt nur für dieses Repo.
+
+**Wartezeit:** Neue Versionen warten sieben Tage. Sicherheitsupdates warten
+nicht. Mit ihnen können auch direkte Abhängigkeiten des betroffenen Pakets
+kommen, die jünger sind und selbst keine Meldung haben.
 
 **Verifikation nach Setup oder Token-Änderung:**
 

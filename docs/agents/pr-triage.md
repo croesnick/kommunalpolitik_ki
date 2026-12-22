@@ -139,5 +139,4 @@ Abgerufen am 2026-12-02. Was die Triage übernimmt:
 
 - Die Karte als Kommentar am PR (ein Kommentar je PR, bei jedem Lauf ersetzt). Dafür braucht es ein eigenes GitHub-Konto für Agenten, sonst lässt sich ein GO der Person nicht von einem Agenten-Kommentar unterscheiden.
 - „Nachziehen lassen“ als Knopf, der eine Session im eigenen Worktree startet.
-- Gruppierte Renovate-PRs, damit sie sich nicht gegenseitig zum Neubau zwingen.
 - Ein Durchgang von Hand mit echtem Merge aus der Seite. Bisher lief nur der Probelauf.
