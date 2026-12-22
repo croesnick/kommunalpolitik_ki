@@ -209,7 +209,9 @@ defmodule PrTextTest do
     test "only the bots with a generated text, not every app" do
       assert PrText.exemption("dependabot[bot]", "dependabot/uv/x", @repo, @repo)
       assert PrText.exemption("github-actions[bot]", "versionen", @repo, @repo)
+      refute PrText.exemption("github-actions[bot]", "other", @repo, @repo)
       refute PrText.exemption("komki-agent[bot]", "worktree-1-x", @repo, @repo)
+      refute PrText.exemption("komki-agent[bot]", "versionen", @repo, @repo)
       refute PrText.exemption("croesnick", "worktree-1-x", @repo, @repo)
       # a user may not carry the suffix, so the bare name is someone else
       refute PrText.exemption("dependabot", "dependabot/uv/x", @repo, @repo)
@@ -220,6 +222,30 @@ defmodule PrTextTest do
       refute PrText.exemption("komki-agent[bot]", "renovate/node-26.x", @repo, @repo)
       refute PrText.exemption("croesnick", "renovate/node-26.x", "other/fork", @repo)
       refute PrText.exemption("croesnick", "feature/renovate/x", @repo, @repo)
+    end
+
+    # The step of pr-text.yml itself, with the values the event would give.
+    test "the workflow step exempts Dependabot and checks the agents' app" do
+      root = Path.expand("../../..", __DIR__)
+      yaml = File.read!(Path.join(root, ".github/workflows/pr-text.yml"))
+      [_, step] = String.split(yaml, "        run: |\n")
+
+      run = fn author ->
+        env = [
+          {"BODY", "no format"},
+          {"HEAD", "0123456789"},
+          {"HEAD_REF", "x"},
+          {"HEAD_REPO", @repo},
+          {"GITHUB_REPOSITORY", @repo},
+          {"RUNNER_TEMP", System.tmp_dir!()},
+          {"AUTHOR", author}
+        ]
+
+        System.cmd("bash", ["-e", "-c", step], env: env, cd: root, stderr_to_stdout: true)
+      end
+
+      assert {"Dependabot-PR" <> _, 0} = run.("dependabot[bot]")
+      assert {"PR-Text unvollständig" <> _, 1} = run.("komki-agent[bot]")
     end
   end
 end

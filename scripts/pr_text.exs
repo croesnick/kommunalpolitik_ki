@@ -4,7 +4,7 @@
 # load this file. Whether the evidence holds is the independent review's job.
 #
 #   elixir scripts/pr_text.exs check <body-file> [<head-sha>]
-#   elixir scripts/pr_text.exs exempt <author> <branch> <head-repo> <repo>   # exit 0: no format asked for
+#   elixir scripts/pr_text.exs exempt <author> <branch> <head-repo> <repo>   # prints why no format is asked for, or nothing
 
 defmodule PrText do
   @placeholder "(AUSFÜLLEN)"
@@ -185,12 +185,11 @@ defmodule PrText do
     end
   end
 
-  # Bots whose PR text is generated. By login, never by "is a bot": the
-  # agents' own GitHub App is a bot too, and its PRs need the format (#736).
-  @generated ~w(dependabot[bot] github-actions[bot])
-
   @doc """
-  Why a PR needs no text in our format, in German, or nil if it does.
+  Why a PR needs no text in our format, in German, or nil if it does. Bots
+  count by login, never by "is a bot": the agents' own GitHub App is a bot
+  too, and its PRs need the format (#736).
+
   Renovate runs with the owner's token (#715), so only its branch gives it
   away; a fork or another author with such a branch is not Renovate.
   """
@@ -198,8 +197,11 @@ defmodule PrText do
     [owner | _] = String.split(repo, "/")
 
     cond do
-      author in @generated ->
-        "PR von #{author}"
+      author == "dependabot[bot]" ->
+        "Dependabot-PR"
+
+      author == "github-actions[bot]" and head_repo == repo and branch == "versionen" ->
+        "Version-PR"
 
       author == owner and head_repo == repo and String.starts_with?(branch, "renovate/") ->
         "Renovate-PR"
@@ -210,10 +212,8 @@ defmodule PrText do
   end
 
   def main(["exempt", author, branch, head_repo, repo]) do
-    case exemption(author, branch, head_repo, repo) do
-      nil -> System.halt(1)
-      why -> IO.puts("#{why}: kein PR-Text im Format des Lane-Protokolls verlangt.")
-    end
+    if why = exemption(author, branch, head_repo, repo),
+      do: IO.puts("#{why}: kein PR-Text im Format des Lane-Protokolls verlangt.")
   end
 
   # A dev loop pr.md before the review: title line, then the body.

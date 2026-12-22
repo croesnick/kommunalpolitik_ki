@@ -46,7 +46,11 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
-          if elixir scripts/pr_text.exs exempt "${AUTHOR}" "${HEAD_REF}" "${HEAD_REPO}" "${GITHUB_REPOSITORY}"; then
+          # Die Ausgabe zaehlt, nicht der Exit-Code: ein unbekannter
+          # Unterbefehl endet still mit 0 und darf niemanden ausnehmen.
+          grund="$(elixir scripts/pr_text.exs exempt "${AUTHOR}" "${HEAD_REF}" "${HEAD_REPO}" "${GITHUB_REPOSITORY}")"
+          if [ -n "${grund}" ]; then
+            echo "${grund}"
             exit 0
           fi
           printf '%s' "${BODY}" > "${RUNNER_TEMP}/body.md"
