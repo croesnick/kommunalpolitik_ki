@@ -10,4 +10,5 @@ Hub zum Beispiel nicht mehr mit einer einzigen großen Nachricht dazu bringen,
 mehrere hundert Megabyte Speicher zu belegen.
 
 Längengrenzen in Formularen zählen jetzt Unicode-Codepoints. Zusammengesetzte
-Zeichen wie manche Emojis zählen dadurch mehrfach.
+Zeichen zählen dadurch mehrfach. Das betrifft manche Emojis und Umlaute, die
+aus einem PDF kopiert sind.
