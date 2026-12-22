@@ -51,7 +51,7 @@ defmodule KomkiMediator.MixProject do
       {:komki_policy, path: "../komki_policy"},
       {:komki_connector, path: "../komki_connector"},
       {:sidecar, path: "../sidecar"},
-      {:anubis_mcp, "~> 1.6"},
+      {:anubis_mcp, "~> 2.0"},
       {:bandit, "~> 1.12"},
       {:credo, "~> 1.7", only: :dev, runtime: false},
       {:dialyxir, "~> 1.4", only: :dev, runtime: false}
