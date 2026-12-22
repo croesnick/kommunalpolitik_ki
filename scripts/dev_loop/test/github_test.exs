@@ -100,9 +100,23 @@ defmodule DevLoop.GitHubTest do
     assert GitHub.pr_body(ctx, 401) == "## Prüfbericht"
   end
 
-  # A fake elixir stands in for scripts/agent_app.exs and notes its call.
+  # A home with an installed komki-pr whose launcher only notes its call.
   defp fake_app(dir, output, code) do
-    fake = Path.join(dir, "bin/elixir")
+    home = System.get_env("HOME")
+    System.put_env("HOME", dir)
+    on_exit(fn -> System.put_env("HOME", home) end)
+
+    installed = Path.join(dir, ".local/share/komki-tools/komki-pr")
+    for sub <- ~w(bin scripts), do: File.mkdir_p!(Path.join(installed, sub))
+
+    for name <- ~w(agent_app.exs pr_text.exs),
+        do:
+          File.cp!(
+            Path.expand("../../#{name}", __DIR__),
+            Path.join([installed, "scripts", name])
+          )
+
+    fake = Path.join(installed, "bin/komki-pr-loop")
 
     File.write!(fake, """
     #!/bin/sh
@@ -114,6 +128,7 @@ defmodule DevLoop.GitHubTest do
     """)
 
     File.chmod!(fake, 0o755)
+    installed
   end
 
   test "create_pr opens the PR through the app, not with the PAT", %{dir: dir, ctx: ctx} do
@@ -128,10 +143,9 @@ defmodule DevLoop.GitHubTest do
 
     assert GitHub.create_pr(ctx, "loop/12", "Titel", "Text", ["ohne-changeset"]) == 77
 
-    assert [script, "pr-vor-review", "--head", "loop/12", "--title", "Titel" | rest] =
+    assert ["pr-vor-review", "--head", "loop/12", "--title", "Titel" | rest] =
              dir |> Path.join("args") |> File.read!() |> String.split("\n", trim: true)
 
-    assert script =~ ~r{/scripts/agent_app\.exs$}
     assert ["--body-file", _, "--label", "ohne-changeset"] = rest
     assert File.read!(Path.join(dir, "body")) == "Text"
     assert File.read!(Path.join(dir, "token")) == ""
@@ -152,6 +166,19 @@ defmodule DevLoop.GitHubTest do
     assert {:error, "Kein Schlüssel" <> _} = GitHub.check_app()
     fake_app(dir, "gut", 0)
     assert GitHub.check_app() == :ok
+    assert File.read!(Path.join(dir, "args")) == "pr-check\n"
+  end
+
+  test "check_app stops at a missing or outdated installation", %{dir: dir} do
+    installed = fake_app(dir, "gut", 0)
+
+    File.write!(Path.join(installed, "scripts/pr_text.exs"), "# alt")
+    assert {:error, "komki-pr hat einen anderen Stand" <> _} = GitHub.check_app()
+
+    File.rm_rf!(installed)
+    assert {:error, "komki-pr-loop ist nicht installiert" <> _} = GitHub.check_app()
+
+    refute File.exists?(Path.join(dir, "args"))
   end
 
   test "main_red? is nil on pending, green and gh failure, red otherwise", %{

@@ -9,12 +9,14 @@
 #   elixir scripts/agent_app.exs import <pem-file> [<app-id>]   # a new key after rotation
 #   elixir scripts/agent_app.exs pr --head <branch> --title <title> --body-file </abs/file> [--label <label>]
 #   elixir scripts/agent_app.exs pr-vor-review …   # the same for the dev loop, whose review follows
+#   elixir scripts/agent_app.exs pr-check          # `check` for the repository `pr` writes to, from any folder
 #
 # `pr` opens a PR as the app and never shows the token. Sessions reach it only
 # through bin/komki-pr of a read-only copy (scripts/agent_app/install.sh),
-# since it runs outside their sandbox. It publishes nothing but a text that
-# passes the rules of scripts/pr_text.exs, so it cannot carry out some other
-# file; a refusal names the missing parts, never the content.
+# since it runs outside their sandbox; the dev loop uses bin/komki-pr-loop of
+# the same copy. It publishes nothing but a text that passes the rules of
+# scripts/pr_text.exs, so it cannot carry out some other file; a refusal names
+# the missing parts, never the content.
 #
 # `create` runs GitHub's manifest flow: a page on 127.0.0.1 posts the
 # manifest to github.com, the human confirms there, GitHub redirects back
@@ -285,44 +287,8 @@ defmodule AgentApp do
     IO.puts(token!(app_id, pem, owner, repo)["token"])
   end
 
-  def main(["check"]) do
-    {owner, repo} = repo!()
-    {app_id, pem} = read_key!()
-    app = api!(:get, "/app", jwt(app_id, pem))
-    IO.puts("App: #{app["name"]} (#{app["slug"]}[bot], id #{app["id"]})")
-    IO.puts("Rechte der App: " <> rights_line(app["permissions"]))
-
-    installation =
-      case api(:get, "/repos/#{owner}/#{repo}/installation", jwt(app_id, pem)) do
-        {:ok, installation} ->
-          installation
-
-        {:error, 404, _} ->
-          fail(
-            "Nicht an #{owner}/#{repo} installiert: https://github.com/apps/#{app["slug"]}/installations/new"
-          )
-
-        {:error, _status, reason} ->
-          fail("GitHub, Installation abfragen: #{reason}")
-      end
-
-    IO.puts("Rechte der Installation: " <> rights_line(installation["permissions"]))
-
-    token = token!(app_id, pem, owner, repo)
-    seen = api!(:get, "/repos/#{owner}/#{repo}", token["token"])
-    IO.puts("Token für #{seen["full_name"]} gilt bis #{token["expires_at"]}.")
-
-    drift =
-      permission_drift(app["permissions"], "App") ++
-        permission_drift(installation["permissions"], "Installation") ++
-        selection_drift(installation, "#{owner}/#{repo}")
-
-    case drift do
-      [] -> IO.puts("Rechte und Installation wie vorgesehen.")
-      drift -> fail("Abweichungen:\n" <> Enum.map_join(drift, "\n", &("- " <> &1)))
-    end
-  end
-
+  def main(["check"]), do: check(repo!())
+  def main(["pr-check"]), do: check(@pr_repo)
   def main(["pr" | args]), do: open_pr(args, true)
   def main(["pr-vor-review" | args]), do: open_pr(args, false)
 
@@ -362,6 +328,43 @@ defmodule AgentApp do
     )
 
     System.halt(2)
+  end
+
+  defp check({owner, repo}) do
+    {app_id, pem} = read_key!()
+    app = api!(:get, "/app", jwt(app_id, pem))
+    IO.puts("App: #{app["name"]} (#{app["slug"]}[bot], id #{app["id"]})")
+    IO.puts("Rechte der App: " <> rights_line(app["permissions"]))
+
+    installation =
+      case api(:get, "/repos/#{owner}/#{repo}/installation", jwt(app_id, pem)) do
+        {:ok, installation} ->
+          installation
+
+        {:error, 404, _} ->
+          fail(
+            "Nicht an #{owner}/#{repo} installiert: https://github.com/apps/#{app["slug"]}/installations/new"
+          )
+
+        {:error, _status, reason} ->
+          fail("GitHub, Installation abfragen: #{reason}")
+      end
+
+    IO.puts("Rechte der Installation: " <> rights_line(installation["permissions"]))
+
+    token = token!(app_id, pem, owner, repo)
+    seen = api!(:get, "/repos/#{owner}/#{repo}", token["token"])
+    IO.puts("Token für #{seen["full_name"]} gilt bis #{token["expires_at"]}.")
+
+    drift =
+      permission_drift(app["permissions"], "App") ++
+        permission_drift(installation["permissions"], "Installation") ++
+        selection_drift(installation, "#{owner}/#{repo}")
+
+    case drift do
+      [] -> IO.puts("Rechte und Installation wie vorgesehen.")
+      drift -> fail("Abweichungen:\n" <> Enum.map_join(drift, "\n", &("- " <> &1)))
+    end
   end
 
   # Prints the URL of the new PR, then sets the labels. The format is checked
@@ -752,7 +755,8 @@ defmodule AgentApp do
 end
 
 if match?(
-     [cmd | _] when cmd in ["create", "token", "check", "import", "pr", "pr-vor-review"],
+     [cmd | _]
+     when cmd in ["create", "token", "check", "import", "pr", "pr-vor-review", "pr-check"],
      System.argv()
    ),
    do: AgentApp.main(System.argv())

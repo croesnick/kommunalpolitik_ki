@@ -719,7 +719,8 @@ make komki-pr-install                 # Starter, mit dem Sessions PRs als App ö
 jeder Änderung an `scripts/agent_app.exs` oder `scripts/pr_text.exs`. Was der
 Starter darf, steht in
 [interaktive-sessions.md](agents/interaktive-sessions.md#prs-als-app-öffnen).
-Der Dev-Loop braucht ihn nicht, er nutzt das Skript seines eigenen Checkouts.
+Der Dev-Loop nutzt dieselbe Installation über einen eigenen Starter. Er
+startet nicht, solange sie fehlt oder einen anderen Stand hat als sein Checkout.
 
 Das Logo (`scripts/agent_app/logo.png`, Hintergrund `#1f5c9e`) lädt die
 nutzende Person in den App-Einstellungen unter „Display information“ hoch.

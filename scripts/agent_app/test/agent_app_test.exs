@@ -214,9 +214,62 @@ defmodule AgentAppTest do
   test "both launchers ignore functions and options from the environment" do
     for install <- ["../install.sh", "../../screenshot/install.sh"] do
       text = install |> Path.expand(__DIR__) |> File.read!()
-      assert [_, launcher] = String.split(text, ~r/cat > "\$dest\/bin\/[^"]+" <<\w+\n/)
-      assert String.starts_with?(launcher, "#!/bin/sh -p\n")
+
+      assert [_ | [_ | _] = launchers] =
+               String.split(text, ~r/cat > "\$dest\/bin\/[^"]+" <<\w+\n/)
+
+      assert Enum.all?(launchers, &String.starts_with?(&1, "#!/bin/sh -p\n"))
     end
+  end
+
+  # The install script without its download, and a fake elixir that prints its
+  # arguments.
+  test "the installed launchers reach only the commands meant for them" do
+    dir = Path.join(System.tmp_dir!(), "komki-inst-#{System.unique_integer([:positive])}")
+    dest = Path.join(dir, "dest")
+
+    on_exit(fn ->
+      System.cmd("chmod", ["-R", "u+w", dir])
+      File.rm_rf!(dir)
+    end)
+
+    for sub <- ~w(dest/bin dest/scripts src/scripts ex/bin erl/bin),
+        do: File.mkdir_p!(Path.join(dir, sub))
+
+    for name <- ~w(agent_app.exs pr_text.exs),
+        do: File.write!(Path.join([dir, "src/scripts", name]), "")
+
+    fake = Path.join(dir, "ex/bin/elixir")
+    File.write!(fake, "#!/bin/sh\nshift\necho \"$PWD $*\"\n")
+    File.chmod!(fake, 0o755)
+
+    text = "../install.sh" |> Path.expand(__DIR__) |> File.read!()
+    [_, _] = String.split(text, ~r/^\. .*source\.sh"$/m)
+    script = Path.join(dir, "install.sh")
+    File.write!(script, String.replace(text, ~r/^\. .*source\.sh"$/m, ""))
+
+    env = [
+      {"tmp", dir},
+      {"ex", Path.join(dir, "ex")},
+      {"erl", Path.join(dir, "erl")},
+      {"repo", "r"},
+      {"sha", "abc"}
+    ]
+
+    assert {_, 0} = System.cmd("sh", [script, dest], env: env)
+
+    run = fn name, args ->
+      System.cmd("sh", [Path.join([dest, "bin", name]) | args], stderr_to_stdout: true)
+    end
+
+    assert run.("komki-pr", ["token"]) == {"/ pr token\n", 0}
+    assert run.("komki-pr-loop", ["pr-check"]) == {"/ pr-check\n", 0}
+
+    assert run.("komki-pr-loop", ["pr-vor-review", "--head", "b"]) ==
+             {"/ pr-vor-review --head b\n", 0}
+
+    for args <- [["token"], ["create"], ["import", "x"], []],
+        do: assert({"Aufruf: " <> _, 2} = run.("komki-pr-loop", args))
   end
 
   defp get(port, path, host) do

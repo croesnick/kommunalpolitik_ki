@@ -18,8 +18,8 @@ defmodule DevLoop.GitHub do
   @owner "croesnick"
   @project_owner @owner
   @project_number "1"
-  # The app's script of this checkout, never the one in a loop worktree.
-  @agent_app Path.expand("../agent_app.exs", __DIR__)
+  # The read-only copy of `make komki-pr-install`, below the home directory.
+  @komki_pr ".local/share/komki-tools/komki-pr"
 
   def repo, do: @repo
   def owner, do: @owner
@@ -236,16 +236,40 @@ defmodule DevLoop.GitHub do
 
   @doc "Whether the app can open PRs: key, installation and rights. `{:error, text}` if not."
   def check_app do
-    case agent_app(["check"]) do
-      {_, 0} -> :ok
+    with :ok <- check_installed(),
+         {_, 0} <- agent_app(["pr-check"]) do
+      :ok
+    else
+      {:error, reason} -> {:error, reason}
       {out, _} -> {:error, out}
     end
   end
 
+  # An old copy would refuse a PR text that this checkout calls complete, and
+  # only once the implementation is done.
+  defp check_installed do
+    same? = fn name ->
+      File.read(komki_pr("scripts/#{name}")) == File.read(Path.expand("../#{name}", __DIR__))
+    end
+
+    cond do
+      not File.exists?(komki_pr("bin/komki-pr-loop")) ->
+        {:error, "komki-pr-loop ist nicht installiert: make komki-pr-install"}
+
+      not Enum.all?(~w(agent_app.exs pr_text.exs), same?) ->
+        {:error,
+         "komki-pr hat einen anderen Stand als dieser Checkout: git pull, dann make komki-pr-install"}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp komki_pr(path), do: Path.join([System.fetch_env!("HOME"), @komki_pr, path])
+
   defp agent_app(args),
     do:
-      System.cmd("elixir", [@agent_app | args],
-        cd: Path.dirname(@agent_app),
+      System.cmd(komki_pr("bin/komki-pr-loop"), args,
         # The app has its own token; one in the loop's environment is not its business.
         env: [{"GH_TOKEN", nil}],
         stderr_to_stdout: true

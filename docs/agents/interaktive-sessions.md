@@ -33,7 +33,7 @@ Eine Session öffnet ihren PR als GitHub App der Agenten (`komki-agent[bot]`), n
 ```
 
 - **Installation:** `make komki-pr-install` (`scripts/agent_app/install.sh`), durch die nutzende Person im Haupt-Checkout. Quelle, Laufzeit und Schreibschutz sind dieselben wie beim Screenshot-Werkzeug unten (`scripts/komki_tools/source.sh`).
-- **Außerhalb der Sandbox** läuft nur der nackte Aufruf, denn der Schlüssel der App liegt im Schlüsselbund. Der Starter kennt nur den Befehl `pr`. Das Token gibt er nie aus.
+- **Außerhalb der Sandbox** läuft nur der nackte Aufruf, denn der Schlüssel der App liegt im Schlüsselbund. Der Starter kennt nur den Befehl `pr`. Das Token gibt er nie aus. Daneben liegt `komki-pr-loop` für den Dev-Loop, der den PR vor dem Review öffnet. Sessions benutzen ihn nicht.
 - **Kein Umweg für andere Dateien:** Er veröffentlicht nur einen Text, der das Format des [Lane-Protokolls](lane-protocol.md) erfüllt und dessen Review-Box den Head auf GitHub nennt. Bei einer Ablehnung nennt er die fehlenden Teile, nicht den Inhalt der Datei.
 - **Fester Rahmen:** Das Repo steht im Skript, die Basis ist immer `main`, die Umgebung ist leer. Er wechselt vor dem Start nach `/`, weil Erlang Module auch im aktuellen Ordner sucht. Deshalb braucht `--body-file` einen absoluten Pfad.
 - **Danach** ändern Sessions Text und Labels wie bisher mit `gh pr edit`.
