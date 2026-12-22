@@ -663,12 +663,22 @@ Branches im Remote, nie ein PR. So geschehen vom 16.07. bis 07.09.2026:
 statuses“, endet der Lauf nach dem ersten Branch, bevor dessen PR entsteht.
 
 **Restrisiko:** Für das Hex-Lock startet Renovate
-[`scripts/hex_lock.sh`](../scripts/hex_lock.sh). `mix` führt dabei die
-`mix.exs` fremder Pakete aus, im selben Container, in dem das Token liegt.
-Das Skript nimmt das Token aus der Umgebung von `mix`. Ein bösartiges Paket
-fände es trotzdem, etwa in der Git-Konfiguration des Klons. Zwei Dinge
-begrenzen den Schaden: Neue Versionen warten sieben Tage, und das Token gilt
-nur für dieses Repo.
+[`scripts/hex_lock.sh`](../scripts/hex_lock.sh) im selben Container, in dem
+das Token liegt. Das Skript lädt Pakete nur herunter und kompiliert nichts.
+Fremder Code läuft dabei nur in zwei Fällen:
+
+- Ein rebar-Paket (`telemetry`, `telemetry_poller`) bringt eine Datei
+  `rebar.config.script` mit.
+- Ein Paket aus Git (`heroicons`, `daisyui`) bringt in seinem Unterordner eine
+  `mix.exs` mit.
+
+Am 2026-12-22 traf keiner davon zu. Das Skript nimmt das Token zwar aus der
+Umgebung von `mix`, solcher Code fände es aber etwa in der Git-Konfiguration
+des Klons. Das Token gilt nur für dieses Repo.
+
+**Wartezeit:** Neue Versionen warten sieben Tage. Sicherheitsupdates warten
+nicht. Mit ihnen können auch direkte Abhängigkeiten des betroffenen Pakets
+kommen, die jünger sind und selbst keine Meldung haben.
 
 **Verifikation nach Setup oder Token-Änderung:**
 

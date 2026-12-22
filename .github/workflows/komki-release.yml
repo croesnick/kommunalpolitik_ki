@@ -58,9 +58,12 @@ jobs:
       - name: SQLCipher installieren
         run: brew install sqlcipher
 
+      # --check-locked: Das Release enthaelt nur Versionen, die im Lock stehen.
+      # make holt die Pakete der App selbst, aber ohne diese Pruefung.
       - name: Paket und Formel bauen
         run: |
-          mix deps.get
+          mix deps.get --check-locked
+          (cd apps/komki_cli && mix deps.get --check-locked)
           make komki-formel
 
       - name: Release anlegen

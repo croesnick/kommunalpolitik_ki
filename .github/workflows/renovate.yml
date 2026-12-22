@@ -34,6 +34,6 @@ jobs:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_REPOSITORY_CACHE: enabled
           # The only command postUpgradeTasks in renovate.json may run. It
-          # starts mix, and so code of foreign packages, next to the token:
+          # starts mix next to the token. What can run there:
           # docs/prerequisites.md, "Renovate-PAT", "Restrisiko".
           RENOVATE_ALLOWED_COMMANDS: '["^sh scripts/hex_lock\\.sh$"]'

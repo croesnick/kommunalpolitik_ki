@@ -6,8 +6,7 @@
   "prConcurrentLimit": 5,
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
-    "description": "One security PR per ecosystem; `enabled` also lifts the rules below that switch updates off",
-    "enabled": true,
+    "description": "One security PR per ecosystem, without the waiting time and without a tick",
     "groupName": "security {{{datasource}}}"
   },
   "customManagers": [
@@ -39,11 +38,12 @@
       }
     },
     {
-      "description": "Lock only: another package usually holds a 0.x minor back; direct dependencies get theirs through mix.exs",
+      "description": "Lock only: another package usually holds a 0.x minor back, so it waits in the dashboard and does not turn the hex PR red",
       "matchManagers": ["custom.regex"],
       "matchCurrentVersion": "/^0\\./",
       "matchUpdateTypes": ["minor"],
-      "enabled": false
+      "groupName": null,
+      "dependencyDashboardApproval": true
     },
     {
       "matchManagers": ["pep621"],
