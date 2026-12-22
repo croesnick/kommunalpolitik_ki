@@ -224,13 +224,17 @@ defmodule TicketsTest do
     assert Tickets.issue(node).triage == ~U[2026-12-01 00:00:00Z]
   end
 
-  test "the time in triage starts with the last label `needs-triage`" do
+  test "the time in triage starts with the last label `needs-triage` or the last reopen" do
     events =
       for {label, day} <- [{"needs-triage", "02"}, {"needs-triage", "20"}, {"next", "21"}],
           do: %{"label" => %{"name" => label}, "createdAt" => "2026-12-#{day}T00:00:00Z"}
 
     node = %{api_issue(5) | "timelineItems" => %{"nodes" => events}}
     assert Tickets.issue(node).triage == ~U[2026-12-20 00:00:00Z]
+
+    back = events ++ [%{"createdAt" => "2026-12-22T00:00:00Z"}]
+    node = %{node | "timelineItems" => %{"nodes" => back}}
+    assert Tickets.issue(node).triage == ~U[2026-12-22 00:00:00Z]
   end
 
   test "a PR closes what its text says, whatever branch it is based on" do

@@ -61,10 +61,10 @@ Eine Session schließt ein Ticket nur, wenn die nutzende Person es sagt, etwa in
 - **Der alte Text bleibt.** Ein neues Zielbild kommt nach oben, der bisherige Text darunter in einen aufklappbaren Block „Bisheriger Text“. Steht das gültige Zielbild in einem Kommentar, kommt das neue ebenfalls als Kommentar, denn der jüngste Kommentar der nutzenden Person mit `## Zielbild` gilt für das Gate `Abnahme`.
 - **Finger weg bei offenem PR.** Nennt ein offener PR das Ticket mit `Closes`, auch einer auf einem anderen Branch als `main`, bleiben Text und Nummern der Abnahmepunkte, wie sie sind. `Abnahme` vergleicht PR und Ticket.
 - **Erst übernehmen, dann schließen.** Bei „Aufgegangen“ steht der Inhalt schon im Zielticket, bevor das alte zugeht.
-- **Blocker ziehen mit um.** Für GitHub ist ein geschlossener Blocker erledigt, auch wenn seine Arbeit im Zielticket weitergeht. Was auf das alte Ticket gewartet hat, wartet danach auf das Zielticket. Wird ein Blocker geparkt oder verworfen, braucht das wartende Ticket eine Entscheidung: ohne ihn bauen oder auch parken.
+- **Blocker ziehen mit um.** Für GitHub ist ein geschlossener Blocker erledigt, auch wenn seine Arbeit im Zielticket weitergeht. Was auf das alte Ticket gewartet hat, wartet danach auf das Zielticket. Wird ein Blocker geparkt oder verworfen, braucht das wartende Ticket eine Entscheidung: ohne ihn bauen (`gh issue edit <n> --remove-blocked-by <m>`) oder auch parken.
 - **Das Zustandslabel geht beim Parken und Verwerfen ab.** Sonst trägt ein zurückgeholtes Ticket zwei Zustände, und der Dev-Loop könnte es bauen, bevor jemand neu entschieden hat.
 - **Ein Verweis führt zu etwas Lebendigem.** Das Ziel eines Duplikats ist offen oder erledigt, nie selbst verworfen. `scripts/tickets.exs` findet Kreise und tote Verweise.
-- **Zurückholen kostet nichts.** `gh issue reopen <n>`, dann `gh issue edit <n> --remove-label geparkt --add-label needs-triage`. Die Frist beginnt mit dem Label neu. Geparktes finden: `gh issue list --state closed --label geparkt --search "<Begriff>"`.
+- **Zurückholen kostet nichts.** `gh issue reopen <n>`, dann `gh issue edit <n> --remove-label geparkt --add-label needs-triage`. Die Frist beginnt damit neu. Geparktes finden: `gh issue list --state closed --label geparkt --search "<Begriff>"`.
 
 ## Der wöchentliche Durchgang
 

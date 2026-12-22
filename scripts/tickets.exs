@@ -273,12 +273,11 @@ defmodule Tickets do
           c <- node["comments"]["nodes"],
           do: %{"author_association" => c["authorAssociation"], "body" => c["body"]}
         ),
-      # The time in triage starts with the label, also when an issue comes back.
+      # The time in triage starts with the label or when the issue comes back
+      # with it. Only the event of a label names one.
       triage:
-        for(
-          %{"label" => %{"name" => "needs-triage"}} = e <- node["timelineItems"]["nodes"],
-          do: e
-        )
+        node["timelineItems"]["nodes"]
+        |> Enum.filter(&(&1["label"]["name"] in [nil, "needs-triage"]))
         |> List.last(node)
         |> Map.fetch!("createdAt")
         |> time(),
