@@ -37,7 +37,7 @@ The template is [`.github/pull_request_template.md`](../../.github/pull_request_
 | `**Feedback gewünscht zu:**` | the one place the reviewer should look at, or „nichts Besonderes“ | builder |
 | `## Was sich ändert` | three to five points or a diff sketch; only what the diff shows | builder |
 | `## Abnahme` | one row per acceptance point: ID, criterion, check, result | builder, checked by the reviewer |
-| `## Lücken und Risiken` | what is not met, not checked or left open, each with its reason and follow-up ticket; decisions for the human; `Door:`, blast radius, way back | builder |
+| `## Lücken und Risiken` | what is not met, not checked or left open, each with its reason and where it is kept: this ticket, its goal, or a follow-up ticket if it passes the three questions in [ticket-triage.md](ticket-triage.md#bevor-ein-ticket-entsteht); decisions for the human; `Door:`, blast radius, way back | builder |
 | review box | `<details><summary>Unabhängiges Review · Gilt für \`<sha>\` · <n> Befunde</summary>` with the findings by severity and the deviations from existing behaviour | reviewer |
 
 - **Acceptance rows.** One per point of `Fertig wenn` (IDs `A1`, `A2` … in ticket order) and of `Nicht anfassen` (`N1` …), plus one per checkpoint of every area the diff touches, as listed in [pruefpunkte.md](pruefpunkte.md). The check is a test, a command or a CI job, or „Urteil im Review“ where no machine decides. The result is one of three states: ✅ passed, ❌ failed, ⏭ not run with the reason. A result needs evidence someone has seen: the run, the test, the line of output.

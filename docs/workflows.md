@@ -67,7 +67,7 @@ double-quoted YAML-Strings werden als String-Ende interpretiert →
 ungültiges YAML → Properties in Obsidian nicht sichtbar.
 
 **Mitigation:** Single-Quote-Regel als Pflicht in Skills mit strukturiertem
-Vault-Write. Post-Write-Validierung via `pyyaml`. Siehe #53.
+Vault-Write. Post-Write-Validierung via `pyyaml`. Siehe #274 (früher #53).
 
 > **Abgrenzung:** Anträge und Änderungsanträge formulieren ist *nicht* Teil
 > der Sitzungsvorbereitung. Das ist ein nachgelagerter Schritt, der auf der
@@ -98,7 +98,7 @@ Lebenszyklus und Entscheidungsrechte:
 | Vorschlag übernehmen oder ablehnen | Redaktion im Hub | ⚠️ mit #277 |
 | Varianten, Vorbedingungen, Antragsreife | Redaktion im Hub, Checkliste sperrt nichts | ✅ |
 | Antrag anlegen und nachtragen (Status, Ergebnis) | Redaktion im Hub; der Antragstext liegt außerhalb | ✅ |
-| Antragstext entwerfen | `antrag_generieren` | ✅ (Neubau als pi-Vorlage: #375) |
+| Antragstext entwerfen | `antrag_generieren` | ✅ (Neubau als pi-Vorlage: offene Frage in #279) |
 
 > **Ohne Proposal-Pipeline:** Menschen schreiben direkt in den Hub, die KI
 > schlägt nur vor. Ein Annehmen aus dem Chat (`decide_proposal`) gibt es nicht
@@ -118,8 +118,8 @@ und Varianten sich ändern würden.
 | Schritt | Tool / Skill | Status |
 |---|---|---|
 | Neue Info aufnehmen (Email, Artikel, PDF) | Copy-Paste / `allgaeuer_zeitung_mcp` / `pdf_ingest` | ⚠️ Keine Email-Ingestion (#35) |
-| Projekt-Stand abrufen | Hub; in komki der maschinenlesbare Stand | ⚠️ `ratsprojekt_stand` wartet auf #375, Lesen in komki: #419 |
-| Delta produzieren | `ratsprojekt_delta` Skill | ⚠️ wartet auf #375 |
+| Projekt-Stand abrufen | Hub; in komki der maschinenlesbare Stand | ⚠️ `ratsprojekt_stand` wartet auf #279, Lesen in komki: #419 |
+| Delta produzieren | `ratsprojekt_delta` Skill | ⚠️ wartet auf #279 |
 | AZ-Artikel lesen | `allgaeuer_zeitung_mcp` | ✅ |
 | PDF verarbeiten | `pdf_ingest` | ✅ |
 | RIS-Sitzung nachschlagen | `ratsinfo search` | ✅ |
@@ -393,9 +393,10 @@ optional AZ und schreibt eine strukturierte Berichtsnotiz.
 
 ## Lückenübersicht
 
-Alle offenen Lücken sind als GitHub-Issues erfasst. Diese Sektion listet sie
-thematisch mit Issue-Nummer und primär betroffenem Workflow. Detaillierte
-Beschreibungen stehen in den jeweiligen Issues unter
+Die Lücken sind als GitHub-Issues erfasst. Bis auf #274 sind sie geparkt, also
+geschlossen mit dem Label `geparkt`. Diese Sektion listet sie thematisch mit
+Issue-Nummer und primär betroffenem Workflow. Detaillierte Beschreibungen
+stehen in den jeweiligen Issues unter
 https://github.com/croesnick/kommunalpolitik_ki/issues.
 
 ### Datenmodell / Integration
@@ -418,4 +419,4 @@ https://github.com/croesnick/kommunalpolitik_ki/issues.
 | #36 | Förderrecherche-Persistenz: Reports an Vault-Notiz anhängen | WF 6 |
 | #38 | Bürgeranliegen-Tracking: Notiz-Template + Tag-Konvention | WF 8 |
 | #41 | Öffentlichkeitsarbeit: Vorbericht/Nachbericht aus Sitzungsdaten generieren | WF 10 |
-| #53 | YAML-Frontmatter-Validierung nach Vault-Write | WF 1, 2, 6, 8 |
+| #274 | Gültiges YAML-Frontmatter beim Schreiben in den Vault (früher #53) | WF 1, 2, 6, 8 |

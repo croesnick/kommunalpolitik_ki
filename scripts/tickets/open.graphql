@@ -1,0 +1,20 @@
+query($endCursor: String) {
+  repository(owner: "croesnick", name: "kommunalpolitik_ki") {
+    issues(states: OPEN, first: 50, after: $endCursor) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        number title body createdAt updatedAt
+        labels(first: 20) { nodes { name } }
+        parent { number }
+        blockedBy(first: 20) { nodes { number state } }
+        timelineItems(last: 30, itemTypes: [LABELED_EVENT, REOPENED_EVENT]) {
+          nodes {
+            ... on LabeledEvent { createdAt label { name } }
+            ... on ReopenedEvent { createdAt }
+          }
+        }
+        comments(last: 100) { nodes { authorAssociation body } }
+      }
+    }
+  }
+}

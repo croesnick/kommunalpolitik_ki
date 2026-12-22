@@ -189,6 +189,11 @@ jobs:
       - name: Tests (Abnahme)
         run: for t in scripts/abnahme/test/*_test.exs; do elixir "$t" || exit 1; done
 
+      # Ticket-Triage: Regeln für offene Tickets, und dass das Dokument dieselben
+      # Grenzen nennt. Den Stand auf GitHub prüft nur ein echter Lauf.
+      - name: Tests (Ticket-Triage)
+        run: for t in scripts/tickets/test/*_test.exs; do elixir "$t" || exit 1; done
+
       # GitHub App der Agenten (#736): Manifest und Rechte, lokaler Server des
       # Manifest-Flows, JWT. Schlüsselbund und API prüft nur ein echter Lauf.
       - name: Tests (Agenten-App)

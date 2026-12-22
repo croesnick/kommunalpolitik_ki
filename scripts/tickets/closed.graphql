@@ -1,0 +1,8 @@
+query($endCursor: String) {
+  repository(owner: "croesnick", name: "kommunalpolitik_ki") {
+    issues(states: CLOSED, first: 100, after: $endCursor) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number stateReason duplicateOf { number } }
+    }
+  }
+}

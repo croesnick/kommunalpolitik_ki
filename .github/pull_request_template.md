@@ -17,7 +17,7 @@
 
 ## Lücken und Risiken
 
-- (AUSFÜLLEN) Nicht erfüllt, nicht geprüft oder bewusst offen, je mit Grund und Folgeticket; „keine“, wenn es keine gibt
+- (AUSFÜLLEN) Nicht erfüllt, nicht geprüft oder bewusst offen, je mit Grund und Fundort: dieses Ticket, sein Ziel oder ein Folgeticket (docs/agents/ticket-triage.md); „keine“, wenn es keine gibt
 - Door: (AUSFÜLLEN) one-way oder two-way · Blast Radius: (AUSFÜLLEN) · Rückweg: (AUSFÜLLEN)
 
 <details><summary>Unabhängiges Review · Gilt für `(AUSFÜLLEN)` · (AUSFÜLLEN) Befunde</summary>

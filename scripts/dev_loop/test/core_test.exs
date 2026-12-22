@@ -74,6 +74,9 @@ defmodule DevLoop.CoreTest do
             # #736: the agents' app mints tokens outside the sandboxes
             "scripts/agent_app.exs",
             "scripts/agent_app/logo.png",
+            # #757: the ticket check holds the limits for the loop's own tickets
+            "scripts/tickets.exs",
+            "scripts/tickets/open.graphql",
             "scripts/komki_tools/source.sh"
           ] do
         assert Core.protected_hits([p]) == [p]
