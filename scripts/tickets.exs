@@ -52,8 +52,9 @@ defmodule Tickets do
     {goals, tickets} = split(open)
     by_number = Map.new(open, &{&1.number, &1})
 
-    Enum.flat_map(tickets, &ticket_findings(&1, by_number, now)) ++
+    Enum.flat_map(tickets, &ticket_findings(&1, by_number, closed, now)) ++
       Enum.flat_map(goals, &criteria_finding/1) ++
+      Enum.flat_map(goals ++ tickets, &shut_finding/1) ++
       over("Ziele", length(goals), @max_goals) ++
       over("Tickets", length(tickets), @max_tickets) ++
       over("Tickets mit `next`", Enum.count(tickets, &("next" in &1.labels)), @max_next) ++
@@ -65,18 +66,16 @@ defmodule Tickets do
     do: open |> Enum.reject(&(&1.title == @bot_title)) |> Enum.split_with(&(@goal in &1.labels))
 
   # An issue that waits for triage owes nothing but a decision in time.
-  defp ticket_findings(ticket, by_number, now) do
+  defp ticket_findings(ticket, by_number, closed, now) do
     if "needs-triage" in ticket.labels do
-      late(ticket, ticket.opened, @triage_days, now, "wartet auf die Triage") ++
-        one_of(ticket, @states, "Zustand") ++
-        shut_finding(ticket)
+      late(ticket, ticket.triage, @triage_days, now, "wartet auf die Triage") ++
+        one_of(ticket, @states, "Zustand")
     else
       one_of(ticket, @states, "Zustand") ++
         one_of(ticket, @tiers, "Stufe") ++
         goal_finding(ticket, by_number) ++
         criteria_finding(ticket) ++
-        shut_finding(ticket) ++
-        folded_findings(ticket, by_number) ++
+        blocker_findings(ticket, by_number, closed) ++
         late(ticket, ticket.updated, @quiet_days, now, "liegt unberührt")
     end
   end
@@ -95,17 +94,30 @@ defmodule Tickets do
         do: {ticket.number, "ist offen, trägt aber `#{label}`"}
   end
 
-  # GitHub counts a blocker as done once it is closed, also as a duplicate.
-  # Its open target still blocks, unless it is the ticket itself.
-  defp folded_findings(ticket, by_number) do
-    for {blocker, target} <- ticket.folded,
-        target != ticket.number,
-        Map.has_key?(by_number, target),
-        target not in ticket.blockers,
-        do:
-          {ticket.number,
-           "Blocker ##{blocker} ging in ##{target} auf, ##{target} fehlt als Blocker"}
+  # GitHub counts a blocker as done once it is closed, whatever the reason.
+  # Its work may still be open in the ticket it was folded into, or parked.
+  defp blocker_findings(ticket, open, closed) do
+    for blocker <- ticket.closed_blockers,
+        reason = undone(blocker, ticket, open, closed, []),
+        do: {ticket.number, "Blocker ##{blocker} ist geschlossen, aber #{reason}"}
   end
+
+  # A broken or circular reference is reported by duplicate_findings/2.
+  defp undone(number, ticket, open, closed, seen) do
+    cond do
+      number in seen or number == ticket.number or number in ticket.blockers -> nil
+      Map.has_key?(open, number) -> "##{number} macht die Arbeit und fehlt als Blocker"
+      true -> undone_at(closed[number], number, ticket, open, closed, seen)
+    end
+  end
+
+  defp undone_at({"DUPLICATE", target}, number, ticket, open, closed, seen) when target != nil,
+    do: undone(target, ticket, open, closed, [number | seen])
+
+  defp undone_at({"NOT_PLANNED", _}, number, _ticket, _open, _closed, _seen),
+    do: "##{number} ist geparkt oder verworfen"
+
+  defp undone_at(_other, _number, _ticket, _open, _closed, _seen), do: nil
 
   defp goal_finding(ticket, by_number) do
     if goal_of(ticket, by_number),
@@ -210,11 +222,12 @@ defmodule Tickets do
   @queries for name <- ~w(open closed prs),
                do: Path.join([__DIR__, "tickets", name <> ".graphql"])
 
+  @doc "`show` or `check`, with the three answers fetched here or read from files."
   def main([command]), do: report(command, Enum.map(@queries, &fetch/1))
   def main([command | files]), do: report(command, Enum.map(files, &File.read!/1))
 
   defp report(command, answers) do
-    [open, closed, prs] = Enum.map(answers, &nodes/1)
+    [open, closed, prs] = Enum.zip_with(answers, ~w(issues issues pullRequests), &nodes/2)
     closing = closing(prs)
     open = Enum.map(open, &issue(&1, closing))
     closed = Map.new(closed, &{&1["number"], {&1["stateReason"], &1["duplicateOf"]["number"]}})
@@ -252,34 +265,31 @@ defmodule Tickets do
       body: node["body"],
       labels: names(node["labels"]),
       parent: node["parent"]["number"],
-      blockers: open_numbers(node["blockedBy"]),
-      folded:
-        for(
-          %{"duplicateOf" => %{"number" => target}} = blocker <- node["blockedBy"]["nodes"],
-          do: {blocker["number"], target}
-        ),
+      blockers: numbers(node["blockedBy"], "OPEN"),
+      closed_blockers: numbers(node["blockedBy"], "CLOSED"),
       prs: Map.get(closing, node["number"], []),
       comments:
         for(
           c <- node["comments"]["nodes"],
           do: %{"author_association" => c["authorAssociation"], "body" => c["body"]}
         ),
-      # The time in triage starts again when an issue comes back.
-      opened:
-        time(
-          case node["timelineItems"]["nodes"] do
-            [%{"createdAt" => reopened}] -> reopened
-            [] -> node["createdAt"]
-          end
-        ),
+      # The time in triage starts with the label, also when an issue comes back.
+      triage:
+        for(
+          %{"label" => %{"name" => "needs-triage"}} = e <- node["timelineItems"]["nodes"],
+          do: e
+        )
+        |> List.last(node)
+        |> Map.fetch!("createdAt")
+        |> time(),
       updated: time(node["updatedAt"])
     }
   end
 
   defp names(%{"nodes" => nodes}), do: Enum.map(nodes, & &1["name"])
 
-  defp open_numbers(%{"nodes" => nodes}),
-    do: for(%{"state" => "OPEN", "number" => number} <- nodes, do: number)
+  defp numbers(%{"nodes" => nodes}, state),
+    do: for(%{"state" => ^state, "number" => number} <- nodes, do: number)
 
   defp time(text) do
     {:ok, time, 0} = DateTime.from_iso8601(text)
@@ -293,14 +303,12 @@ defmodule Tickets do
     end
   end
 
-  defp nodes(answer),
-    do:
-      answer
-      |> JSON.decode!()
-      |> Enum.flat_map(fn page ->
-        [connection] = Map.values(page["data"]["repository"])
-        connection["nodes"]
-      end)
+  # fetch!: files in the wrong order end the run instead of hiding every PR.
+  defp nodes(answer, name) do
+    answer
+    |> JSON.decode!()
+    |> Enum.flat_map(&Map.fetch!(&1["data"]["repository"], name)["nodes"])
+  end
 end
 
 # Only when this file is the script itself: the test loads it too.

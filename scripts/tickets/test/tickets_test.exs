@@ -21,14 +21,32 @@ defmodule TicketsTest do
         labels: ["ready-for-agent", "ai:b-tier"],
         parent: 1,
         blockers: [],
-        folded: [],
+        closed_blockers: [],
         prs: [],
         comments: [],
-        opened: ~U[2026-12-01 12:00:00Z],
+        triage: ~U[2026-12-01 12:00:00Z],
         updated: ~U[2026-12-20 12:00:00Z]
       },
       Map.new(changes)
     )
+  end
+
+  # An open issue as the query open.graphql returns it.
+  defp api_issue(number) do
+    %{
+      "number" => number,
+      "title" => "T",
+      "body" => "B",
+      "createdAt" => "2026-12-01T00:00:00Z",
+      "updatedAt" => "2026-12-02T00:00:00Z",
+      "labels" => %{"nodes" => [%{"name" => "next"}]},
+      "parent" => nil,
+      "blockedBy" => %{
+        "nodes" => [%{"number" => 6, "state" => "OPEN"}, %{"number" => 7, "state" => "CLOSED"}]
+      },
+      "timelineItems" => %{"nodes" => []},
+      "comments" => %{"nodes" => [%{"authorAssociation" => "OWNER", "body" => "C"}]}
+    }
   end
 
   defp goal(number \\ 1), do: ticket(number, labels: ["ziel"], parent: nil)
@@ -75,10 +93,10 @@ defmodule TicketsTest do
 
   test "triage has a deadline and asks for nothing else" do
     new = ticket(2, labels: ["needs-triage"], body: "", parent: nil)
-    assert findings([goal(), %{new | opened: ~U[2026-12-08 12:00:00Z]}]) == []
+    assert findings([goal(), %{new | triage: ~U[2026-12-08 12:00:00Z]}]) == []
 
     assert [{2, "wartet auf die Triage, seit 15 Tagen" <> _}] =
-             findings([goal(), %{new | opened: ~U[2026-12-07 12:00:00Z]}])
+             findings([goal(), %{new | triage: ~U[2026-12-07 12:00:00Z]}])
   end
 
   test "a ticket nobody touches is reported" do
@@ -134,20 +152,39 @@ defmodule TicketsTest do
     assert [{2, "ist offen, trägt aber `geparkt`"}] =
              findings([goal(), ticket(2, labels: parked)])
 
-    back = ticket(3, labels: ["needs-triage", "wontfix"], opened: @now)
+    back = ticket(3, labels: ["needs-triage", "wontfix"], triage: @now)
     assert [{3, "ist offen, trägt aber `wontfix`"}] = findings([goal(), back])
+
+    parked_goal = ticket(1, labels: ["ziel", "geparkt"], parent: nil)
+    assert [{1, "ist offen, trägt aber `geparkt`"}] = findings([parked_goal])
   end
 
-  test "a blocker that was folded into an open ticket still blocks" do
-    folded = ticket(2, folded: [{8, 3}])
+  test "a closed blocker still blocks if its work is open elsewhere" do
+    waiting = ticket(2, closed_blockers: [8])
+    open = [goal(), waiting, ticket(3)]
+    text = "Blocker #8 ist geschlossen, aber #3 macht die Arbeit und fehlt als Blocker"
 
-    assert [{2, "Blocker #8 ging in #3 auf, #3 fehlt als Blocker"}] =
-             findings([goal(), folded, ticket(3)])
+    assert findings(open, %{8 => {"DUPLICATE", 3}}) == [{2, text}]
+    # through a chain of duplicates
+    assert findings(open, %{8 => {"DUPLICATE", 9}, 9 => {"DUPLICATE", 3}}) == [{2, text}]
 
-    assert findings([goal(), %{folded | blockers: [3]}, ticket(3)]) == []
-    # folded into the ticket itself, or into one that is done
-    assert findings([goal(), ticket(2, folded: [{8, 2}])]) == []
-    assert findings([goal(), folded]) == []
+    blocked = [goal(), %{waiting | blockers: [3]}, ticket(3)]
+    assert findings(blocked, %{8 => {"DUPLICATE", 3}}) == []
+    # folded into the ticket itself, or done
+    assert findings(open, %{8 => {"DUPLICATE", 2}}) == []
+    assert findings(open, %{8 => {"COMPLETED", nil}}) == []
+  end
+
+  test "a blocker that was parked or rejected is no longer coming" do
+    open = [goal(), ticket(2, closed_blockers: [8])]
+    text = "Blocker #8 ist geschlossen, aber #8 ist geparkt oder verworfen"
+    assert findings(open, %{8 => {"NOT_PLANNED", nil}}) == [{2, text}]
+  end
+
+  test "a circle of duplicates ends the search for a blocker" do
+    open = [goal(), ticket(2, closed_blockers: [8])]
+    circle = %{8 => {"DUPLICATE", 9}, 9 => {"DUPLICATE", 8}}
+    assert [{8, _}, {9, _}] = findings(open, circle)
   end
 
   test "status names the strongest reason" do
@@ -171,32 +208,29 @@ defmodule TicketsTest do
   end
 
   test "an issue of the API becomes a ticket" do
-    node = %{
-      "number" => 5,
-      "title" => "T",
-      "body" => "B",
-      "createdAt" => "2026-12-01T00:00:00Z",
-      "updatedAt" => "2026-12-02T00:00:00Z",
-      "labels" => %{"nodes" => [%{"name" => "next"}]},
-      "parent" => nil,
-      "blockedBy" => %{
-        "nodes" => [
-          %{"number" => 6, "state" => "OPEN", "duplicateOf" => nil},
-          %{"number" => 7, "state" => "CLOSED", "duplicateOf" => %{"number" => 9}}
-        ]
-      },
-      "timelineItems" => %{"nodes" => []},
-      "comments" => %{"nodes" => [%{"authorAssociation" => "OWNER", "body" => "C"}]}
-    }
+    node = api_issue(5)
 
-    assert %{number: 5, labels: ["next"], parent: nil, blockers: [6], folded: [{7, 9}], prs: []} =
+    assert %{
+             number: 5,
+             labels: ["next"],
+             parent: nil,
+             blockers: [6],
+             closed_blockers: [7],
+             prs: []
+           } =
              Tickets.issue(node)
 
     assert %{prs: [8]} = Tickets.issue(node, %{5 => [8]})
-    assert Tickets.issue(node).opened == ~U[2026-12-01 00:00:00Z]
+    assert Tickets.issue(node).triage == ~U[2026-12-01 00:00:00Z]
+  end
 
-    back = %{node | "timelineItems" => %{"nodes" => [%{"createdAt" => "2026-12-20T00:00:00Z"}]}}
-    assert Tickets.issue(back).opened == ~U[2026-12-20 00:00:00Z]
+  test "the time in triage starts with the last label `needs-triage`" do
+    events =
+      for {label, day} <- [{"needs-triage", "02"}, {"needs-triage", "20"}, {"next", "21"}],
+          do: %{"label" => %{"name" => label}, "createdAt" => "2026-12-#{day}T00:00:00Z"}
+
+    node = %{api_issue(5) | "timelineItems" => %{"nodes" => events}}
+    assert Tickets.issue(node).triage == ~U[2026-12-20 00:00:00Z]
   end
 
   test "a PR closes what its text says, whatever branch it is based on" do
@@ -208,6 +242,40 @@ defmodule TicketsTest do
 
     assert Tickets.closing(prs) == %{5 => [8, 9]}
   end
+
+  test "the script reads three answers in their order and tells by its exit code" do
+    dir = Path.join(System.tmp_dir!(), "tickets-test-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf!(dir) end)
+
+    answer = fn name, connection, nodes ->
+      file = Path.join(dir, name)
+      page = %{"data" => %{"repository" => %{connection => %{"nodes" => nodes}}}}
+      File.write!(file, JSON.encode!([page]))
+      file
+    end
+
+    open = answer.("open", "issues", [api_issue(5)])
+    closed = answer.("closed", "issues", [])
+    prs = answer.("prs", "pullRequests", [%{"number" => 8, "body" => "Closes #5"}])
+
+    assert {text, 0} = script(["show", open, closed, prs])
+    assert text =~ "→ #5 [PR #8] T"
+    assert text =~ "#5: Zustand fehlt"
+
+    assert {text, 1} = script(["check", open, closed, prs])
+    refute text =~ "[PR #8]"
+
+    assert {_, 1} = script(["show", open, prs, closed])
+    assert {"Aufruf: " <> _, 2} = script(["chek"])
+    assert {"Aufruf: " <> _, 2} = script(["show", open, closed])
+  end
+
+  defp script(args),
+    do:
+      System.cmd("elixir", [Path.expand("../../tickets.exs", __DIR__) | args],
+        stderr_to_stdout: true
+      )
 
   test "the document names the same limits as the script" do
     text = File.read!(Path.expand("../../../docs/agents/ticket-triage.md", __DIR__))

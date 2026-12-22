@@ -1,6 +1,6 @@
 # Ticket-Triage: offen ist nur, was wir bauen wollen
 
-Stand: 2026-12-22. Ein offenes Ticket nennt ein Ergebnis, das wir bauen wollen und prüfen können. Alles andere ist geschlossen und bleibt über die Suche auffindbar. Dieses Dokument regelt, was ein Ticket werden darf, wann es zugeht und wie ein Durchgang abläuft. `scripts/tickets.exs` prüft davon, was sich zählen lässt: Zustand, Stufe, Ziel, Abnahmepunkte, Fristen, Grenzen, Verweise und Blocker. Ob ein Titel das Ergebnis nennt und ein Zielbild gut ist, bleibt ein Urteil.
+Stand: 2026-12-22. Ein offenes Ticket nennt ein Ergebnis, das wir bauen wollen und prüfen können. Alles andere ist geschlossen und bleibt über die Suche auffindbar. Dieses Dokument regelt, was ein Ticket werden darf, wann es zugeht und wie ein Durchgang abläuft. `scripts/tickets.exs` prüft davon, was sich zählen lässt: Zustand, Stufe, Ziel, Abnahmepunkte, Fristen, Grenzen, Verweise und Blocker. Ob ein Titel kurz genug ist und das Ergebnis nennt und ob ein Zielbild gut ist, bleibt ein Urteil.
 
 **Maßstab** (nutzende Person, 22.12.2026): Ratsarbeit mit vertraulichen Dokumenten via KI sicher ermöglichen. Was darauf nicht einzahlt, braucht einen eigenen guten Grund.
 
@@ -26,6 +26,8 @@ Bestätigte Fehler, Sicherheitsfunde und falsche Zusagen an Nutzende bekommen im
 | Zustand | genau ein Label: `needs-triage`, `ready-for-agent` oder `ready-for-human` ([triage-labels.md](triage-labels.md)) |
 | Stufe | genau ein Label `ai:…` ([ai-tiers.md](ai-tiers.md)) |
 
+Ein Ticket mit `needs-triage` braucht davon nur das Label. Den Rest bekommt es mit der Entscheidung. Die Labels `geparkt` und `wontfix` trägt nur ein geschlossenes Ticket.
+
 Ob ein Ticket auf einen PR oder ein anderes Ticket wartet, steht nicht in einem Label. Das wissen `Closes #<n>` im PR und die nativen Abhängigkeiten (`gh issue edit <n> --add-blocked-by <m>`).
 
 **Ziele** sind Tickets mit dem Label `ziel`. Sie beschreiben einen Zustand, an dem man merkt, dass man angekommen ist, und sammeln ihre Tickets als Sub-Issues. Was für später notiert ist, steht als Liste im Ziel: geparkte Tickets und Ideen, die noch kein Ticket sind.
@@ -33,7 +35,7 @@ Ob ein Ticket auf einen PR oder ein anderes Ticket wartet, steht nicht in einem 
 ## Grenzen
 
 - höchstens 7 Ziele
-- höchstens 60 Tickets ohne die Ziele. Ist die Grenze erreicht, geht für jedes neue Ticket ein altes zu
+- höchstens 60 Tickets ohne die Ziele. Ist die Grenze erreicht, geht für jedes neue Ticket ein altes zu. Die Session schlägt es vor, die nutzende Person entscheidet
 - höchstens 5 Tickets mit `next`. Das ist die Antwort auf „Was baue ich als Nächstes?“
 - `needs-triage` höchstens 14 Tage
 - Was 90 Tage niemand berührt, wird gebaut, geparkt oder geschlossen
@@ -42,29 +44,33 @@ Die Zahlen sind Richtwerte für eine Person mit unter zehn Stunden in der Woche.
 
 ## Schließen, ohne die Historie zu verlieren
 
-Eine Session schließt Tickets nur im Auftrag der nutzenden Person, im wöchentlichen oder in einem großen Durchgang. Ein Bot schließt nie von selbst.
+Eine Session schließt ein Ticket nur, wenn die nutzende Person es sagt, etwa in einem Durchgang. Ein Bot schließt nie von selbst. Zwei Fälle brauchen keine eigene Zusage:
+
+- Die Session parkt einen Fund, den sie gerade selbst angelegt hat und der heute niemanden trifft.
+- Eine Wayfinder-Session schließt das Ticket, dessen Frage sie beantwortet hat ([issue-tracker.md](issue-tracker.md#wayfinding-operations)).
 
 | Grund | Beleg im Schlusskommentar | Befehl |
 |---|---|---|
 | Erledigt | PR oder Commit auf `main` und die Stelle, je Punkt aus „Fertig, wenn“ | `gh issue close <n> --reason completed` |
 | Duplikat | das offene Ticket mit demselben Ergebnis | `gh issue close <n> --duplicate-of <m>` |
 | Aufgegangen | das offene Ticket und was dorthin übernommen wurde | `gh issue close <n> --duplicate-of <m>` |
-| Geparkt | warum nicht jetzt und welches Ereignis es zurückholt | Label `geparkt`, dann `gh issue close <n> --reason "not planned"` |
-| Verworfen | warum wir es nicht wollen | Label `wontfix`, dann `gh issue close <n> --reason "not planned"` |
+| Geparkt | warum nicht jetzt und welches Ereignis es zurückholt | `gh issue edit <n> --add-label geparkt --remove-label <zustand>`, dann `gh issue close <n> --reason "not planned"` |
+| Verworfen | warum wir es nicht wollen | `gh issue edit <n> --add-label wontfix --remove-label <zustand>`, dann `gh issue close <n> --reason "not planned"` |
 
 - **Nichts löschen, nichts verschieben.** Nummern stehen in PRs, Commits und Doku.
 - **Der alte Text bleibt.** Ein neues Zielbild kommt nach oben, der bisherige Text darunter in einen aufklappbaren Block „Bisheriger Text“. Steht das gültige Zielbild in einem Kommentar, kommt das neue ebenfalls als Kommentar, denn der jüngste Kommentar der nutzenden Person mit `## Zielbild` gilt für das Gate `Abnahme`.
 - **Finger weg bei offenem PR.** Nennt ein offener PR das Ticket mit `Closes`, auch einer auf einem anderen Branch als `main`, bleiben Text und Nummern der Abnahmepunkte, wie sie sind. `Abnahme` vergleicht PR und Ticket.
 - **Erst übernehmen, dann schließen.** Bei „Aufgegangen“ steht der Inhalt schon im Zielticket, bevor das alte zugeht.
-- **Blocker ziehen mit um.** Für GitHub ist ein geschlossener Blocker erledigt, auch wenn seine Arbeit im Zielticket weitergeht. Was auf das alte Ticket gewartet hat, wartet danach auf das Zielticket.
+- **Blocker ziehen mit um.** Für GitHub ist ein geschlossener Blocker erledigt, auch wenn seine Arbeit im Zielticket weitergeht. Was auf das alte Ticket gewartet hat, wartet danach auf das Zielticket. Wird ein Blocker geparkt oder verworfen, braucht das wartende Ticket eine Entscheidung: ohne ihn bauen oder auch parken.
+- **Das Zustandslabel geht beim Parken und Verwerfen ab.** Sonst trägt ein zurückgeholtes Ticket zwei Zustände, und der Dev-Loop könnte es bauen, bevor jemand neu entschieden hat.
 - **Ein Verweis führt zu etwas Lebendigem.** Das Ziel eines Duplikats ist offen oder erledigt, nie selbst verworfen. `scripts/tickets.exs` findet Kreise und tote Verweise.
-- **Zurückholen kostet nichts.** `gh issue reopen <n>`, dann `gh issue edit <n> --remove-label geparkt --add-label needs-triage`. Die Frist für `needs-triage` beginnt damit neu. Geparktes finden: `gh issue list --state closed --label geparkt --search "<Begriff>"`.
+- **Zurückholen kostet nichts.** `gh issue reopen <n>`, dann `gh issue edit <n> --remove-label geparkt --add-label needs-triage`. Die Frist beginnt mit dem Label neu. Geparktes finden: `gh issue list --state closed --label geparkt --search "<Begriff>"`.
 
 ## Der wöchentliche Durchgang
 
 Etwa eine Viertelstunde, nutzende Person mit einer Session:
 
-1. `elixir scripts/tickets.exs show` im eigenen Terminal laufen lassen. Es zeigt die Ziele mit ihren Tickets und darunter jeden Verstoß gegen eine zählbare Regel.
+1. `elixir scripts/tickets.exs show` im eigenen Terminal laufen lassen. Es zeigt die Ziele mit ihren Tickets und darunter jeden Verstoß, den es zählen kann.
 2. Offene PRs zuerst: Ein Ticket mit fertigem PR braucht einen Merge, kein neues Ticket ([pr-triage.md](pr-triage.md)).
 3. Jedes `needs-triage` entscheiden: Zielbild und Ziel geben, ins passende Ticket übernehmen, parken oder verwerfen.
 4. `next` neu setzen. Zuerst zählt, was das vorderste Ziel voranbringt.
