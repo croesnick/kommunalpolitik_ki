@@ -16,10 +16,19 @@ Code.require_file("pr_text.exs", __DIR__)
 defmodule Abnahme do
   # -- ticket -------------------------------------------------------------
 
-  @doc "Tickets the PR closes. A PR with `Refs` does part of a ticket and owes no full list."
+  @po_marker "<!-- dev-loop:po -->"
+  @done_when ~r/^(Fertig,? wenn|Zu messen)\b/iu
+  @hands_off ~r/^Nicht anfassen\b/iu
+
+  @doc """
+  Tickets the merge closes, by every keyword GitHub knows. A PR with `Refs`
+  does part of a ticket and owes no full list. Code spans close nothing.
+  """
   def closes(body) do
-    ~r/\bcloses\s+#(\d+)/i
-    |> Regex.scan(strip(body))
+    text = body |> strip() |> String.replace(~r/```.*?```|`[^`\n]*`/s, " ")
+
+    ~r/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)/i
+    |> Regex.scan(text)
     |> Enum.map(fn [_, n] -> String.to_integer(n) end)
     |> Enum.uniq()
   end
@@ -27,171 +36,269 @@ defmodule Abnahme do
   @doc """
   The text that holds a ticket's criteria: the owner's latest comment with
   a "## Zielbild" that names criteria, else the ticket itself. The repository
-  is public, so a comment by anyone else does not count.
+  is public, so a comment by anyone else does not count; neither does a
+  draft of the dev loop's PO, which runs under the owner's account.
   """
   def criteria_text(issue_body, comments) do
     comments
-    |> Enum.filter(
-      &(&1["author_association"] == "OWNER" and lf(&1["body"]) =~ ~r/^## Zielbild\b/m)
-    )
+    |> Enum.filter(fn comment ->
+      comment["author_association"] == "OWNER" and lf(comment["body"]) =~ ~r/^## Zielbild\b/m and
+        not String.contains?(comment["body"], @po_marker)
+    end)
     |> Enum.map(& &1["body"])
     |> Enum.reverse()
     |> Enum.find(issue_body || "", &(criteria(&1) != []))
   end
 
   @doc """
-  IDs of a ticket's points: `A…` for "Fertig wenn" and "Zu messen", `N…` for
-  "Nicht anfassen". A point may name its ID ("A3: …"), otherwise its position
-  counts. Nested points belong to their parent; a section without a list is
-  one point.
+  A ticket's points as `[{id, text}]`: `A…` for "Fertig wenn" and "Zu
+  messen", `N…` for "Nicht anfassen", each as a heading or as the bold label
+  of a Zielbild (ai-tiers.md). A point may name its ID ("A3: …"), otherwise
+  its position counts. Nested points belong to their parent; a section
+  without a list is one point.
   """
   def criteria(text) do
-    sections = sections(text)
-
-    ids(for({title, lines} <- sections, title =~ ~r/^(Fertig,? wenn|Zu messen)/i, do: lines), "A") ++
-      ids(for({title, lines} <- sections, title =~ ~r/^Nicht anfassen/i, do: lines), "N")
+    points(blocks(text, @done_when, @hands_off), "A") ++
+      points(blocks(text, @hands_off, @done_when), "N")
   end
 
-  defp ids(blocks, letter) do
+  defp points(blocks, letter) do
     blocks
-    |> Enum.flat_map(&points/1)
+    |> Enum.flat_map(&items/1)
     |> Enum.with_index(1)
-    |> Enum.map(fn {point, position} ->
-      case Regex.run(~r/^(?:\[[ xX]\]\s*)?\**(#{letter}\d+)\b/, point) do
-        [_, id] -> id
-        nil -> "#{letter}#{position}"
+    |> Enum.map(fn {item, position} ->
+      case Regex.run(~r/^\**(#{letter}\d+)\**\s*[:.]?\**\s*(.*)$/su, item) do
+        [_, id, text] -> {id, text}
+        nil -> {"#{letter}#{position}", item}
       end
     end)
-    |> Enum.uniq()
+    |> Enum.uniq_by(&elem(&1, 0))
   end
 
-  defp points(lines) do
-    case for(
-           line <- lines,
-           [_, text] <- [Regex.run(~r/^(?:[-*+]|\d+[.)])\s+(.*)$/, line)],
-           do: text
-         ) do
+  defp items(lines) do
+    listed =
+      for line <- lines,
+          [_, text] <- [Regex.run(~r/^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?(.*)$/, line)],
+          do: text
+
+    case listed do
       [] -> lines |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == "")) |> Enum.take(1)
-      points -> points
+      listed -> listed
     end
   end
 
-  defp sections(text) do
-    text
-    |> strip()
-    |> String.split("\n")
-    |> Enum.reduce([], fn line, acc ->
-      case {Regex.run(~r/^\#{2,6}\s+(.*?)\s*$/, line), acc} do
-        {[_, title], _} -> [{title, []} | acc]
-        {nil, [{title, lines} | rest]} -> [{title, lines ++ [line]} | rest]
-        {nil, []} -> []
-      end
-    end)
-    |> Enum.reverse()
+  # The lines under each title that matches. A deeper title inside belongs to
+  # the section; one of the same or a higher level, or one that matches
+  # `stop`, ends it. A bold label ("**Fertig, wenn:**") is the deepest level.
+  defp blocks(text, wanted, stop \\ nil) do
+    {done, open} =
+      text
+      |> strip()
+      |> String.split("\n")
+      |> Enum.reduce({[], nil}, fn line, {done, open} ->
+        case {title(line), open} do
+          {nil, nil} ->
+            {done, nil}
+
+          {nil, {level, lines}} ->
+            {done, {level, [line | lines]}}
+
+          {{level, title, rest}, open} ->
+            cond do
+              title =~ wanted -> {close(done, open), {level, [rest]}}
+              open == nil -> {done, nil}
+              level <= elem(open, 0) or (stop && title =~ stop) -> {close(done, open), nil}
+              true -> {done, {elem(open, 0), [line | elem(open, 1)]}}
+            end
+        end
+      end)
+
+    done |> close(open) |> Enum.reverse()
+  end
+
+  defp close(done, nil), do: done
+  defp close(done, {_level, lines}), do: [Enum.reverse(lines) | done]
+
+  defp title(line) do
+    case Regex.run(~r/^(\#{1,6})\s+(.*?)\s*$/, line) do
+      [_, marks, title] ->
+        {String.length(marks), title, ""}
+
+      nil ->
+        case Regex.run(~r/^\*\*([^*]+?)(?::\*\*|\*\*:)\s*(.*)$/, line) do
+          [_, title, rest] -> {7, title, rest}
+          nil -> nil
+        end
+    end
   end
 
   # -- table --------------------------------------------------------------
 
-  @doc "IDs a row stands for: `A1`, `A1, A2`, `A4–A6`, with `#12 A1` when several tickets close."
-  def row_ids(cell) do
-    prefix =
-      case Regex.run(~r/#(\d+)/, cell) do
-        [_, n] -> String.to_integer(n)
-        nil -> nil
+  @doc """
+  Rows of the table under "## Abnahme", and what is wrong with it. Only that
+  section counts, and only one table: a second one, or one in a comment or a
+  code block, must not stand in for what the reader sees.
+  """
+  def table(body) do
+    lines = body |> blocks(~r/^Abnahme\b/) |> Enum.concat()
+    rows = PrText.acceptance(Enum.join(lines, "\n"))
+    shown = Enum.count(lines, &(&1 =~ ~r/^\s*\|/))
+
+    problems =
+      cond do
+        rows == [] -> ["Unter „## Abnahme“ steht keine Tabelle"]
+        shown != length(rows) + 2 -> ["Unter „## Abnahme“ steht mehr als eine Tabelle"]
+        true -> []
       end
 
-    ~r/([ANP])(\d+)(?:\s*(?:–|-|bis)\s*\1?(\d+))?/u
-    |> Regex.scan(String.replace(cell, ~r/#\d+/, ""))
-    |> Enum.flat_map(fn
-      [_, letter, from, to] ->
-        for n <- to_int(from)..to_int(to)//1, do: {prefix, letter <> to_string(n)}
-
-      [_, letter, from] ->
-        [{prefix, letter <> from}]
-    end)
+    {rows, problems}
   end
 
-  defp to_int(digits), do: String.to_integer(digits)
+  @doc "IDs a row stands for: `A1`, `A1, A2`, `A4–A6`, and `#12 A1` when several tickets close."
+  def row_ids(cell) do
+    ~r/#(\d+)|([ANP])(\d+)(?:\s*(?:–|-|bis)\s*\2?(\d+))?/u
+    |> Regex.scan(cell)
+    |> Enum.reduce({nil, []}, fn
+      [_, ticket], {_, ids} ->
+        {String.to_integer(ticket), ids}
 
-  @doc "Points of the closed tickets without a row; `tickets` is `[{number, ids}]`."
+      [_, "", letter, from | to], {ticket, ids} ->
+        last = List.first(to) || from
+        range = String.to_integer(from)..String.to_integer(last)//1
+        {ticket, ids ++ for(n <- range, do: {ticket, "#{letter}#{n}"})}
+    end)
+    |> elem(1)
+  end
+
+  @doc "Points of the closed tickets a row stands for; `tickets` is `[{number, criteria}]`."
+  def points_of(row, tickets) do
+    ids = row_ids(row.id)
+
+    for {number, criteria} <- tickets,
+        {id, text} <- criteria,
+        {number, id} in ids or (length(tickets) == 1 and {nil, id} in ids),
+        do: {number, id, text}
+  end
+
+  @doc "Points of the closed tickets without a row."
   def uncovered(rows, tickets) do
-    covered = MapSet.new(rows, & &1.id) |> Enum.flat_map(&row_ids/1) |> MapSet.new()
-    several? = length(tickets) > 1
+    covered = for row <- rows, {number, id, _} <- points_of(row, tickets), do: {number, id}
 
-    for {number, ids} <- tickets, id <- ids, {if(several?, do: number), id} not in covered do
-      row = if several?, do: "##{number} #{id}", else: id
-      # With one ticket the prefix is allowed, not required.
-      if several? or {number, id} not in covered,
-        do: "#{row}: Punkt aus ##{number} fehlt in der Tabelle"
+    for {number, criteria} <- tickets, {id, text} <- criteria, {number, id} not in covered do
+      row = if length(tickets) > 1, do: "##{number} #{id}", else: id
+      "#{row} aus ##{number} fehlt in der Tabelle: #{text}"
     end
-    |> Enum.reject(&is_nil/1)
   end
 
   # -- diff ---------------------------------------------------------------
 
   @doc """
-  Repository paths in backticks. `top` are the names at the root: a token
+  Repository paths in backticks. `top` are the names at the root: a span
   counts as a path if it starts with one of them, so `a/b` or `mix test` do not.
   """
   def paths(text, top) do
-    for [_, token] <- Regex.scan(~r/`([^`\s]+)`/, text),
-        path = token |> String.replace(~r/:\d+(-\d+)?$/, "") |> String.trim_leading("./"),
+    for span <- spans(text),
+        not (span =~ ~r/\s/),
+        path <- span |> String.replace(~r/:\d+(-\d+)?$/, "") |> braces(),
+        path = String.trim_leading(path, "./"),
         [first | _] = String.split(path, "/"),
-        first in top,
+        first in top or (first =~ "*" and Enum.any?(top, &(&1 =~ regex(first)))),
         uniq: true,
         do: path
   end
 
-  @doc "Whether the diff touches a file, a directory or a pattern with `*`."
-  def touched?(path, changed) do
-    pattern =
-      path
-      |> String.trim_trailing("/")
-      |> String.split("*")
-      |> Enum.map_join("[^/]*", &Regex.escape/1)
+  # Matched pairwise, so that two spans side by side do not shift.
+  defp spans(text), do: for([_, span] <- Regex.scan(~r/`([^`\n]+)`/, text), do: span)
 
-    Enum.any?(changed, &(&1 =~ ~r/^#{pattern}(\/|$)/))
+  defp braces(path) do
+    case Regex.run(~r/^([^{]*)\{([^}]*)\}(.*)$/, path) do
+      [_, before, list, rest] ->
+        list |> String.split(",") |> Enum.flat_map(&braces(before <> String.trim(&1) <> rest))
+
+      nil ->
+        [path]
+    end
+  end
+
+  @doc """
+  Whether the diff touches a file, a directory or a pattern with `*`. A bare
+  name such as `mix.exs` stands for that file in any directory.
+  """
+  def touched?(path, changed) do
+    pattern = regex(path)
+    bare? = not String.contains?(String.trim_trailing(path, "/"), "/")
+    Enum.any?(changed, &(&1 =~ pattern or (bare? and Path.basename(&1) =~ pattern)))
+  end
+
+  defp regex(path) do
+    body =
+      ~r/\*\*\/|\*\*|\*/
+      |> Regex.split(String.trim_trailing(path, "/"), include_captures: true)
+      |> Enum.map_join(fn
+        "**/" -> "(?:.*/)?"
+        "**" -> ".*"
+        "*" -> "[^/]*"
+        text -> Regex.escape(text)
+      end)
+
+    Regex.compile!("^#{body}(/|$)", "u")
   end
 
   @doc "Paths „Was sich ändert“ names although the diff does not touch them."
   def false_paths(body, changed, top) do
-    case Enum.find(sections(body), fn {title, _} -> title == "Was sich ändert" end) do
-      {_, lines} ->
-        for path <- paths(Enum.join(lines, "\n"), top),
-            not touched?(path, changed),
-            do: "„Was sich ändert“ nennt `#{path}`, der Diff berührt es nicht"
+    text = body |> blocks(~r/^Was sich ändert$/u) |> Enum.concat() |> Enum.join("\n")
 
-      nil ->
-        []
-    end
+    for path <- paths(text, top),
+        not touched?(path, changed),
+        do: "„Was sich ändert“ nennt `#{path}`, der Diff berührt es nicht"
   end
 
   # -- tests --------------------------------------------------------------
 
+  # The last pattern: a Python test outside tools/ has no project and no CI job.
   @runners [
     {~r{^(apps/[^/]+)/(test/.+_test\.exs)$}, :mix},
     {~r{^().+_test\.exs$}, :elixir},
     {~r{^().+\.test\.(?:mjs|js|ts)$}, :node},
-    {~r{^(tools/[^/]+)/(.*test_[^/]*\.py)$}, :pytest}
+    {~r{^(tools/[^/]+)/(.*test_[^/]*\.py)$}, :pytest},
+    {~r{^()(?:.*/)?test_[^/]*\.py$}, :none}
   ]
 
   @doc "The runner of a test file as `{runner, dir, file}`, or nil if it is none."
   def runner(path) do
     Enum.find_value(@runners, fn {pattern, runner} ->
       case Regex.run(pattern, path) do
-        [_, "" | _] -> {runner, ".", path}
-        [_, dir, file | _] -> {runner, dir, file}
+        [_, dir, file] -> {runner, dir, file}
+        [_ | _] -> {runner, ".", path}
         nil -> nil
       end
     end)
   end
 
-  @doc "Test files a check cell cites, as `{path, line | nil}`."
-  def cited_tests(check) do
-    for [_, path | line] <- Regex.scan(~r/`([^`\s:]+)(?::(\d+))?`/, check),
-        runner(path),
-        uniq: true,
-        do: {path, List.first(line)}
+  @doc """
+  Test files a check cites in backticks, alone or in a command, as `{path,
+  line | nil}`. A short name (`x_test.exs`) means the one tracked file that
+  ends so; an unknown or ambiguous one stays as written, and is then missing.
+  Only `mix test` can run a single line.
+  """
+  def cited_tests(check, tracked) do
+    for span <- spans(check),
+        token <- String.split(span),
+        [_, name | line] <- [Regex.run(~r/^([^:]+)(?::(\d+))?$/, token)],
+        runner(name) || String.ends_with?(name, "_test.exs"),
+        uniq: true do
+      path = resolve(String.trim_leading(name, "./"), tracked)
+      {path, if(match?({:mix, _, _}, runner(path)), do: List.first(line))}
+    end
+  end
+
+  defp resolve(name, tracked) do
+    with false <- name in tracked,
+         [path] <- Enum.filter(tracked, &String.ends_with?(&1, "/" <> name)) do
+      path
+    else
+      _ -> name
+    end
   end
 
   @doc "Command of a test, run without a shell."
@@ -228,40 +335,51 @@ defmodule Abnahme do
 
   # -- verdict ------------------------------------------------------------
 
-  @doc "A human decides the row: its check says „Urteil“."
-  def judged?(row), do: row.check =~ ~r/\bUrteil/
+  @doc "Only a human decides the row: „Urteil“, and no test or command beside it."
+  def judged?(row), do: row.check =~ ~r/\bUrteil/ and spans(row.check) == []
 
   @doc "Tests to run: those cited by rows that claim to have passed."
-  def tests(rows),
-    do:
-      for(%{result: :passed} = row <- rows, test <- cited_tests(row.check), uniq: true, do: test)
+  def tests(rows, tracked) do
+    for %{result: :passed} = row <- rows,
+        test <- cited_tests(row.check, tracked),
+        uniq: true,
+        do: test
+  end
 
   @doc """
-  What CI says about a row: `{:ok | :red | :info, text}`. `outcomes` maps a
-  cited test to its outcome or to `:missing`.
+  What CI says about a row: `{:ok | :red | :info, text}`. `points` are the
+  ticket's points behind it; `ci` holds the tests' outcomes, the changed and
+  the tracked files, and the names at the root.
   """
-  def judge(row, outcomes, changed, top) do
-    results = for test <- cited_tests(row.check), do: {test, outcomes[test]}
-
-    broken =
-      if untouched_claim?(row),
-        do: Enum.filter(paths(row.criterion, top), &touched?(&1, changed)),
-        else: []
+  def judge(row, points, ci) do
+    results = for test <- cited_tests(row.check, ci.tracked), do: {test, ci.outcomes[test]}
 
     cond do
       row.result == nil -> {:red, "kein Ergebnis"}
       row.result == :not_run -> {:info, "nicht ausgeführt"}
       row.result == :failed and judged?(row) -> {:info, "❌ laut Urteil, entscheidest du"}
       row.result == :failed -> {:red, "❌ blockiert den Merge"}
-      broken != [] -> {:red, "der Diff berührt #{Enum.map_join(broken, ", ", &"`#{&1}`")}"}
+      (broken = broken(row, points, ci)) != [] -> {:red, "der Diff berührt #{code(broken)}"}
       results != [] -> results |> Enum.map(&test_text/1) |> combine()
       judged?(row) -> {:info, "Urteil im Review"}
       true -> {:info, "nicht maschinell nachgeprüft"}
     end
   end
 
-  # „Nicht anfassen“ with the diff as evidence.
-  defp untouched_claim?(row), do: row.id =~ ~r/\bN\d/ and row.check =~ ~r/\bDiff\b/
+  # „Nicht anfassen“ with the diff as evidence: paths from the ticket's words
+  # and from the row's.
+  defp broken(row, points, ci) do
+    if row.id =~ ~r/\bN\d/ and row.check =~ ~r/\bDiff\b/ do
+      [row.criterion | for({_, "N" <> _, text} <- points, do: text)]
+      |> Enum.join("\n")
+      |> paths(ci.top)
+      |> Enum.filter(&touched?(&1, ci.changed))
+    else
+      []
+    end
+  end
+
+  defp code(paths), do: Enum.map_join(paths, ", ", &"`#{&1}`")
 
   defp test_text({{path, line}, outcome}) do
     name = "`#{path}#{if line, do: ":#{line}"}`"
@@ -269,23 +387,39 @@ defmodule Abnahme do
     case outcome do
       {:passed, n} -> {:ok, "#{name}: #{n} bestanden"}
       :empty -> {:red, "#{name}: kein Test lief in der CI"}
-      :missing -> {:red, "#{name}: Datei gibt es nicht"}
+      :missing -> {:red, "#{name}: Datei gibt es nicht, oder der Name ist nicht eindeutig"}
+      :unsupported -> {:info, "#{name}: läuft nicht in der CI"}
       _ -> {:red, "#{name}: gescheitert"}
     end
   end
 
   defp combine(texts) do
-    state = if Enum.any?(texts, &match?({:red, _}, &1)), do: :red, else: :ok
+    states = Enum.map(texts, &elem(&1, 0))
+    state = Enum.find([:red, :info], :ok, &(&1 in states))
     {state, Enum.map_join(texts, "<br>", &elem(&1, 1))}
   end
 
-  @doc "The report as Markdown and whether it is green. Notes are shown and do not block."
-  def report(rows, verdicts, problems, notes \\ []) do
+  @doc """
+  The report as Markdown and whether it is green. A row shows the ticket's
+  own words where the PR closes the ticket, so a softened criterion stands
+  out. Notes are shown and do not block.
+  """
+  def report(rows, verdicts, tickets, problems, notes \\ []) do
     marks = %{ok: "✅", red: "❌", info: "–"}
 
     table =
-      for {row, {state, text}} <- Enum.zip(rows, verdicts),
-          do: "| #{row.id} | #{row.criterion} | #{row.text} | #{marks[state]} #{text} |"
+      for {row, {state, text}} <- Enum.zip(rows, verdicts) do
+        words =
+          case points_of(row, tickets) do
+            [] ->
+              row.criterion
+
+            points ->
+              Enum.map_join(points, "<br>", fn {_, id, text} -> "#{id}: #{cell(text)}" end)
+          end
+
+        "| #{row.id} | #{words} | #{row.text} | #{marks[state]} #{text} |"
+      end
 
     red = for {row, {:red, text}} <- Enum.zip(rows, verdicts), do: "#{row.id}: #{text}"
     problems = problems ++ red
@@ -295,20 +429,14 @@ defmodule Abnahme do
         do: "Die Abnahme hält.",
         else: "Die Abnahme hält nicht:\n\n" <> Enum.map_join(problems, "\n", &("- " <> &1))
 
-    head = Enum.join([head | notes], "\n\n")
-
-    lines = [
-      "## Abnahme",
-      "",
-      head,
-      "",
-      "| ID | Kriterium | im PR-Text | CI |",
-      "|---|---|---|---|"
-    ]
+    lines =
+      ["## Abnahme", "", Enum.join([head | notes], "\n\n"), ""] ++
+        ["| ID | Kriterium (Wortlaut des Tickets) | im PR-Text | CI |", "|---|---|---|---|"]
 
     {Enum.join(lines ++ table, "\n") <> "\n", problems == []}
   end
 
+  defp cell(text), do: String.replace(text, "|", "\\|")
   defp strip(text), do: text |> lf() |> String.replace(~r/<!--.*?-->/s, " ")
   defp lf(text), do: String.replace(text || "", "\r\n", "\n")
 
@@ -319,8 +447,9 @@ defmodule Abnahme do
 
     case PrText.exemption(env("AUTHOR"), env("HEAD_REF"), env("HEAD_REPO"), repo) do
       nil ->
-        files = for {path, _} <- tests(PrText.acceptance(body())), do: path
-        runners = for path <- files, do: path |> runner() |> elem(0)
+        {rows, _} = table(body())
+        files = for {path, _} <- tests(rows, tree("HEAD", ["-r"])), do: path
+        runners = for path <- files, {runner, _, _} <- [runner(path)], do: runner
 
         output(
           run: true,
@@ -339,17 +468,16 @@ defmodule Abnahme do
   def main(["run"]) do
     body = body()
     repo = env("GITHUB_REPOSITORY")
-    rows = PrText.acceptance(body)
+    {rows, table_problems} = table(body)
     changed = changed()
-    tracked = "HEAD" |> tree(["-r"]) |> MapSet.new()
+    tracked = tree("HEAD", ["-r"])
     top = Enum.uniq(tree("HEAD", []) ++ tree("HEAD^1", []))
 
     tickets = for number <- closes(body), do: {number, ticket(repo, number)}
-    outcomes = Map.new(tests(rows), &{&1, run_test(&1, tracked)})
+    outcomes = Map.new(tests(rows, tracked), &{&1, run_test(&1, tracked)})
+    ci = %{outcomes: outcomes, changed: changed, tracked: tracked, top: top}
 
-    problems =
-      if(rows == [], do: ["Der PR-Text hat keine Abnahme-Tabelle"], else: []) ++
-        uncovered(rows, tickets) ++ false_paths(body, changed, top)
+    problems = table_problems ++ uncovered(rows, tickets) ++ false_paths(body, changed, top)
 
     # Older tickets name their criteria freely; then nobody checked coverage.
     notes =
@@ -357,25 +485,28 @@ defmodule Abnahme do
           do:
             "Hinweis: In ##{number} ist kein „Fertig wenn“ zu erkennen, die Vollständigkeit ist nicht geprüft."
 
-    verdicts = Enum.map(rows, &judge(&1, outcomes, changed, top))
-    {markdown, green?} = report(rows, verdicts, problems, notes)
-
+    verdicts = Enum.map(rows, &judge(&1, points_of(&1, tickets), ci))
+    {markdown, green?} = report(rows, verdicts, tickets, problems, notes)
     IO.puts(markdown)
     if file = System.get_env("GITHUB_STEP_SUMMARY"), do: File.write!(file, markdown, [:append])
     unless green?, do: System.halt(1)
   end
 
   defp run_test({path, _} = test, tracked) do
-    if path in tracked do
-      {dir, command, args} = command(test)
-      IO.puts("::group::#{command} #{Enum.join(args, " ")} (#{dir})")
-      {out, code} = System.cmd(command, args, cd: dir, stderr_to_stdout: true)
-      IO.puts(out)
-      IO.puts("::endgroup::")
-      outcome(path, out, code)
-    else
-      :missing
+    cond do
+      path not in tracked -> :missing
+      match?({:none, _, _}, runner(path)) -> :unsupported
+      true -> run_tracked(test)
     end
+  end
+
+  defp run_tracked({path, _} = test) do
+    {dir, command, args} = command(test)
+    IO.puts("::group::#{command} #{Enum.join(args, " ")} (#{dir})")
+    {out, code} = System.cmd(command, args, cd: dir, stderr_to_stdout: true)
+    IO.puts(out)
+    IO.puts("::endgroup::")
+    outcome(path, out, code)
   end
 
   # A rename counts for both names. HEAD is the merge commit, HEAD^1 the base.
