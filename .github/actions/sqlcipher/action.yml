@@ -1,0 +1,34 @@
+# SQLCipher aus der Quelle bauen (#435): ubuntu-latest (24.04) liefert
+# libsqlcipher-dev 4.5.6 OHNE FTS5 — ratsinfos Volltextsuche und der
+# SQLCipher-Test der App bräuchten es aber. Aus der Quelle mit den
+# Configure-Flags der Homebrew-Formel gebaut (Stand v4.20.0), hält die
+# CI auf dem gleichen Stand wie die lokale Entwicklung (brew install
+# sqlcipher, siehe docs/prerequisites.md). Ein Kaltlauf dauert rund
+# eine Minute; ein Runner-Pin auf ubuntu-26.04 wäre die Alternative,
+# hat aber kein setup-beam-Prebuild für OTP 29 und baut Erlang erst
+# aus der Quelle.
+name: SQLCipher bauen
+description: SQLCipher v4.20.0 mit FTS5 aus der Quelle nach /usr/local (#435)
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        sudo apt-get install -y -q libssl-dev
+        git clone --depth 1 --branch v4.20.0 https://github.com/sqlcipher/sqlcipher /tmp/sqlcipher
+        cd /tmp/sqlcipher
+        ./configure \
+          --prefix=/usr/local \
+          --includedir=/usr/local/include/sqlcipher \
+          --disable-tcl \
+          --dll-basename=libsqlcipher \
+          --enable-load-extension \
+          --with-tempstore=yes \
+          CFLAGS="-DSQLITE_HAS_CODEC -DSQLITE_ENABLE_JSON1 -DSQLITE_ENABLE_FTS3 -DSQLITE_ENABLE_FTS3_PARENTHESIS -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown" \
+          LDFLAGS="-lcrypto"
+        make -j"$(nproc)"
+        # Serial wie die Homebrew-Formel (dort ENV.deparallelize um einen
+        # „install: mkdir .../lib: File exists“-Lauf zu vermeiden).
+        sudo make install
+        sudo ldconfig

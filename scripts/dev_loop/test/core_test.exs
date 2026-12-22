@@ -64,6 +64,8 @@ defmodule DevLoop.CoreTest do
             # #724: the PR text rules decide whether an implementation fails
             "scripts/pr_text.exs",
             "scripts/pr_text/test/pr_text_test.exs",
+            "scripts/abnahme.exs",
+            "scripts/abnahme/test/abnahme_test.exs",
             # #724: the collecting gate runs from the PR's checkout
             "scripts/gates.exs",
             "scripts/gates/test/gates_test.exs",

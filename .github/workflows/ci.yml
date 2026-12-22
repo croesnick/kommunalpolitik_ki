@@ -64,34 +64,9 @@ jobs:
           version-file: .tool-versions
           version-type: strict
 
-      # SQLCipher aus der Quelle bauen (#435): ubuntu-latest (24.04) liefert
-      # libsqlcipher-dev 4.5.6 OHNE FTS5 — ratsinfos Volltextsuche und der
-      # SQLCipher-Test der App bräuchten es aber. Aus der Quelle mit den
-      # Configure-Flags der Homebrew-Formel gebaut (Stand v4.20.0), hält die
-      # CI auf dem gleichen Stand wie die lokale Entwicklung (brew install
-      # sqlcipher, siehe docs/prerequisites.md). Ein Kaltlauf dauert rund
-      # eine Minute; ein Runner-Pin auf ubuntu-26.04 wäre die Alternative,
-      # hat aber kein setup-beam-Prebuild für OTP 29 und baut Erlang erst
-      # aus der Quelle.
+      # Warum aus der Quelle: .github/actions/sqlcipher/action.yml
       - name: SQLCipher bauen (v4.20.0, mit FTS5)
-        run: |
-          sudo apt-get install -y -q libssl-dev
-          git clone --depth 1 --branch v4.20.0 https://github.com/sqlcipher/sqlcipher /tmp/sqlcipher
-          cd /tmp/sqlcipher
-          ./configure \
-            --prefix=/usr/local \
-            --includedir=/usr/local/include/sqlcipher \
-            --disable-tcl \
-            --dll-basename=libsqlcipher \
-            --enable-load-extension \
-            --with-tempstore=yes \
-            CFLAGS="-DSQLITE_HAS_CODEC -DSQLITE_ENABLE_JSON1 -DSQLITE_ENABLE_FTS3 -DSQLITE_ENABLE_FTS3_PARENTHESIS -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown" \
-            LDFLAGS="-lcrypto"
-          make -j"$(nproc)"
-          # Serial wie die Homebrew-Formel (dort ENV.deparallelize um einen
-          # „install: mkdir .../lib: File exists“-Lauf zu vermeiden).
-          sudo make install
-          sudo ldconfig
+        uses: ./.github/actions/sqlcipher
 
       # Ein Cache-Eintrag für alles: Hex-Pakete und kompilierte Deps liegen
       # unter artifacts/deps, App-Builds und Dialyzer-PLTs unter
@@ -210,6 +185,10 @@ jobs:
       - name: Tests (Gates)
         run: for t in scripts/gates/test/*_test.exs; do elixir "$t" || exit 1; done
 
+      # Abnahme (#724): Tabelle gegen Ticket, Diff und zitierte Tests.
+      - name: Tests (Abnahme)
+        run: for t in scripts/abnahme/test/*_test.exs; do elixir "$t" || exit 1; done
+
       # GitHub App der Agenten (#736): Manifest und Rechte, lokaler Server des
       # Manifest-Flows, JWT. Schlüsselbund und API prüft nur ein echter Lauf.
       - name: Tests (Agenten-App)
@@ -220,16 +199,9 @@ jobs:
       - name: Tests (Screenshot-Werkzeug)
         run: for t in scripts/screenshot/test/*_test.exs; do elixir "$t" || exit 1; done
 
-      # shfmt liest im PR-Hook den Befehl als Syntaxbaum (#540). Gepinnt mit
-      # Prüfsumme aus dem Release (mvdan/sh v3.14.1, linux_amd64).
+      # shfmt liest im PR-Hook den Befehl als Syntaxbaum (#540).
       - name: shfmt installieren
-        run: |
-          mkdir -p "$RUNNER_TEMP/bin"
-          curl -fsSL -o "$RUNNER_TEMP/bin/shfmt" \
-            https://github.com/mvdan/sh/releases/download/v3.14.1/shfmt_v3.14.1_linux_amd64
-          echo "76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf  $RUNNER_TEMP/bin/shfmt" | sha256sum -c -
-          chmod +x "$RUNNER_TEMP/bin/shfmt"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+        uses: ./.github/actions/shfmt
 
       # Hooks interaktiver Sessions (#462, #724): Stop-Gates und PR-Text vor gh pr create.
       - name: Tests (Hooks)

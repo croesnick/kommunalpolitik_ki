@@ -22,6 +22,7 @@ defmodule Gates do
   @pull_request @ci ++
                   [
                     "PR-Text",
+                    "Abnahme",
                     "Changesets",
                     "Markdown-Links (lychee, offline)",
                     "Lose Python-Skripte (skills/*/scripts)"
