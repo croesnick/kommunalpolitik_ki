@@ -246,6 +246,8 @@ defmodule DevLoop.GitHub do
     do:
       System.cmd("elixir", [@agent_app | args],
         cd: Path.dirname(@agent_app),
+        # The app has its own token; one in the loop's environment is not its business.
+        env: [{"GH_TOKEN", nil}],
         stderr_to_stdout: true
       )
 

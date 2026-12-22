@@ -119,6 +119,13 @@ defmodule DevLoop.GitHubTest do
   test "create_pr opens the PR through the app, not with the PAT", %{dir: dir, ctx: ctx} do
     fake_app(dir, "https://github.com/croesnick/kommunalpolitik_ki/pull/77", 0)
     ctx = Map.put(ctx, :dry_run, false)
+    before = System.get_env("GH_TOKEN")
+    System.put_env("GH_TOKEN", "from-outside")
+
+    on_exit(fn ->
+      if before, do: System.put_env("GH_TOKEN", before), else: System.delete_env("GH_TOKEN")
+    end)
+
     assert GitHub.create_pr(ctx, "loop/12", "Titel", "Text", ["ohne-changeset"]) == 77
 
     assert [script, "pr-vor-review", "--head", "loop/12", "--title", "Titel" | rest] =
