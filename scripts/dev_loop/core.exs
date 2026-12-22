@@ -67,6 +67,8 @@ defmodule DevLoop.Core do
     # The PR text rules decide whether an implementation fails (#724).
     "scripts/pr_text.exs",
     "scripts/pr_text/",
+    "scripts/abnahme.exs",
+    "scripts/abnahme/",
     # The collecting gate runs from the PR's own checkout, and it blocks on
     # the changeset check (#724): a PR must not weaken either.
     "scripts/gates.exs",

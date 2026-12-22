@@ -1,0 +1,112 @@
+# Abnahme (#724, docs/agents/lane-protocol.md): haelt die Abnahme-Tabelle des
+# PR-Texts gegen Ticket, Diff und die zitierten Tests (scripts/abnahme.exs).
+# Laeuft am Merge-Commit und auch bei `edited`, damit ein korrigierter Text
+# sofort zaehlt. Ohne Job-`if`: Ausnahmen (PrText.exemption/4) enden gruen im
+# Schritt, damit der Sammel-Check „Gates“ den Job immer sieht.
+#
+# Fuehrt Code aus dem PR aus, wie die uebrige CI: nur lesende Rechte, keine
+# Secrets, kein pull_request_target.
+
+name: Abnahme
+
+on:
+  pull_request:
+    branches: ['**']
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: abnahme-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# PR-Text und Branchname kommen als Umgebungsvariablen, nie in die Shell-Zeile.
+env:
+  BODY: ${{ github.event.pull_request.body }}
+  AUTHOR: ${{ github.event.pull_request.user.login }}
+  HEAD_REF: ${{ github.event.pull_request.head.ref }}
+  HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+
+jobs:
+  abnahme:
+    name: Abnahme
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # wie im Job „Elixir quality gates“ (ci.yml)
+      ERL_AFLAGS: "-kernel prevent_overlapping_tables false"
+      EXQLITE_USE_SYSTEM: "1"
+      SQLCIPHER_PREFIX: "/usr/local"
+      EXQLITE_SYSTEM_CFLAGS: "-I/usr/local/include/sqlcipher"
+      EXQLITE_SYSTEM_LDFLAGS: "-L/usr/local/lib -lsqlcipher"
+    steps:
+      # Der Merge-Commit und sein erster Elternteil: das ist der Diff des PRs.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Erlang/Elixir einrichten
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      - name: Zitierte Tests bestimmen
+        id: plan
+        run: elixir scripts/abnahme.exs plan
+
+      - name: SQLCipher bauen (v4.20.0, mit FTS5)
+        if: steps.plan.outputs.mix == 'true'
+        uses: ./.github/actions/sqlcipher
+
+      # Nur lesen: den Cache schreibt ci.yml.
+      - name: Mix- und Build-Cache
+        if: steps.plan.outputs.mix == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            artifacts/deps
+            apps/*/_build
+          key: mix-${{ runner.os }}-${{ hashFiles('.tool-versions') }}-${{ hashFiles('workspace.lock', 'apps/workspace.lock', 'mix.exs', 'apps/*/mix.exs') }}-${{ hashFiles('apps/*/lib/**', 'apps/*/config/**') }}
+          restore-keys: |
+            mix-${{ runner.os }}-${{ hashFiles('.tool-versions') }}-${{ hashFiles('workspace.lock', 'apps/workspace.lock', 'mix.exs', 'apps/*/mix.exs') }}-
+            mix-${{ runner.os }}-${{ hashFiles('.tool-versions') }}-
+
+      - name: Dependencies holen
+        if: steps.plan.outputs.mix == 'true'
+        run: |
+          mix deps.get
+          mix workspace.run -t deps.get
+
+      - name: Node- und Python-Version aus .tool-versions lesen
+        id: versionen
+        run: awk '$1 == "nodejs" || $1 == "python" { print $1 "=" $2 }' .tool-versions >> "$GITHUB_OUTPUT"
+
+      - name: Node einrichten
+        if: steps.plan.outputs.node == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.versionen.outputs.nodejs }}
+
+      - name: Python einrichten
+        if: steps.plan.outputs.python == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ steps.versionen.outputs.python }}
+
+      - name: uv einrichten
+        if: steps.plan.outputs.python == 'true'
+        uses: astral-sh/setup-uv@v10.4.2
+
+      - name: shfmt installieren
+        if: steps.plan.outputs.shfmt == 'true'
+        uses: ./.github/actions/shfmt
+
+      - name: Abnahme pruefen
+        if: steps.plan.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: elixir scripts/abnahme.exs run

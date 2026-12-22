@@ -9,7 +9,7 @@
 
 ## Abnahme
 
-<!-- Eine Zeile je Punkt aus „Fertig wenn“ des Tickets, mit dessen ID. Prüfung: Test, Befehl oder CI-Job; „Urteil im Review“, wo keine Maschine entscheidet. Ergebnis: ✅ bestanden, ❌ nicht bestanden, ⏭ nicht ausgeführt mit Grund. -->
+<!-- Eine Zeile je Punkt aus „Fertig wenn“ des Tickets, mit dessen ID. Prüfung: Testdatei in Backticks (die CI führt sie aus), Befehl oder CI-Job; „Urteil im Review“, wo keine Maschine entscheidet. Ergebnis: ✅ bestanden, ❌ nicht bestanden, ⏭ nicht ausgeführt mit Grund. -->
 
 | ID | Kriterium | Prüfung | Ergebnis |
 |---|---|---|---|
