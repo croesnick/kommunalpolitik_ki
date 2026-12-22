@@ -3,8 +3,8 @@ import KomkiSpec.Release
 /-!
 # The whole remedy catalog (CONTRACT.md § 2.8)
 
-`catalogGos` in `Release.lean` models the GO offers the theorems are about;
-this file adds the other transitions, so the differential test can compare
+`catalogGos` in `Release.lean` models the GO offers alone; this file adds the
+other transitions, so the differential test can compare
 `Remedies.catalog/3` entry by entry: `fakt_nachreichen` with its fact,
 `registrierte_transformation`, `neuer_raum` with its required bindings and
 recipients, in the normative order, with the decision-wide GO planning of
@@ -99,7 +99,7 @@ def catalog (registry : Registry) (c : CatalogCtx) (fs : List Finding) : List (L
     (f, ordered (if c.rule == "release" then releaseTransitions c f
         else regularTransitions registry c f))
   -- `:keep` fills nothing up. Observably the same as filling: every code
-  -- `derive` reports already has a continuation (`derive_deny_remedied`).
+  -- `derive` reports already has a continuation.
   if !(stripAktion0 || stripOff || instead) then built.map (·.2)
   else built.map fun (f, ts) =>
     let kept := ts.filter fun

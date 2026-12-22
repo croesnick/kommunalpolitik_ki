@@ -234,7 +234,7 @@ def gosJson (gos : List (List Go)) : Json :=
 
 /-- The fields of `Derive.decide/3` this model decides: everything but the
 echoes of the input; the remedies come from `decisionRemedies`, the GO
-offers the theorems are about from `decisionGos`. -/
+offers alone from `decisionGos`. -/
 def decisionJson (snapshot : Snapshot) (rule : String) (d : Decision) : Json :=
   let checked := Lean.toJson (checkedLabel rule snapshot)
   let (name, blockers, evidence, proofJson, assigned) : String × Json × Json × Json × Json :=

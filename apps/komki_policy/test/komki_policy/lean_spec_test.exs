@@ -1071,9 +1071,9 @@ defmodule KomkiPolicy.LeanSpecTest do
     end
   end
 
-  # Not a comparison with Lean, but the property the Lean theorems state
-  # for the model (catalog_*_effective, #631, and release_catalog_*_effective
-  # after a denied release): a GO the catalog offers takes effect. Each offer
+  # Not a comparison with Lean, but a property of the catalog that no Lean
+  # theorem states: a GO it offers takes effect (#631), after a denial in the
+  # normal branch as well as after a denied release. Each offer
   # becomes a release with a fresh nonce; the release branch has to permit.
   # The object-scope GO (quarantine) is an Erstklassifikation (R.2.5), no
   # call of the release branch.
@@ -1276,8 +1276,8 @@ defmodule KomkiPolicy.LeanSpecTest do
     end
   end
 
-  # The GO offers of a catalog, per finding (§ 2.8): `catalogGos`, which the
-  # Lean theorems are about. The whole catalog is compared as `remedies`.
+  # The GO offers of a catalog, per finding (§ 2.8): `catalogGos` in Lean.
+  # The whole catalog is compared as `remedies`.
   defp gos(nil), do: nil
 
   defp gos(remedies) do

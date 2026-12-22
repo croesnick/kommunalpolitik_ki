@@ -11,14 +11,9 @@ import KomkiSpec.DeriveSound
 import KomkiSpec.DeriveVerify
 import KomkiSpec.Release
 import KomkiSpec.ReleaseSound
-import KomkiSpec.CatalogSound
 import KomkiSpec.Remedies
-import KomkiSpec.RemediesSound
 import KomkiSpec.Input
-import KomkiSpec.CatalogAgree
-import KomkiSpec.RemediesPayload
 import KomkiSpec.CallHash
-import KomkiSpec.ReleaseCatalogSound
 import KomkiSpec.VerifyReasons
 import KomkiSpec.ProofInput
 import KomkiSpec.ProofInputSound
