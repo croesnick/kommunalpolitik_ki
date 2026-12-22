@@ -47,4 +47,3 @@ erl=$(runtime erlang)
 
 if [ -d "$dest" ]; then chmod -R u+w "$dest" && rm -rf "$dest"; fi
 mkdir -p "$dest/bin" "$dest/scripts"
-echo "$sha" > "$dest/COMMIT"

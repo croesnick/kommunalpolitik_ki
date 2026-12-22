@@ -84,7 +84,7 @@ defmodule PrTextTest do
 
   test "every acceptance row has one of three results" do
     bad = String.replace(body(), "| ✅ |", "| bestanden |")
-    assert Enum.any?(PrText.gaps(bad, @head), &String.contains?(&1, "A2"))
+    assert Enum.any?(PrText.gaps(bad, @head), &String.contains?(&1, "Zeile 2"))
   end
 
   test "an acceptance table without rows is a gap" do

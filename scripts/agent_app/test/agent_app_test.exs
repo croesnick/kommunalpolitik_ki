@@ -168,15 +168,54 @@ defmodule AgentAppTest do
   # not show what the file holds.
   test "a file that is no PR text is refused, without its content" do
     file = Path.join(System.tmp_dir!(), "komki-pr-#{System.unique_integer([:positive])}")
-    File.write!(file, "geheim-4711")
     on_exit(fn -> File.rm(file) end)
 
-    for command <- ["pr", "pr-vor-review"] do
+    table = "## Abnahme\n\n| ID | Kriterium | Prüfung | Ergebnis |\n|---|---|---|---|\n"
+
+    for {command, text, reason} <- [
+          {"pr", "geheim-4711", "nicht im Format"},
+          {"pr-vor-review", "geheim-4711", "nicht im Format"},
+          {"pr", table <> "| geheim-4711 | geheim-4711 | x | geheim-4711 |\n", "Zeile 1"},
+          {"pr", "geheim-4711 " <> <<0xFF, 0xFE>>, "keine Textdatei"},
+          {"pr", String.duplicate("geheim-4711 ", 30_000), "keine Textdatei"}
+        ] do
+      File.write!(file, text)
       args = [@script, command, "--head", "x", "--title", "T", "--body-file", file]
       assert {out, 1} = System.cmd("elixir", args, stderr_to_stdout: true)
-      assert out =~ "nicht im Format"
+      assert out =~ reason
       refute out =~ "4711"
       refute out =~ "Schlüssel"
+    end
+  end
+
+  # `check` is a command of pr_text.exs as well, which this script loads. In an
+  # empty folder it ends at the missing remote, before any key.
+  test "check runs the app's own check" do
+    dir = Path.join(System.tmp_dir!(), "komki-check-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf!(dir) end)
+    elixir = System.find_executable("elixir")
+    File.cp!(Path.expand("../../../.tool-versions", __DIR__), Path.join(dir, ".tool-versions"))
+
+    git = for {name, _} <- System.get_env(), String.starts_with?(name, "GIT_"), do: {name, nil}
+
+    env = [{"GIT_CEILING_DIRECTORIES", Path.dirname(dir)} | git]
+
+    {out, code} =
+      System.cmd(elixir, [@script, "check"], cd: dir, env: env, stderr_to_stdout: true)
+
+    assert code == 1
+    refute out =~ "PrText"
+    assert out =~ "repo!"
+  end
+
+  # The launcher starts a shell with the caller's environment, outside every
+  # sandbox: `-p` keeps functions and SHELLOPTS from running code there.
+  test "both launchers ignore functions and options from the environment" do
+    for install <- ["../install.sh", "../../screenshot/install.sh"] do
+      text = install |> Path.expand(__DIR__) |> File.read!()
+      assert [_, launcher] = String.split(text, ~r/cat > "\$dest\/bin\/[^"]+" <<\w+\n/)
+      assert String.starts_with?(launcher, "#!/bin/sh -p\n")
     end
   end
 

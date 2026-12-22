@@ -373,13 +373,8 @@ defmodule AgentApp do
         {:error, reason} -> fail(reason)
       end
 
-    body =
-      case File.read(pr.file) do
-        {:ok, body} -> body
-        {:error, reason} -> fail("#{pr.file}: #{:file.format_error(reason)}")
-      end
-
-    refuse(PrText.gaps(body, nil, review: review?))
+    body = read_body!(pr.file)
+    refuse(gaps(body, nil, review: review?))
     {owner, repo} = @pr_repo
     path = "/repos/#{owner}/#{repo}"
     {app_id, pem} = read_key!()
@@ -387,7 +382,7 @@ defmodule AgentApp do
     token = token!(app_id, pem, owner, repo, rights)["token"]
 
     head = api!(:get, "#{path}/git/ref/heads/#{pr.head}", token)["object"]["sha"]
-    if review?, do: refuse(PrText.gaps(body, head))
+    if review?, do: refuse(gaps(body, head, []))
 
     created =
       api!(:post, "#{path}/pulls", token, %{
@@ -404,6 +399,28 @@ defmodule AgentApp do
         api!(:post, "#{path}/issues/#{created["number"]}/labels", token, %{
           "labels" => pr.labels
         })
+  end
+
+  # GitHub takes at most 65,536 characters. Invalid UTF-8 would raise deep in
+  # a regex, with the text in the stack trace.
+  @max_body 4 * 65_536
+
+  defp read_body!(file) do
+    with {:ok, %{type: :regular, size: size}} when size <= @max_body <- File.stat(file),
+         {:ok, body} <- File.read(file),
+         true <- String.valid?(body) do
+      body
+    else
+      {:error, reason} -> fail("--body-file: #{:file.format_error(reason)}")
+      _ -> fail("--body-file ist keine Textdatei in UTF-8 bis 256 KB")
+    end
+  end
+
+  # Whatever goes wrong here, the text must not reach the output.
+  defp gaps(body, head, opts) do
+    PrText.gaps(body, head, opts)
+  rescue
+    _ -> fail("Der PR-Text ließ sich nicht prüfen.")
   end
 
   defp refuse([]), do: :ok
