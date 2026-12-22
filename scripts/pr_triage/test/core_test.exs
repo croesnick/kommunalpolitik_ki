@@ -253,17 +253,35 @@ defmodule PrTriage.CoreTest do
   end
 
   describe "automation" do
-    test "a bot branch counts only in this repository, not from a fork" do
-      assert Core.bot_branch?("renovate/node-26.x", false)
-      assert Core.bot_branch?("dependabot/npm/x", nil)
-      refute Core.bot_branch?("renovate/x", true)
-      refute Core.bot_branch?("feature/renovate", false)
+    # Authors as GitHub names them on this repository's PRs (#700, #735).
+    test "a bot is known by its author, Renovate also by its branch, in this repository" do
+      bot? = fn author, branch, fork? ->
+        author |> Core.author_name() |> Core.bot?(branch, fork?, "croesnick/r")
+      end
+
+      owner = %{"__typename" => "User", "login" => "croesnick"}
+      app = fn login -> %{"__typename" => "Bot", "login" => login} end
+
+      assert bot?.(owner, "renovate/node-26.x", false)
+      assert bot?.(app.("dependabot"), "dependabot/npm/x", nil)
+      refute bot?.(owner, "renovate/x", true)
+      refute bot?.(owner, "feature/renovate", false)
+      refute bot?.(owner, "dependabot/npm/x", false)
+      refute bot?.(app.("komki-agent"), "renovate/x", false)
+      refute bot?.(app.("komki-agent"), "dependabot/npm/x", false)
+      refute bot?.(%{"__typename" => "User", "login" => "dependabot"}, "dependabot/x", false)
+      # the version PR is automation, but no bump
+      refute bot?.(app.("github-actions"), "versionen", false)
+      # a deleted account has no author
+      refute bot?.(nil, "renovate/x", false)
     end
 
     test "the version PR is automation: no warning chip, no assessment needed" do
-      versionen = pr(1, head: "versionen", author: "github-actions")
+      versionen = pr(1, head: "versionen", author: "github-actions[bot]")
       refute Core.foreign?(versionen, "croesnick")
       assert Core.foreign?(%{versionen | fork?: true}, "croesnick")
+      assert Core.foreign?(%{versionen | author: "komki-agent[bot]"}, "croesnick")
+      refute Core.automation?(%{versionen | author: "croesnick"})
 
       live = %{head_sha: "sha1", mergeable: "MERGEABLE", checks: versionen.checks}
       gate = %{rule: %{verdict: :ask, reasons: [], hard?: true}, assessment: :missing}

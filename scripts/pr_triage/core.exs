@@ -17,6 +17,7 @@
 #   check: %{name:, state: "SUCCESS" | "FAILURE" | "PENDING" | ..., url:}
 
 Code.require_file("../dev_loop/core.exs", __DIR__)
+Code.require_file("../pr_text.exs", __DIR__)
 
 defmodule PrTriage.Core do
   @moduledoc false
@@ -160,21 +161,33 @@ defmodule PrTriage.Core do
     end)
   end
 
-  @bot_branches ~w(renovate/ dependabot/)
+  @version_branch "versionen"
 
   @doc """
-  A bot bump: a branch the dependency bots name, in this repository. A
-  fork can name its branch `renovate/x`; it is not a bot then, or it would
-  skip the assessment and could make a real Renovate PR look superseded.
+  A bot bump in this repository: Dependabot by its author, Renovate by the
+  owner's account and its branch. The rule is the one of the checks "PR-Text" and "Abnahme"
+  (`PrText.exemption/4`). A fork or the agents' app (#736) can name its
+  branch `renovate/x`; it is not a bot then, or it would skip the assessment
+  and could make a real Renovate PR look superseded.
   """
-  def bot_branch?(branch, fork?), do: fork? != true and String.starts_with?(branch, @bot_branches)
+  def bot?(author, branch, fork?, repo),
+    do:
+      fork? != true and branch != @version_branch and
+        PrText.exemption(author || "", branch, repo, repo) != nil
+
+  @doc "An author as GitHub's REST API and the checks name it: apps end in `[bot]`."
+  def author_name(%{"__typename" => "Bot", "login" => login}), do: login <> "[bot]"
+  def author_name(author), do: author["login"]
 
   @doc """
   The repository's own automation: bot bumps and the version PR of
   docs/agents/changesets.md (branch `versionen`, opened by the workflow).
   Its text is generated, not written; it needs no agent to read it.
   """
-  def automation?(pr), do: pr.bot? or (pr.head == "versionen" and pr.fork? != true)
+  def automation?(pr),
+    do:
+      pr.bot? or
+        (pr.head == @version_branch and pr.fork? != true and pr.author == "github-actions[bot]")
 
   @doc """
   True for a PR whose text did not come from the owner: a fork, or an
