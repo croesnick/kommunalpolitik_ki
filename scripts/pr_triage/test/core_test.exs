@@ -254,7 +254,7 @@ defmodule PrTriage.CoreTest do
 
   describe "automation" do
     # Authors as GitHub names them on this repository's PRs (#700, #735).
-    test "a bot needs its author and its branch, in this repository" do
+    test "a bot is known by its author, Renovate also by its branch, in this repository" do
       bot? = fn author, branch, fork? ->
         author |> Core.author_name() |> Core.bot?(branch, fork?, "croesnick/r")
       end

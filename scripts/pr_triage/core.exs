@@ -164,8 +164,8 @@ defmodule PrTriage.Core do
   @version_branch "versionen"
 
   @doc """
-  A bot bump: Dependabot or Renovate by author and branch, in this
-  repository. The rule is the one of the checks "PR-Text" and "Abnahme"
+  A bot bump in this repository: Dependabot by its author, Renovate by the
+  owner's account and its branch. The rule is the one of the checks "PR-Text" and "Abnahme"
   (`PrText.exemption/4`). A fork or the agents' app (#736) can name its
   branch `renovate/x`; it is not a bot then, or it would skip the assessment
   and could make a real Renovate PR look superseded.
