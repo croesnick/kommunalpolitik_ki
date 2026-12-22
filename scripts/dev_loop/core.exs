@@ -79,6 +79,10 @@ defmodule DevLoop.Core do
     # outside every agent sandbox (#736).
     "scripts/agent_app.exs",
     "scripts/agent_app/",
+    # The ticket check holds the limits and rules for the tickets the loop
+    # picks from (#757).
+    "scripts/tickets.exs",
+    "scripts/tickets/",
     # What the installed copies of both tools consist of.
     "scripts/komki_tools/"
   ]
